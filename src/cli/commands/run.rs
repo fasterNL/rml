@@ -3,8 +3,7 @@ use std::path::PathBuf;
 use clap::Args;
 use musutils::types::Status;
 use rmlib::core::config;
-use rmlib::core::run::build_command;
-use rmlib::core::run::run_client;
+use rmlib::core::run::{LaunchOptions, build_command, run_client};
 
 #[cfg(feature = "profiles")]
 use rmlib::extra::profiles::{
@@ -244,7 +243,7 @@ pub async fn handler(args: RunArgs) {
 fn resolve_plain(args: &RunArgs) -> Option<LaunchValues> {
     let Some(version_id) = args.version_id.clone() else {
         eprintln!("{}: version id is required", Status::Err.as_colored_str());
-        return None;
+        std::process::exit(1);
     };
 
     #[cfg(feature = "ely")]
@@ -415,11 +414,14 @@ fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
                 Status::Ok.as_colored_str(),
                 out_path.display()
             ),
-            Err(e) => eprintln!(
-                "{}: failed to save instance: {}",
-                Status::Err.as_colored_str(),
-                e
-            ),
+            Err(e) => {
+                eprintln!(
+                    "{}: failed to save instance: {}",
+                    Status::Err.as_colored_str(),
+                    e
+                );
+                std::process::exit(1);
+            }
         }
         return None;
     }
@@ -429,7 +431,7 @@ fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
             "{}: no version id (pass <VERSION_ID> or use --instance)",
             Status::Err.as_colored_str()
         );
-        return None;
+        std::process::exit(1);
     };
 
     let profile_enabled = cfg.profile.unwrap_or(false);
@@ -545,89 +547,52 @@ fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
 }
 
 async fn do_launch(v: LaunchValues, just_command: bool) {
-    let natives_path = v.libs.join("natives");
-
-    let custom_jvm_args: Vec<String> = v
-        .jvm_args
-        .as_deref()
-        .unwrap_or("")
-        .split_whitespace()
-        .map(str::to_string)
-        .collect();
-
-    let custom_game_args: Vec<String> = v
-        .game_args
-        .as_deref()
-        .unwrap_or("")
-        .split_whitespace()
-        .map(str::to_string)
-        .collect();
-
-    let v_str = v.versions.to_string_lossy();
-    let a_str = v.assets.to_string_lossy();
-    let l_str = v.libs.to_string_lossy();
-    let n_str = natives_path.to_string_lossy();
-    let g_str = v.game_path.to_string_lossy();
-    let s_str = v.spawn_path.to_string_lossy();
-    let java_str = v.java.as_ref().map(|p| p.to_string_lossy().into_owned());
-
-    #[cfg(feature = "fabric")]
-    let fabric_version = v.fabric.as_deref();
-    #[cfg(not(feature = "fabric"))]
-    let fabric_version: Option<&str> = None;
-
-    #[cfg(feature = "neoforge")]
-    let neoforge_version = v.neoforge.as_deref();
-    #[cfg(not(feature = "neoforge"))]
-    let neoforge_version: Option<&str> = None;
+    let opts = LaunchOptions {
+        native_path: v.libs.join("natives").to_string_lossy().into_owned(),
+        version_id: v.version_id,
+        fabric_version: v.fabric,
+        neoforge_version: v.neoforge,
+        ram_count: v.ram,
+        username: v.username,
+        uuid: v.uuid,
+        xuid: v.xuid,
+        token: v.token,
+        ely: v.ely_flag,
+        betafix: v.betafix_flag,
+        versions_path: v.versions.to_string_lossy().into_owned(),
+        assets_path: v.assets.to_string_lossy().into_owned(),
+        libs_path: v.libs.to_string_lossy().into_owned(),
+        game_path: v.game_path.to_string_lossy().into_owned(),
+        spawn_path: Some(v.spawn_path.to_string_lossy().into_owned()),
+        java_path: v.java.map(|p| p.to_string_lossy().into_owned()),
+        custom_jvm_args: split_args(v.jvm_args.as_deref()),
+        custom_game_args: split_args(v.game_args.as_deref()),
+    };
 
     if just_command {
-        match build_command(
-            &v.version_id,
-            fabric_version,
-            neoforge_version,
-            &v.ram,
-            &v.username,
-            &v.uuid,
-            &v.xuid,
-            &v.token,
-            v.ely_flag,
-            v.betafix_flag,
-            &v_str,
-            &a_str,
-            &l_str,
-            &n_str,
-            &g_str,
-            &custom_jvm_args,
-            &custom_game_args,
-            just_command,
-        ) {
+        match build_command(&opts, just_command) {
             Ok(command) => println!("{command}"),
-            Err(e) => eprintln!("{}: {}", Status::Err.as_colored_str(), e),
+            Err(e) => {
+                eprintln!("{}: {}", Status::Err.as_colored_str(), e);
+                std::process::exit(1);
+            }
         }
         return;
     }
 
-    run_client(
-        &v.version_id,
-        fabric_version,
-        neoforge_version,
-        &v.ram,
-        &v.username,
-        &v.uuid,
-        &v.xuid,
-        &v.token,
-        v.ely_flag,
-        v.betafix_flag,
-        &v_str,
-        &a_str,
-        &l_str,
-        &n_str,
-        &g_str,
-        &s_str,
-        java_str.as_deref(),
-        &custom_jvm_args,
-        &custom_game_args,
-    )
-    .await;
+    match run_client(&opts).await {
+        Ok(status) if !status.success() => std::process::exit(status.code().unwrap_or(1)),
+        Ok(_) => {}
+        Err(e) => {
+            eprintln!("{}: {}", Status::Err.as_colored_str(), e);
+            std::process::exit(1);
+        }
+    }
+}
+
+fn split_args(args: Option<&str>) -> Vec<String> {
+    args.unwrap_or("")
+        .split_whitespace()
+        .map(str::to_string)
+        .collect()
 }

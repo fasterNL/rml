@@ -85,6 +85,12 @@ install a Fabric loader version
 | `-a, --assets <ASSETS_PATH>` | **Optional.** Path to the assets directory.                     | —       |
 | `-h, --help`              | Print help.                                                        | —       |
 
+### Exit code
+
+If the installation fails, an error is printed and the exit code is `1`.
+
+This also applies when only some library or asset downloads failed. Run the same command again to download only the missing files.
+
 ### Examples
 
 Install Fabric loader `0.19.3` for Minecraft `26.2`:
