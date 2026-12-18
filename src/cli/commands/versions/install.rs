@@ -61,7 +61,7 @@ pub async fn handle(args: InstallArgs) {
         (args.iclient, args.ilibs, args.iassets)
     };
 
-    rmlib::core::version::install::install(
+    if let Err(e) = rmlib::core::version::install::install(
         args.version_id,
         args.json,
         args.directory,
@@ -74,5 +74,9 @@ pub async fn handle(args: InstallArgs) {
         args.alibs,
         args.aassets,
     )
-    .await;
+    .await
+    {
+        eprintln!("{}: {}", musutils::types::Status::Err.as_colored_str(), e);
+        std::process::exit(1);
+    }
 }
