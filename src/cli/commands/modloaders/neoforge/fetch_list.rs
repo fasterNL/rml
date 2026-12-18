@@ -16,7 +16,17 @@ pub struct FetchListArgs {
 }
 
 pub async fn handler(args: FetchListArgs) {
-    let all_versions = fetch_list(&args.version_id).await;
+    let all_versions = match fetch_list(&args.version_id).await {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!(
+                "{}: failed to fetch versions: {}",
+                musutils::types::Status::Err.as_colored_str(),
+                e
+            );
+            std::process::exit(1);
+        }
+    };
     let paged_versions = musutils::vec::get_page(&all_versions, args.page, args.count);
 
     if args.json {

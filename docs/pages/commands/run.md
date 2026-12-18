@@ -120,7 +120,7 @@ By default, `rml` launches the game using `java` from `PATH`.
 
 Use `--java <JAVA_PATH>` to point at a specific Java executable (e.g. a different JDK version, or a full path like `/usr/lib/jvm/temurin-21/bin/java`). The path is used as-is — no shell expansion beyond what the OS performs.
 
-This option is ignored by `--just-command` (that flag only prints the generated command; the executable is always rendered as `java`).
+This option also applies to `--just-command`: the printed command starts with the given path.
 
 ### Modloaders
 
@@ -133,6 +133,12 @@ These options are mutually exclusive.
 `--jvm-args` allows you to provide additional arguments for the JVM.
 
 `--game-args` allows you to provide additional arguments for Minecraft.
+
+### Exit code
+
+`rml run` exits with the exit code of the game.
+
+If no version is given, the launch command cannot be built or Java cannot be started, an error is printed and the exit code is `1`. The same applies to `--just-command` and to a failed `--instance-output`.
 
 ### Examples
 

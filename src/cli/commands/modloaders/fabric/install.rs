@@ -17,12 +17,16 @@ pub struct InstallArgs {
 }
 
 pub async fn handler(args: InstallArgs) {
-    rmlib::extra::fabric::install(
+    if let Err(e) = rmlib::extra::fabric::install(
         args.version_id,
         args.fabric_version,
         args.versions,
         args.libs,
         args.assets,
     )
-    .await;
+    .await
+    {
+        eprintln!("{}: {}", musutils::types::Status::Err.as_colored_str(), e);
+        std::process::exit(1);
+    }
 }

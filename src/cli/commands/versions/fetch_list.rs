@@ -46,7 +46,17 @@ pub async fn handle(
     r#type: bool,
     url: bool,
 ) {
-    let all_versions = fetch_list().await;
+    let all_versions = match fetch_list().await {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!(
+                "{}: failed to fetch versions: {}",
+                musutils::types::Status::Err.as_colored_str(),
+                e
+            );
+            std::process::exit(1);
+        }
+    };
     let filtered_versions = match version_type {
         Some(t) => sort_by_type(&all_versions, t),
         None => all_versions,

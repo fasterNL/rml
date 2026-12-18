@@ -17,12 +17,16 @@ pub struct InstallArgs {
 }
 
 pub async fn handler(args: InstallArgs) {
-    rmlib::extra::neoforge::install(
+    if let Err(e) = rmlib::extra::neoforge::install(
         args.version_id,
         args.neoforge_version,
         args.versions,
         args.libs,
         args.assets,
     )
-    .await;
+    .await
+    {
+        eprintln!("{}: {}", musutils::types::Status::Err.as_colored_str(), e);
+        std::process::exit(1);
+    }
 }

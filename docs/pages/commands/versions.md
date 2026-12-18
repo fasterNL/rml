@@ -91,6 +91,12 @@ For example:
 rml install 26.2 --ilibs --iassets
 ```
 
+### Exit code
+
+If the installation fails, an error is printed and the exit code is `1`.
+
+This also applies when only some library or asset downloads failed. Run the same command with `--soft` to download only the missing files.
+
 ### Examples
 
 Install Minecraft version `26.2`:
