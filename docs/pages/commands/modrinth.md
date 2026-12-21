@@ -178,3 +178,12 @@ API, network, hash-mismatch and filesystem errors are printed to stderr with the
 
 - [Run](run.md) — launching the game.
 - [rmlib extra::modrinth](https://github.com/musdev13/rmlib) — the Rust-side API.
+## Install a Modrinth modpack
+
+Install the client files and overrides from a `.mrpack` archive into the game directory:
+
+```sh
+rml modrinth install-mrpack ./my-pack.mrpack --game-path ~/.minecraft
+```
+
+`--game-path` defaults to `~/.minecraft`. Server-only files are skipped; downloaded files are checked against the pack's SHA-1 hashes, and archive paths that escape the game directory are rejected.

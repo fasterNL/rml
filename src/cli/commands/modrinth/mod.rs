@@ -2,6 +2,7 @@ pub mod deps;
 pub mod install;
 pub mod install_datapack;
 pub mod install_hash;
+pub mod install_mrpack;
 pub mod install_version;
 pub mod members;
 pub mod output;
@@ -63,6 +64,9 @@ pub enum ModrinthCommands {
     #[command(name = "install-version")]
     /// Install a specific release
     InstallVersion(install_version::InstallVersionArgs),
+    #[command(name = "install-mrpack")]
+    /// Install a Modrinth .mrpack archive
+    InstallMrpack(install_mrpack::InstallMrpackArgs),
     #[command(name = "install-hash")]
     /// Install a release by file hash
     InstallHash(install_hash::InstallHashArgs),

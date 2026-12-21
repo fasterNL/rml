@@ -234,6 +234,9 @@ pub async fn handle_cli() -> bool {
                     ModrinthCommands::InstallVersion(args) => {
                         commands::modrinth::install_version::handler(args, json).await;
                     }
+                    ModrinthCommands::InstallMrpack(args) => {
+                        commands::modrinth::install_mrpack::handler(args, json).await;
+                    }
                     ModrinthCommands::InstallHash(args) => {
                         commands::modrinth::install_hash::handler(args, json).await;
                     }
