@@ -8,10 +8,14 @@ pub struct VersionsArgs {
     #[arg(help = "Project ID or slug")]
     pub project_id: String,
 
-    #[arg(long = "game-version", value_name = "VER")]
+    #[arg(
+        long = "game-version",
+        value_name = "VER",
+        help = "Filter results by Minecraft version"
+    )]
     pub game_version: Vec<String>,
 
-    #[arg(long, value_name = "LOADER")]
+    #[arg(long, value_name = "LOADER", help = "Filter results by mod loader")]
     pub loader: Vec<String>,
 
     #[arg(

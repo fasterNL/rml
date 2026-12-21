@@ -4,16 +4,31 @@ use std::path::PathBuf;
 #[derive(Args, Debug)]
 pub struct InstallArgs {
     pub version_id: String,
-    #[arg(default_value = "latest")]
+    #[arg(default_value = "latest", help = "Fabric Loader version, or latest")]
     pub fabric_version: String,
 
-    #[arg(short, long, value_name = "VERSIONS_PATH")]
+    #[arg(
+        short,
+        long,
+        value_name = "VERSIONS_PATH",
+        help = "Directory for installed version JSON and client JARs"
+    )]
     pub versions: Option<PathBuf>,
 
-    #[arg(short, long, value_name = "LIBS_PATH")]
+    #[arg(
+        short,
+        long,
+        value_name = "LIBS_PATH",
+        help = "Path to the libraries directory"
+    )]
     pub libs: Option<PathBuf>,
 
-    #[arg(short, long, value_name = "ASSETS_PATH")]
+    #[arg(
+        short,
+        long,
+        value_name = "ASSETS_PATH",
+        help = "Path to the Minecraft assets directory"
+    )]
     pub assets: Option<PathBuf>,
 }
 

@@ -12,6 +12,6 @@ pub enum VersionsCommands {
     FetchList(FetchListArgs),
 
     #[command(name = "install")]
-    /// Install the selected content
+    /// Install a Minecraft version, libraries, assets, and its required Java runtime
     Install(InstallArgs),
 }

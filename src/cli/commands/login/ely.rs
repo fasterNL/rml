@@ -7,34 +7,37 @@ use musutils::types::Status;
 
 #[derive(Args, Debug)]
 pub struct ElyArgs {
-    #[arg(short = 'a', long = "ask", conflicts_with_all = ["login", "passwd"])]
+    #[arg(short = 'a', long = "ask", conflicts_with_all = ["login", "passwd"], help = "Prompt interactively for the username and password")]
     pub ask: bool,
 
     #[arg(
         short = 'l',
         long = "login",
-        required_unless_present_any = ["ask", "patch"]
-    )]
+        required_unless_present_any = ["ask", "patch"], help = "Ely.by username or email address")]
     pub login: Option<String>,
 
     #[arg(
         short = 'p',
         long = "passwd",
-        required_unless_present_any = ["ask", "patch","passwd_stdin"]
-    )]
+        required_unless_present_any = ["ask", "patch","passwd_stdin"], help = "Ely.by account password")]
     pub passwd: Option<String>,
 
     #[arg(long, conflicts_with_all=["ask","passwd"],requires="login",help="Read one password line from stdin")]
     pub passwd_stdin: bool,
     #[arg(long, help = "Print sensitive data without prompting")]
     pub no_wait: bool,
-    #[arg(long = "patch",conflicts_with_all=["ask","login","passwd","passwd_stdin"])]
+    #[arg(long = "patch",conflicts_with_all=["ask","login","passwd","passwd_stdin"], help = "Install the Ely.by authlib patch")]
     pub patch: bool,
 
-    #[arg(long, value_name = "LIBS_PATH", requires = "patch")]
+    #[arg(
+        long,
+        value_name = "LIBS_PATH",
+        requires = "patch",
+        help = "Path to the libraries directory"
+    )]
     pub libs: Option<PathBuf>,
 
-    #[arg(short = 'j', long = "json", conflicts_with_all = ["ask"])]
+    #[arg(short = 'j', long = "json", conflicts_with_all = ["ask"], help = "Print results as JSON")]
     pub json: bool,
 
     #[cfg(feature = "profiles")]

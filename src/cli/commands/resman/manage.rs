@@ -6,9 +6,9 @@ use std::path::{Path, PathBuf};
 #[derive(Args, Debug, Clone)]
 pub struct RemoveArgs {
     /// Local file to move out of the active resource list
-    #[arg(long)]
+    #[arg(long, help = "Local file to manage")]
     file: PathBuf,
-    #[arg(short = 'j', long)]
+    #[arg(short = 'j', long, help = "Print results as JSON")]
     json: bool,
 }
 
@@ -51,16 +51,19 @@ pub fn remove(args: RemoveArgs, ext: &str) {
 #[derive(Args, Debug, Clone)]
 pub struct UpdateArgs {
     /// Local file identified using its SHA-1 hash
-    #[arg(long)]
+    #[arg(long, help = "Local file to manage")]
     file: PathBuf,
-    #[arg(long)]
+    #[arg(long, help = "Filter results by Minecraft version")]
     game_version: String,
-    #[arg(long)]
+    #[arg(long, help = "Filter results by mod loader")]
     loader: Option<String>,
     /// Check for an update without changing files
-    #[arg(long)]
+    #[arg(
+        long,
+        help = "Only report whether an update is available; do not install it"
+    )]
     check: bool,
-    #[arg(short = 'j', long)]
+    #[arg(short = 'j', long, help = "Print results as JSON")]
     json: bool,
 }
 

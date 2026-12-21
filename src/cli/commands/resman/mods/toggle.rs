@@ -10,13 +10,13 @@ pub struct ToggleArgs {
     #[arg(help = "Mod id (matched against ModInfo::id)")]
     pub id: Option<String>,
 
-    #[arg(long)]
+    #[arg(long, help = "Local file to manage")]
     pub file: Option<PathBuf>,
-    #[arg(long)]
+    #[arg(long, help = "Minecraft game directory")]
     pub game_path: Option<PathBuf>,
-    #[arg(long)]
+    #[arg(long, help = "Directory to scan for mods")]
     pub dir: Option<PathBuf>,
-    #[arg(short = 'j', long)]
+    #[arg(short = 'j', long, help = "Print results as JSON")]
     pub json: bool,
 }
 

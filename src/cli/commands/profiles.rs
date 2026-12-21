@@ -11,11 +11,17 @@ pub enum Provider {
 }
 #[derive(Args)]
 pub struct ProfileArgs {
-    #[arg(long, value_enum, default_value = "ms", global = true)]
+    #[arg(
+        long,
+        value_enum,
+        default_value = "ms",
+        global = true,
+        help = "Account provider for profile commands"
+    )]
     provider: Provider,
-    #[arg(long, global = true)]
+    #[arg(long, global = true, help = "Directory that contains saved profiles")]
     auth_path: Option<PathBuf>,
-    #[arg(short = 'j', long, global = true)]
+    #[arg(short = 'j', long, global = true, help = "Print results as JSON")]
     json: bool,
     #[command(subcommand)]
     action: Action,

@@ -24,13 +24,28 @@ pub struct InstallArgs {
     #[arg(long, help = "Print machine-readable JSON output")]
     pub json: bool,
 
-    #[arg(short, long, value_name = "PATH")]
+    #[arg(
+        short,
+        long,
+        value_name = "PATH",
+        help = "Path to the Minecraft versions directory"
+    )]
     pub directory: Option<PathBuf>,
 
-    #[arg(short, long, value_name = "LIBS_PATH")]
+    #[arg(
+        short,
+        long,
+        value_name = "LIBS_PATH",
+        help = "Path to the libraries directory"
+    )]
     pub libs: Option<PathBuf>,
 
-    #[arg(short, long, value_name = "ASSETS_PATH")]
+    #[arg(
+        short,
+        long,
+        value_name = "ASSETS_PATH",
+        help = "Path to the Minecraft assets directory"
+    )]
     pub assets: Option<PathBuf>,
 
     #[arg(short, long, help = "Perform a soft installation")]

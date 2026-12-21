@@ -5,9 +5,9 @@ use std::path::PathBuf;
 #[derive(Args, Debug, Clone)]
 pub struct ToggleArgs {
     /// ZIP file to enable or disable
-    #[arg(long)]
+    #[arg(long, help = "Local file to manage")]
     file: PathBuf,
-    #[arg(short = 'j', long)]
+    #[arg(short = 'j', long, help = "Print results as JSON")]
     json: bool,
 }
 pub fn handle(args: ToggleArgs, enabled: Option<bool>) {

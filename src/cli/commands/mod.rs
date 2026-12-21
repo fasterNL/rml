@@ -28,7 +28,7 @@ use versions::VersionsCommands;
 pub enum Commands {
     /// Generate shell completion scripts
     Completions {
-        #[arg(value_enum)]
+        #[arg(value_enum, help = "Shell to generate completion scripts for")]
         shell: CompletionShell,
     },
     /// Check directory permissions and Java availability
@@ -46,7 +46,7 @@ pub enum Commands {
     Profiles(profiles::ProfileArgs),
     /// Create configuration files or restore defaults
     Init {
-        #[arg(short, long)]
+        #[arg(short, long, help = "Replace existing configuration files")]
         force: bool,
     },
     /// List or install Minecraft versions

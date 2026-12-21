@@ -8,10 +8,10 @@ pub struct FetchListArgs {
     #[arg(short, long, default_value_t = 1,value_parser=clap::value_parser!(u32).range(1..),help="Page number (1-based)")]
     pub page: u32,
 
-    #[arg(short, long, default_value_t = 10,value_parser=clap::value_parser!(u32).range(1..))]
+    #[arg(short, long, default_value_t = 10,value_parser=clap::value_parser!(u32).range(1..), help = "Maximum number of results to return")]
     pub count: u32,
 
-    #[arg(short, long)]
+    #[arg(short, long, help = "Print results as JSON")]
     pub json: bool,
 }
 
