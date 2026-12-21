@@ -1,5 +1,6 @@
 use clap::Args;
-use rmlib::core::version::install::{InstallOptions, install};
+use rmlib::core::version::install::{InstallEvent, InstallOptions, InstallStage, install_with};
+use std::io::IsTerminal;
 use std::path::PathBuf;
 
 #[derive(Args, Debug)]
@@ -86,11 +87,46 @@ pub async fn handle(args: InstallArgs) {
         aassets: args.aassets,
     };
     let json_output = args.json;
-    if let Err(e) = install(&opts).await {
+    let show_progress = !json_output && std::io::stderr().is_terminal();
+    if let Err(e) = install_with(&opts, |event| {
+        if !show_progress {
+            return;
+        }
+        match event {
+            InstallEvent::Stage { stage } => eprintln!("\nInstalling: {}", stage_name(stage)),
+            InstallEvent::Progress {
+                stage,
+                done,
+                total,
+                errors,
+            } => {
+                eprint!("\r  {}: {done}/{total} downloads", stage_name(stage));
+                if errors > 0 {
+                    eprint!(" ({errors} failed)");
+                }
+                if done >= total {
+                    eprintln!();
+                }
+            }
+        }
+    })
+    .await
+    {
         eprintln!("{}: {}", musutils::types::Status::Err.as_colored_str(), e);
         std::process::exit(1);
     }
     if json_output {
         println!("{{\"ok\":true}}");
+    }
+}
+
+fn stage_name(stage: InstallStage) -> &'static str {
+    match stage {
+        InstallStage::Resolve => "Resolving version",
+        InstallStage::Client => "Client",
+        InstallStage::Libraries => "Libraries",
+        InstallStage::Natives => "Native libraries",
+        InstallStage::Assets => "Assets",
+        InstallStage::Java => "Java runtime",
     }
 }
