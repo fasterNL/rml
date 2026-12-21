@@ -605,22 +605,6 @@ async fn do_launch(v: LaunchValues, just_command: bool) {
         return;
     }
 
-    #[cfg(feature = "ely")]
-    let _beta_proxy = if v.ely_flag && v.betafix_flag {
-        match rmlib::extra::ely::start_beta_proxy(43523) {
-            Some(guard) => Some(guard),
-            None => {
-                eprintln!(
-                    "{}: could not start Ely.by beta skin proxy on 127.0.0.1:43523 (port may be in use)",
-                    Status::Err.as_colored_str()
-                );
-                std::process::exit(1);
-            }
-        }
-    } else {
-        None
-    };
-
     match run_client(&opts).await {
         Ok(status) if !status.success() => std::process::exit(status.code().unwrap_or(1)),
         Ok(_) => {}
