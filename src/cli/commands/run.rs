@@ -566,7 +566,12 @@ async fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
 
 async fn do_launch(v: LaunchValues, just_command: bool) {
     let opts = LaunchOptions {
-        native_path: v.libs.join("natives").to_string_lossy().into_owned(),
+        native_path: v
+            .libs
+            .join("natives")
+            .join(&v.version_id)
+            .to_string_lossy()
+            .into_owned(),
         version_id: v.version_id,
         fabric_version: v.fabric,
         neoforge_version: v.neoforge,
