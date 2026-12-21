@@ -1,6 +1,6 @@
 use clap::Args;
 
-use std::io::{self, Write};
+use std::io::{self, IsTerminal, Write};
 use std::path::PathBuf;
 
 use musutils::types::Status;
@@ -126,6 +126,23 @@ pub async fn handler(mut args: ElyArgs) {
                 device.user_code,
                 device.expires_in
             );
+            if io::stdin().is_terminal() && io::stderr().is_terminal() {
+                eprint!(
+                    "{}: press Enter to open the Ely.by page...",
+                    Status::Inf.as_auto_colored_str()
+                );
+                let _ = io::stderr().flush();
+                let mut input = String::new();
+                if io::stdin().read_line(&mut input).is_err() {
+                    eprintln!();
+                    eprintln!(
+                        "{}: could not read Enter; open the URL above manually",
+                        Status::Warn.as_auto_colored_str()
+                    );
+                    return;
+                }
+                eprintln!();
+            }
             if !open_browser(&device.verification_uri) {
                 eprintln!(
                     "{}: open the URL above in your browser",

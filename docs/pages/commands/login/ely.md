@@ -130,4 +130,4 @@ To authenticate by choosing your account on the Ely.by website instead of enteri
 rml login ely --browser --save
 ```
 
-The default browser opens the Ely.by authorization page. Complete the sign-in there; `rml` waits for approval and then saves the profile. If the browser cannot be opened automatically, the verification URL and one-time code are printed in the terminal.
+`rml` first prints the verification URL and one-time code. In an interactive terminal, press Enter when you are ready; then it opens the page in your default browser. You can copy the code before pressing Enter. In a non-interactive terminal, it attempts to open the page immediately. Complete the sign-in there; `rml` waits for approval and then saves the profile. If the browser cannot be opened automatically, open the printed URL manually.
