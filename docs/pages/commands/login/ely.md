@@ -14,7 +14,7 @@ authenticate with an Ely.by account and optionally install the Ely.by Authlib pa
 | `-l, --login <LOGIN>`   | Ely.by account login. Required unless `--ask` or `--patch` is specified.                          | —       |
 | `-p, --passwd <PASSWD>` | Ely.by account password. Required unless `--ask` or `--patch` is specified.                       | —       |
 | `--patch`               | Installs the Ely.by Authlib patch.                                                                | —       |
-| `--browser`             | Sign in through Ely.by's browser device-code flow. Requires `RML_ELY_CLIENT_ID` to contain a registered public OAuth client ID. | — |
+| `--browser`             | Sign in through Ely.by's browser device-code flow using rml's registered OAuth client. | — |
 | `--libs <LIBS_PATH>`    | **Optional.** Path to the libraries directory. Requires `--patch`.                               | —       |
 | `-j, --json`            | Outputs authentication information in JSON format. Conflicts with `--ask`.                       | —       |
 | `--save`                | After successful authentication, store the account as a profile under `<auth-path>/profiles/ely/<username>.json`. | —       |
@@ -130,4 +130,4 @@ To authenticate by choosing your account on the Ely.by website instead of enteri
 rml login ely --browser --save
 ```
 
-Set `RML_ELY_CLIENT_ID` to a public OAuth client ID registered in Ely.by's developer area, then run the command. The default browser opens the Ely.by authorization page. Complete the sign-in there; `rml` waits for approval and then saves the profile. If the browser cannot be opened automatically, the verification URL and one-time code are printed in the terminal. Without a registered client ID, the command now reports the configuration issue before requesting or displaying a one-time code.
+The default browser opens the Ely.by authorization page. Complete the sign-in there; `rml` waits for approval and then saves the profile. If the browser cannot be opened automatically, the verification URL and one-time code are printed in the terminal.
