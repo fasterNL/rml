@@ -103,6 +103,10 @@ async fn save_ms_profile(
 
     match rmlib::core::auth::get_profile(&tokens.access_token).await {
         Ok(profile_data) => {
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
             let profile = Profile {
                 username: profile_data.username.clone(),
                 uuid: Some(profile_data.uuid.clone()),
@@ -110,6 +114,8 @@ async fn save_ms_profile(
                 client_token: None,
                 xuid: Some(profile_data.xuid.clone()),
                 has_license: Some(profile_data.has_license),
+                refresh_token: Some(tokens.refresh_token.clone()),
+                expires_at: profile_data.expires_in.map(|secs| now + secs),
             };
             match save_profile_at(auth_path, ProfileKind::Ms, &profile) {
                 Ok(path) => eprintln!(

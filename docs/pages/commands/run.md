@@ -37,7 +37,7 @@ run Minecraft client
 | `--libs <LIBS_PATH>` | **Optional.** Path to the libraries directory. | Config |
 | `-g, --game-path <GAME_PATH>` | **Optional.** Path to the game directory (working directory for launch). | `~/.minecraft` |
 | `-s, --spawn-path <SPAWN_PATH>` | **Optional.** Path to the directory from which the game is launched. | `GAME_PATH` |
-| `--java <JAVA_PATH>` | **Optional.** Path to the Java executable to use for launching. | `java` from `PATH` |
+| `--java <JAVA_PATH>` | **Optional.** Path to the Java executable to use for launching. | Installed Java, else a fitting Java on the system, else `java` from `PATH` |
 | `--fabric <FABRIC_VERSION>` | **Optional.** Specify Fabric Loader version to run. Conflicts with `--neoforge`. | — |
 | `--neoforge <NEOFORGE_VERSION>` | **Optional.** Specify NeoForge version to run. Conflicts with `--fabric`. | — |
 
@@ -58,6 +58,8 @@ rml run -r 6G -u Musek -e -p -g ./ --fabric 0.20.1 26.3
 ```
 
 If the profile cannot be found or read, a warning is printed and the launch continues with CLI values / defaults.
+
+A Microsoft profile is refreshed before the launch: if its token expires within an hour, `rml` renews it with the refresh token stored in the profile and saves the profile. If that fails, a warning is printed and the saved token is used. A profile without a refresh token (saved by an older `rml`) cannot be refreshed — save it again with `rml login ms data --save`. Ely.by profiles are used as is.
 
 Profiles are created at login time with `rml login ely --save` / `rml login ms --save`.
 
@@ -116,7 +118,7 @@ If `--spawn-path` is not specified, it defaults to the same path as `--game-path
 
 ### Java executable
 
-By default, `rml` launches the game using `java` from `PATH`.
+By default, `rml` launches the game with the Java that [`rml versions install`](versions.md#installation-components) installed for this version into `runtime_path`. If it is not installed, a Java of the same version already on the system is used (from `JAVA_HOME`, `PATH` or the usual install folders), else `java` from `PATH`.
 
 Use `--java <JAVA_PATH>` to point at a specific Java executable (e.g. a different JDK version, or a full path like `/usr/lib/jvm/temurin-21/bin/java`). The path is used as-is — no shell expansion beyond what the OS performs.
 

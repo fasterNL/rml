@@ -124,6 +124,8 @@ pub async fn handler(mut args: ElyArgs) {
             client_token: Some(res.client_token.clone()),
             xuid: None,
             has_license: None,
+            refresh_token: None,
+            expires_at: None,
         };
         match save_profile_at(args.auth_path.as_deref(), ProfileKind::Ely, &profile) {
             Ok(path) => eprintln!(
