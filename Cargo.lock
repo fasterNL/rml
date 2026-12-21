@@ -1352,7 +1352,7 @@ dependencies = [
 
 [[package]]
 name = "rml"
-version = "0.17.0"
+version = "0.16.0"
 dependencies = [
  "clap",
  "md-5",
@@ -1367,7 +1367,7 @@ dependencies = [
 
 [[package]]
 name = "rmlib"
-version = "0.17.0"
+version = "0.16.0"
 dependencies = [
  "clap",
  "flate2",

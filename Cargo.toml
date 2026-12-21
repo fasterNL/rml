@@ -1,6 +1,6 @@
 [package]
 name = "rml"
-version = "0.17.0"
+version = "0.16.0"
 authors = ["Mus <cuteemus@gmail.com>"]
 description = "Install and launch Minecraft Java Edition, manage profiles, mods and resource packs"
 edition = "2024"
@@ -22,7 +22,7 @@ resman-resourcepacks = ["rmlib/resman-resourcepacks"]
 shlex = "1.3"
 md-5 = "0.11"
 musutils = { version = "0.8", path = "../musutils", features = ["vec-v2", "types-v2", "color-v2"] }
-rmlib = { version = "0.17", path = "../rmlib", default-features = false, features = ["core", "clap"] }
+rmlib = { version = "0.16", path = "../rmlib", default-features = false, features = ["core", "clap"] }
 clap = { version = "4.6", features = ["derive"] }
 tokio = { version = "1.54", features = ["full"] }
 serde_json = "1.0.154"
