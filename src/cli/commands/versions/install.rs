@@ -1,4 +1,5 @@
 use clap::Args;
+use rmlib::core::version::install::{InstallOptions, install};
 use std::path::PathBuf;
 
 #[derive(Args, Debug)]
@@ -39,6 +40,9 @@ pub struct InstallArgs {
     #[arg(long, help = "Install assets")]
     pub iassets: bool,
 
+    #[arg(long, help = "Install Java")]
+    pub ijava: bool,
+
     #[arg(long, default_value_t = 150, help = "Max parallel library downloads")]
     pub alibs: usize,
 
@@ -55,27 +59,29 @@ pub async fn handle(args: InstallArgs) {
         std::process::exit(1);
     }
 
-    let (iclient, ilibs, iassets) = if !args.iclient && !args.ilibs && !args.iassets {
-        (true, true, true)
-    } else {
-        (args.iclient, args.ilibs, args.iassets)
-    };
+    let (iclient, ilibs, iassets, ijava) =
+        if !args.iclient && !args.ilibs && !args.iassets && !args.ijava {
+            (true, true, true, true)
+        } else {
+            (args.iclient, args.ilibs, args.iassets, args.ijava)
+        };
 
-    if let Err(e) = rmlib::core::version::install::install(
-        args.version_id,
-        args.json,
-        args.directory,
-        args.libs,
-        args.assets,
-        args.soft,
+    let opts = InstallOptions {
+        version_id: args.version_id,
+        json_path: args.json,
+        versions_path: args.directory,
+        libs_path: args.libs,
+        assets_path: args.assets,
+        soft: args.soft,
         iclient,
         ilibs,
         iassets,
-        args.alibs,
-        args.aassets,
-    )
-    .await
-    {
+        ijava,
+        runtime_path: None,
+        alibs: args.alibs,
+        aassets: args.aassets,
+    };
+    if let Err(e) = install(&opts).await {
         eprintln!("{}: {}", musutils::types::Status::Err.as_colored_str(), e);
         std::process::exit(1);
     }

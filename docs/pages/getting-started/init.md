@@ -14,13 +14,15 @@ Then check your `~/.config` or `%AppData%` directory for rml configuration
   "assets_path": "~/rml/assets",
   "libs_path": "~/rml/libs",
   "versions_path": "~/rml/versions",
-  "auth_path": "~/rml/auth"
+  "auth_path": "~/rml/auth",
+  "runtime_path": "~/rml/runtime"
 }
 ```
 - **assets_path** - where game assets will be downloaded
 - **libs_path** - where game libraries will be stored
 - **versions_path** - where game versions will be...
 - **auth_path** - where authentication data will be stored
+- **runtime_path** - where Java for the game versions will be installed
 
 # Checking the config
 

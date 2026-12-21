@@ -32,6 +32,15 @@ pub async fn handler(args: DataArgs, auth_path: Option<std::path::PathBuf>, save
     #[cfg(feature = "profiles")]
     if save {
         use rmlib::extra::profiles::{Profile, ProfileKind, save_profile_at};
+        // get_data_at has just refreshed ms.json, so its refresh token is the current one
+        let refresh_token = rmlib::core::auth::load_tokens_at(auth_path.as_deref())
+            .ok()
+            .flatten()
+            .map(|tokens| tokens.refresh_token);
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
         let stored = Profile {
             username: profile.username.clone(),
             uuid: Some(profile.uuid.clone()),
@@ -39,6 +48,8 @@ pub async fn handler(args: DataArgs, auth_path: Option<std::path::PathBuf>, save
             client_token: None,
             xuid: Some(profile.xuid.clone()),
             has_license: Some(profile.has_license),
+            refresh_token,
+            expires_at: profile.expires_in.map(|secs| now + secs),
         };
         match save_profile_at(auth_path.as_deref(), ProfileKind::Ms, &stored) {
             Ok(path) => eprintln!(

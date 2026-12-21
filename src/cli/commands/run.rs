@@ -8,7 +8,7 @@ use rmlib::core::run::{LaunchOptions, build_command, run_client};
 #[cfg(feature = "profiles")]
 use rmlib::extra::profiles::{
     InstanceConfig, ProfileKind, instance_default_path, load_instance, load_profile_at,
-    save_instance,
+    refresh_ms_profile_at, save_instance,
 };
 
 #[derive(Args, Debug)]
@@ -229,7 +229,7 @@ struct LaunchValues {
 
 pub async fn handler(args: RunArgs) {
     #[cfg(feature = "profiles")]
-    let resolved = resolve_with_instance(&args);
+    let resolved = resolve_with_instance(&args).await;
     #[cfg(not(feature = "profiles"))]
     let resolved = resolve_plain(&args);
 
@@ -310,7 +310,7 @@ fn resolve_plain(args: &RunArgs) -> Option<LaunchValues> {
 }
 
 #[cfg(feature = "profiles")]
-fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
+async fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
     let cli_ely: Option<bool> = {
         #[cfg(feature = "ely")]
         {
@@ -446,7 +446,7 @@ fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
         } else {
             ProfileKind::Ms
         };
-        match load_profile_at(cfg.auth_path.as_deref(), kind, &lookup_username) {
+        let loaded = match load_profile_at(cfg.auth_path.as_deref(), kind, &lookup_username) {
             Ok(p) => p,
             Err(e) => {
                 eprintln!(
@@ -457,6 +457,23 @@ fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
                 );
                 None
             }
+        };
+        match loaded {
+            Some(saved) if kind == ProfileKind::Ms => {
+                match refresh_ms_profile_at(cfg.auth_path.as_deref(), &lookup_username).await {
+                    Ok(fresh) => Some(fresh),
+                    Err(e) => {
+                        eprintln!(
+                            "{}: failed to refresh profile for {}: {}; using the saved token",
+                            Status::Warn.as_colored_str(),
+                            lookup_username,
+                            e
+                        );
+                        Some(saved)
+                    }
+                }
+            }
+            other => other,
         }
     } else {
         None
@@ -565,6 +582,8 @@ async fn do_launch(v: LaunchValues, just_command: bool) {
         game_path: v.game_path.to_string_lossy().into_owned(),
         spawn_path: Some(v.spawn_path.to_string_lossy().into_owned()),
         java_path: v.java.map(|p| p.to_string_lossy().into_owned()),
+        // A broken config only means no installed Java is looked for
+        runtime_path: config::Paths::load().ok().map(|p| p.runtime),
         custom_jvm_args: split_args(v.jvm_args.as_deref()),
         custom_game_args: split_args(v.game_args.as_deref()),
     };
