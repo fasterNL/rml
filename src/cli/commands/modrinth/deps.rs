@@ -1,7 +1,6 @@
 use clap::Args;
-use musutils::types::Status;
 
-use rmlib::extra::modrinth::dto::{VersionFilters, VersionType};
+use rmlib::extra::modrinth::dto::VersionFilters;
 use rmlib::extra::modrinth::{project, version};
 
 #[derive(Args, Debug)]
@@ -16,7 +15,12 @@ pub struct DepsArgs {
     )]
     pub version_id: Option<String>,
 
-    #[arg(long = "mc", value_name = "VER", help = "Filter by Minecraft version")]
+    #[arg(
+        long = "game-version",
+        alias = "mc",
+        value_name = "VER",
+        help = "Filter by Minecraft version"
+    )]
     pub minecraft_version: Option<String>,
 
     #[arg(long, value_name = "LOADER", help = "Filter by mod loader")]
@@ -24,29 +28,15 @@ pub struct DepsArgs {
 
     #[arg(
         long = "version-type",
+        value_enum,
         value_name = "TYPE",
         help = "release | beta | alpha"
     )]
-    pub version_type: Option<String>,
-}
-
-fn parse_vt(s: &str) -> Result<VersionType, String> {
-    match s {
-        "release" => Ok(VersionType::Release),
-        "beta" => Ok(VersionType::Beta),
-        "alpha" => Ok(VersionType::Alpha),
-        other => Err(format!("invalid --version-type {other:?}")),
-    }
+    pub version_type: Option<super::ReleaseType>,
 }
 
 pub async fn handler(args: DepsArgs, json: bool) {
-    let version_type = match args.version_type.as_deref().map(parse_vt).transpose() {
-        Ok(t) => t,
-        Err(e) => {
-            eprintln!("{}: {}", Status::Err.as_colored_str(), e);
-            return;
-        }
-    };
+    let version_type = args.version_type.map(Into::into);
 
     let deps = if let Some(vid) = &args.version_id {
         match version::get_version(vid).await {
@@ -61,16 +51,14 @@ pub async fn handler(args: DepsArgs, json: bool) {
                 })
                 .collect::<Vec<_>>(),
             Err(e) => {
-                eprintln!("{}: {}", Status::Err.as_colored_str(), e);
-                return;
+                crate::cli::fail(e);
             }
         }
     } else {
         let project_id = match project::get_project(&args.project_id).await {
             Ok(p) => p.id,
             Err(e) => {
-                eprintln!("{}: {}", Status::Err.as_colored_str(), e);
-                return;
+                crate::cli::fail(e);
             }
         };
         let filters = VersionFilters {
@@ -81,8 +69,7 @@ pub async fn handler(args: DepsArgs, json: bool) {
         match project::get_project_dependencies_filtered(&project_id, &filters).await {
             Ok(d) => d,
             Err(e) => {
-                eprintln!("{}: {}", Status::Err.as_colored_str(), e);
-                return;
+                crate::cli::fail(e);
             }
         }
     };
@@ -90,7 +77,7 @@ pub async fn handler(args: DepsArgs, json: bool) {
     if json {
         match serde_json::to_string_pretty(&deps) {
             Ok(s) => println!("{s}"),
-            Err(e) => eprintln!("{}: {}", Status::Err.as_colored_str(), e),
+            Err(e) => crate::cli::fail(e),
         }
         return;
     }

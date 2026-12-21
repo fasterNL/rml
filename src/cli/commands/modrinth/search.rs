@@ -1,7 +1,5 @@
 use clap::Args;
-use musutils::types::Status;
 
-use rmlib::extra::modrinth::dto::{ProjectType, SearchIndex, SideSupport};
 use rmlib::extra::modrinth::{SearchOptions, search};
 
 #[derive(Args, Debug)]
@@ -13,9 +11,10 @@ pub struct SearchCliArgs {
         short = 't',
         long,
         value_name = "TYPE",
-        help = "mod | modpack | resourcepack | shader | datapack | world"
+        value_enum,
+        help = "mod | modpack | resourcepack | shader | datapack | world | plugin"
     )]
-    pub r#type: Option<String>,
+    pub r#type: Option<super::ProjectKind>,
 
     #[arg(
         long = "game-version",
@@ -33,93 +32,45 @@ pub struct SearchCliArgs {
     #[arg(
         long,
         value_name = "SIDE",
+        value_enum,
         help = "client side: required | optional | unsupported | unknown"
     )]
-    pub client_side: Option<String>,
+    pub client_side: Option<super::Side>,
 
     #[arg(
         long,
         value_name = "SIDE",
+        value_enum,
         help = "server side: required | optional | unsupported | unknown"
     )]
-    pub server_side: Option<String>,
+    pub server_side: Option<super::Side>,
 
     #[arg(
         short = 'i',
         long,
         value_name = "INDEX",
+        value_enum,
         help = "relevance | downloads | follows | newest | updated"
     )]
-    pub index: Option<String>,
+    pub index: Option<super::Index>,
 
-    #[arg(short = 'p', long, default_value_t = 1, help = "Page number (1-based)")]
+    #[arg(short = 'p', long, default_value_t = 1,value_parser=clap::value_parser!(u32).range(1..), help = "Page number (1-based)")]
     pub page: u32,
 
     #[arg(
         short = 'c',
         long,
-        default_value_t = 20,
+        default_value_t = 20,value_parser=clap::value_parser!(u32).range(1..=100),
         help = "Items per page (1..=100)"
     )]
     pub limit: u32,
 }
 
-fn parse_type(s: &str) -> Result<ProjectType, String> {
-    match s {
-        "mod" => Ok(ProjectType::Mod),
-        "modpack" => Ok(ProjectType::Modpack),
-        "resourcepack" => Ok(ProjectType::Resourcepack),
-        "shader" => Ok(ProjectType::Shader),
-        "datapack" => Ok(ProjectType::Datapack),
-        "world" => Ok(ProjectType::World),
-        other => Err(format!("invalid --type {other:?}")),
-    }
-}
-
-fn parse_side(s: &str) -> Result<SideSupport, String> {
-    match s {
-        "required" => Ok(SideSupport::Required),
-        "optional" => Ok(SideSupport::Optional),
-        "unsupported" => Ok(SideSupport::Unsupported),
-        "unknown" => Ok(SideSupport::Unknown),
-        other => Err(format!("invalid side {other:?}")),
-    }
-}
-
-fn parse_index(s: &str) -> Result<SearchIndex, String> {
-    rmlib::extra::modrinth::search_index_from_str(s).ok_or_else(|| format!("invalid --index {s:?}"))
-}
-
 pub async fn handler(args: SearchCliArgs, json: bool) {
-    let project_type = match args.r#type.as_deref().map(parse_type).transpose() {
-        Ok(t) => t,
-        Err(e) => {
-            eprintln!("{}: {}", Status::Err.as_colored_str(), e);
-            return;
-        }
-    };
-    let index = match args.index.as_deref().map(parse_index).transpose() {
-        Ok(i) => i,
-        Err(e) => {
-            eprintln!("{}: {}", Status::Err.as_colored_str(), e);
-            return;
-        }
-    };
-    let client_side = match args.client_side.as_deref().map(parse_side).transpose() {
-        Ok(s) => s,
-        Err(e) => {
-            eprintln!("{}: {}", Status::Err.as_colored_str(), e);
-            return;
-        }
-    };
-    let server_side = match args.server_side.as_deref().map(parse_side).transpose() {
-        Ok(s) => s,
-        Err(e) => {
-            eprintln!("{}: {}", Status::Err.as_colored_str(), e);
-            return;
-        }
-    };
-
+    let project_type = args.r#type.map(Into::into);
+    let client_side = args.client_side.map(Into::into);
+    let server_side = args.server_side.map(Into::into);
+    let index = args.index.map(Into::into);
     let opts = SearchOptions {
         query: args.query.clone(),
         project_type,
@@ -137,15 +88,14 @@ pub async fn handler(args: SearchCliArgs, json: bool) {
     let response = match search(&opts).await {
         Ok(r) => r,
         Err(e) => {
-            eprintln!("{}: search failed: {}", Status::Err.as_colored_str(), e);
-            return;
+            crate::cli::fail(format_args!("search failed: {}", e));
         }
     };
 
     if json {
         match serde_json::to_string_pretty(&response) {
             Ok(s) => println!("{s}"),
-            Err(e) => eprintln!("{}: {}", Status::Err.as_colored_str(), e),
+            Err(e) => crate::cli::fail(e),
         }
         return;
     }

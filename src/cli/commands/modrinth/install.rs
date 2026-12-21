@@ -1,6 +1,5 @@
 use clap::Args;
 use musutils::types::Status;
-use std::path::PathBuf;
 
 use rmlib::extra::modrinth::dto::{InstallResult, InstallSource, SkippedDependency};
 use rmlib::extra::modrinth::install;
@@ -12,6 +11,7 @@ pub struct InstallArgs {
     #[arg(
         value_name = "ID_OR_SLUG",
         num_args = 1..,
+        required=true,
         help = "One or more project slugs/IDs (separate with spaces)"
     )]
     pub targets: Vec<String>,
@@ -20,12 +20,12 @@ pub struct InstallArgs {
     pub flags: InstallFlags,
 }
 
-pub async fn handler(args: InstallArgs, game_path: Option<PathBuf>, json: bool) {
+pub async fn handler(args: InstallArgs, json: bool) {
+    let game_path = args.flags.game_path.clone().map(musutils::fs::expand);
     let params = match args.flags.to_params(game_path) {
         Ok(p) => p,
         Err(e) => {
-            eprintln!("{}: {}", Status::Err.as_colored_str(), e);
-            return;
+            crate::cli::fail(e);
         }
     };
 
@@ -42,6 +42,9 @@ pub async fn handler(args: InstallArgs, game_path: Option<PathBuf>, json: bool) 
         .flat_map(|t| t.split_whitespace().map(str::to_string))
         .collect();
 
+    if targets.is_empty() {
+        crate::cli::fail("expected at least one project")
+    }
     let mut failed = false;
     for target in &targets {
         match install::install_project(target, &params).await {
@@ -56,7 +59,7 @@ pub async fn handler(args: InstallArgs, game_path: Option<PathBuf>, json: bool) 
                 failed = true;
                 eprintln!(
                     "{}: install of {:?} failed: {}",
-                    Status::Err.as_colored_str(),
+                    Status::Err.for_stderr(),
                     target,
                     e
                 );
@@ -65,8 +68,11 @@ pub async fn handler(args: InstallArgs, game_path: Option<PathBuf>, json: bool) 
     }
 
     if merged.installed.is_empty() && merged.skipped.is_empty() && failed {
-        return;
+        std::process::exit(1);
     }
 
     super::output::print_result(&merged, json);
+    if failed {
+        std::process::exit(1)
+    }
 }

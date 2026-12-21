@@ -5,18 +5,19 @@ use std::path::PathBuf;
 pub struct InstallArgs {
     #[arg(
         help = "Game version ID to install (e.g., 1.20.4)",
-        conflicts_with = "json"
+        conflicts_with = "version_json"
     )]
     pub version_id: Option<String>,
 
     #[arg(
-        short = 'j',
-        long,
+        long = "version-json",
         value_name = "PATH",
         help = "Path to a locally downloaded version JSON file",
         conflicts_with = "version_id"
     )]
-    pub json: Option<PathBuf>,
+    pub version_json: Option<PathBuf>,
+    #[arg(short = 'j', long, help = "Print installation status as JSON")]
+    pub json: bool,
 
     #[arg(short, long, value_name = "PATH")]
     pub directory: Option<PathBuf>,
@@ -27,32 +28,44 @@ pub struct InstallArgs {
     #[arg(short, long, value_name = "ASSETS_PATH")]
     pub assets: Option<PathBuf>,
 
-    #[arg(short, long, help = "Perform a soft installation")]
+    #[arg(
+        short,
+        long,
+        help = "Reuse existing downloads after checking available SHA-1 hashes"
+    )]
     pub soft: bool,
 
-    #[arg(long, help = "Install client")]
+    #[arg(long = "client", alias = "iclient", help = "Install client")]
     pub iclient: bool,
 
-    #[arg(long, help = "Install libraries")]
+    #[arg(long = "libraries", alias = "ilibs", help = "Install libraries")]
     pub ilibs: bool,
 
-    #[arg(long, help = "Install assets")]
+    #[arg(long = "assets-only", alias = "iassets", help = "Install assets")]
     pub iassets: bool,
 
-    #[arg(long, default_value_t = 150, help = "Max parallel library downloads")]
+    #[arg(
+        long = "library-concurrency",
+        alias = "alibs",
+        default_value_t = 16,
+        help = "Max parallel library downloads"
+    )]
     pub alibs: usize,
 
-    #[arg(long, default_value_t = 350, help = "Max parallel asset downloads")]
+    #[arg(
+        long = "asset-concurrency",
+        alias = "aassets",
+        default_value_t = 32,
+        help = "Max parallel asset downloads"
+    )]
     pub aassets: usize,
 }
 
 pub async fn handle(args: InstallArgs) {
-    if args.version_id.is_none() && args.json.is_none() {
-        eprintln!(
-            "{}: you must provide either a version ID or a local JSON path via --json",
-            musutils::types::Status::Err.as_colored_str()
+    if args.version_id.is_none() && args.version_json.is_none() {
+        crate::cli::fail(
+            "you must provide either a version ID or a local JSON path via --version-json",
         );
-        std::process::exit(1);
     }
 
     let (iclient, ilibs, iassets) = if !args.iclient && !args.ilibs && !args.iassets {
@@ -61,22 +74,45 @@ pub async fn handle(args: InstallArgs) {
         (args.iclient, args.ilibs, args.iassets)
     };
 
-    if let Err(e) = rmlib::core::version::install::install(
-        args.version_id,
-        args.json,
-        args.directory,
-        args.libs,
-        args.assets,
-        args.soft,
-        iclient,
-        ilibs,
-        iassets,
-        args.alibs,
-        args.aassets,
-    )
-    .await
-    {
-        eprintln!("{}: {}", musutils::types::Status::Err.as_colored_str(), e);
-        std::process::exit(1);
+    let opts = rmlib::core::version::install::InstallOptions {
+        version_id: args.version_id,
+        json_path: args.version_json,
+        versions: args.directory,
+        libraries: args.libs,
+        assets: args.assets,
+        soft: args.soft,
+        download_client: iclient,
+        download_libraries: ilibs,
+        download_assets: iassets,
+        library_concurrency: args.alibs,
+        asset_concurrency: args.aassets,
+    };
+    install_with_progress(opts, args.json)
+        .await
+        .unwrap_or_else(|e| crate::cli::fail(e));
+    if args.json {
+        println!("{}", serde_json::json!({"ok":true}))
+    } else {
+        println!("Installation complete.")
+    }
+}
+
+async fn install_with_progress(
+    opts: rmlib::core::version::install::InstallOptions,
+    json: bool,
+) -> Result<(), rmlib::core::version::VersionError> {
+    use std::io::IsTerminal;
+    if json || !std::io::stderr().is_terminal() {
+        return opts.install().await;
+    }
+    let task = opts.install();
+    tokio::pin!(task);
+    let mut ticks = tokio::time::interval(std::time::Duration::from_millis(150));
+    let mut frames = ["|", "/", "-", "\\"].into_iter().cycle();
+    loop {
+        tokio::select! {
+        result=&mut task=>{eprint!("\r\x1b[2K");return result}
+        _=ticks.tick()=>eprint!("\r{} Installing Minecraft...",frames.next().unwrap_or("|")),
+        }
     }
 }

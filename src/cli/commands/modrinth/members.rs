@@ -1,5 +1,4 @@
 use clap::Args;
-use musutils::types::Status;
 
 use rmlib::extra::modrinth::project;
 
@@ -13,23 +12,21 @@ pub async fn handler(args: MembersArgs, json: bool) {
     let project_id = match project::get_project(&args.project_id).await {
         Ok(p) => p.id,
         Err(e) => {
-            eprintln!("{}: {}", Status::Err.as_colored_str(), e);
-            return;
+            crate::cli::fail(e);
         }
     };
 
     let members = match project::get_project_members(&project_id).await {
         Ok(m) => m,
         Err(e) => {
-            eprintln!("{}: {}", Status::Err.as_colored_str(), e);
-            return;
+            crate::cli::fail(e);
         }
     };
 
     if json {
         match serde_json::to_string_pretty(&members) {
             Ok(s) => println!("{s}"),
-            Err(e) => eprintln!("{}: {}", Status::Err.as_colored_str(), e),
+            Err(e) => crate::cli::fail(e),
         }
         return;
     }

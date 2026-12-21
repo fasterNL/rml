@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use clap::Args;
+#[cfg(feature = "profiles")]
 use musutils::types::Status;
 use rmlib::core::config;
 use rmlib::core::run::{LaunchOptions, build_command, run_client};
@@ -13,6 +14,16 @@ use rmlib::extra::profiles::{
 
 #[derive(Args, Debug)]
 pub struct RunArgs {
+    #[arg(
+        long,
+        value_name = "DIR",
+        help = "Override the version-specific native library directory"
+    )]
+    pub native_path: Option<String>,
+    #[cfg_attr(feature="profiles",arg(conflicts_with_all=["profile","instance_output"]))]
+    #[cfg_attr(feature = "ely", arg(conflicts_with = "ely"))]
+    #[arg(long,value_name="NICK",conflicts_with_all=["username","uuid","token","xuid"],help="Use a local player identity")]
+    pub offline: Option<String>,
     #[arg(help = "Game version ID to run (e.g., 1.20.4)")]
     pub version_id: Option<String>,
 
@@ -56,10 +67,10 @@ pub struct RunArgs {
     #[arg(
         short = 'p',
         long,
-        conflicts_with = "no_profile",
+        conflicts_with = "no_profile",num_args=0..=1,default_missing_value="",value_name="NAME",
         help = "Load account data from a saved profile (ely when -e is set, ms otherwise)"
     )]
-    pub profile: bool,
+    pub profile: Option<String>,
 
     #[cfg(feature = "profiles")]
     #[arg(
@@ -227,7 +238,32 @@ struct LaunchValues {
     neoforge: Option<String>,
 }
 
-pub async fn handler(args: RunArgs) {
+pub async fn handler(mut args: RunArgs) {
+    if let Some(nick) = &args.offline {
+        if nick.is_empty()
+            || nick.len() > 16
+            || !nick.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        {
+            crate::cli::fail("invalid offline username")
+        }
+        args.username = Some(nick.clone());
+        args.uuid = Some(offline_uuid(nick));
+        args.token = Some("0".into());
+        args.xuid = Some(String::new());
+        #[cfg(feature = "profiles")]
+        {
+            args.no_profile = true;
+        }
+        #[cfg(feature = "ely")]
+        {
+            args.no_ely = true;
+        }
+    }
+    #[cfg(feature = "profiles")]
+    if let Some(name) = args.profile.as_ref().filter(|s| !s.is_empty()) {
+        args.username = Some(name.clone());
+    }
+
     #[cfg(feature = "profiles")]
     let resolved = resolve_with_instance(&args);
     #[cfg(not(feature = "profiles"))]
@@ -236,14 +272,13 @@ pub async fn handler(args: RunArgs) {
     let Some(v) = resolved else {
         return;
     };
-    do_launch(v, args.just_command).await;
+    do_launch(v, args.just_command, args.native_path).await;
 }
 
 #[cfg(not(feature = "profiles"))]
 fn resolve_plain(args: &RunArgs) -> Option<LaunchValues> {
     let Some(version_id) = args.version_id.clone() else {
-        eprintln!("{}: version id is required", Status::Err.as_colored_str());
-        std::process::exit(1);
+        crate::cli::fail("version id is required");
     };
 
     #[cfg(feature = "ely")]
@@ -263,18 +298,15 @@ fn resolve_plain(args: &RunArgs) -> Option<LaunchValues> {
     #[cfg(not(feature = "neoforge"))]
     let neoforge: Option<String> = None;
 
-    let versions = args
-        .versions
-        .clone()
-        .unwrap_or_else(|| PathBuf::from(config::get_versions_path()));
-    let assets = args
-        .assets
-        .clone()
-        .unwrap_or_else(|| PathBuf::from(config::get_assets_path()));
-    let libs = args
-        .libs
-        .clone()
-        .unwrap_or_else(|| PathBuf::from(config::get_libs_path()));
+    let versions = args.versions.clone().unwrap_or_else(|| {
+        PathBuf::from(config::get_versions_path().unwrap_or_else(|e| crate::cli::fail(e)))
+    });
+    let assets = args.assets.clone().unwrap_or_else(|| {
+        PathBuf::from(config::get_assets_path().unwrap_or_else(|e| crate::cli::fail(e)))
+    });
+    let libs = args.libs.clone().unwrap_or_else(|| {
+        PathBuf::from(config::get_libs_path().unwrap_or_else(|e| crate::cli::fail(e)))
+    });
     let game_path = args
         .game_path
         .clone()
@@ -336,7 +368,7 @@ fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
     };
     let cli_profile = if args.no_profile {
         Some(false)
-    } else if args.profile {
+    } else if args.profile.is_some() {
         Some(true)
     } else {
         None
@@ -373,28 +405,18 @@ fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
     };
 
     if let Some(dir) = &args.instance {
-        let path = instance_default_path(dir);
+        let path = instance_default_path(&musutils::fs::expand(dir));
         match load_instance(&path) {
             Ok(base) => cfg.merge_missing_from(&base),
-            Err(e) => eprintln!(
-                "{}: failed to load instance {}: {}",
-                Status::Warn.as_colored_str(),
-                path.display(),
-                e
-            ),
+            Err(e) => crate::cli::fail(format!("failed to load instance {}: {e}", path.display())),
         }
         if cfg.game_path.is_none() {
             cfg.game_path = Some(dir.clone());
         }
     } else if let Some(path) = &args.instance_file {
-        match load_instance(path) {
+        match load_instance(&musutils::fs::expand(path)) {
             Ok(base) => cfg.merge_missing_from(&base),
-            Err(e) => eprintln!(
-                "{}: failed to load instance {}: {}",
-                Status::Warn.as_colored_str(),
-                path.display(),
-                e
-            ),
+            Err(e) => crate::cli::fail(format!("failed to load instance {}: {e}", path.display())),
         }
     }
 
@@ -408,30 +430,22 @@ fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
         } else {
             PathBuf::from(out)
         };
+        let out_path = musutils::fs::expand(out_path);
         match save_instance(&out_path, &cfg) {
             Ok(()) => println!(
                 "{}: instance saved to {}",
-                Status::Ok.as_colored_str(),
+                Status::Ok.as_auto_colored_str(),
                 out_path.display()
             ),
             Err(e) => {
-                eprintln!(
-                    "{}: failed to save instance: {}",
-                    Status::Err.as_colored_str(),
-                    e
-                );
-                std::process::exit(1);
+                crate::cli::fail(format_args!("failed to save instance: {}", e));
             }
         }
         return None;
     }
 
     let Some(version_id) = cfg.version_id.clone() else {
-        eprintln!(
-            "{}: no version id (pass <VERSION_ID> or use --instance)",
-            Status::Err.as_colored_str()
-        );
-        std::process::exit(1);
+        crate::cli::fail("no version id (pass <VERSION_ID> or use --instance)");
     };
 
     let profile_enabled = cfg.profile.unwrap_or(false);
@@ -448,26 +462,14 @@ fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
         };
         match load_profile_at(cfg.auth_path.as_deref(), kind, &lookup_username) {
             Ok(p) => p,
-            Err(e) => {
-                eprintln!(
-                    "{}: failed to load profile for {}: {}",
-                    Status::Warn.as_colored_str(),
-                    lookup_username,
-                    e
-                );
-                None
-            }
+            Err(e) => crate::cli::fail(e),
         }
     } else {
         None
     };
     if profile_enabled && profile.is_none() {
-        eprintln!(
-            "{}: profile not found; falling back to CLI values / defaults",
-            Status::Warn.as_colored_str()
-        );
+        crate::cli::fail("profile not found")
     }
-
     let username = cfg
         .username
         .clone()
@@ -506,18 +508,15 @@ fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
     #[cfg(not(feature = "neoforge"))]
     let neoforge: Option<String> = None;
 
-    let versions = cfg
-        .versions
-        .clone()
-        .unwrap_or_else(|| PathBuf::from(config::get_versions_path()));
-    let assets = cfg
-        .assets
-        .clone()
-        .unwrap_or_else(|| PathBuf::from(config::get_assets_path()));
-    let libs = cfg
-        .libs
-        .clone()
-        .unwrap_or_else(|| PathBuf::from(config::get_libs_path()));
+    let versions = cfg.versions.clone().unwrap_or_else(|| {
+        PathBuf::from(config::get_versions_path().unwrap_or_else(|e| crate::cli::fail(e)))
+    });
+    let assets = cfg.assets.clone().unwrap_or_else(|| {
+        PathBuf::from(config::get_assets_path().unwrap_or_else(|e| crate::cli::fail(e)))
+    });
+    let libs = cfg.libs.clone().unwrap_or_else(|| {
+        PathBuf::from(config::get_libs_path().unwrap_or_else(|e| crate::cli::fail(e)))
+    });
     let game_path = cfg
         .game_path
         .clone()
@@ -546,9 +545,9 @@ fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
     })
 }
 
-async fn do_launch(v: LaunchValues, just_command: bool) {
+async fn do_launch(v: LaunchValues, just_command: bool, native_path: Option<String>) {
     let opts = LaunchOptions {
-        native_path: v.libs.join("natives").to_string_lossy().into_owned(),
+        native_path: native_path.unwrap_or_default(),
         version_id: v.version_id,
         fabric_version: v.fabric,
         neoforge_version: v.neoforge,
@@ -564,7 +563,10 @@ async fn do_launch(v: LaunchValues, just_command: bool) {
         libs_path: v.libs.to_string_lossy().into_owned(),
         game_path: v.game_path.to_string_lossy().into_owned(),
         spawn_path: Some(v.spawn_path.to_string_lossy().into_owned()),
-        java_path: v.java.map(|p| p.to_string_lossy().into_owned()),
+        java_path: v
+            .java
+            .map(musutils::fs::expand)
+            .map(|p| p.to_string_lossy().into_owned()),
         custom_jvm_args: split_args(v.jvm_args.as_deref()),
         custom_game_args: split_args(v.game_args.as_deref()),
     };
@@ -573,26 +575,103 @@ async fn do_launch(v: LaunchValues, just_command: bool) {
         match build_command(&opts, just_command) {
             Ok(command) => println!("{command}"),
             Err(e) => {
-                eprintln!("{}: {}", Status::Err.as_colored_str(), e);
-                std::process::exit(1);
+                crate::cli::fail(e);
             }
         }
         return;
     }
 
+    let paths = rmlib::core::run::prepare_paths(
+        &opts.version_id,
+        &opts.versions_path,
+        &opts.assets_path,
+        &opts.libs_path,
+        &opts.native_path,
+        &opts.game_path,
+    )
+    .unwrap_or_else(|e| crate::cli::fail(e));
+    let manifest = std::fs::read(&paths.version_json).unwrap_or_else(|e| crate::cli::fail(e));
+    let json: serde_json::Value =
+        serde_json::from_slice(&manifest).unwrap_or_else(|e| crate::cli::fail(e));
+    if let Some(required) = json["javaVersion"]["majorVersion"].as_u64() {
+        let java = opts
+            .java_path
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .unwrap_or("java");
+        let out = std::process::Command::new(java)
+            .arg("-version")
+            .output()
+            .unwrap_or_else(|e| crate::cli::fail(format!("cannot run {java}: {e}")));
+        if !out.status.success() {
+            crate::cli::fail("Java version check failed")
+        }
+        if let Some(actual) = java_major(&String::from_utf8_lossy(&out.stderr))
+            .or_else(|| java_major(&String::from_utf8_lossy(&out.stdout)))
+            && actual < required
+        {
+            crate::cli::fail(format!(
+                "Java {required} required, found Java {actual}. Select a newer runtime with --java"
+            ))
+        }
+    }
+    std::fs::create_dir_all(&paths.game).unwrap_or_else(|e| crate::cli::fail(e));
     match run_client(&opts).await {
         Ok(status) if !status.success() => std::process::exit(status.code().unwrap_or(1)),
         Ok(_) => {}
         Err(e) => {
-            eprintln!("{}: {}", Status::Err.as_colored_str(), e);
-            std::process::exit(1);
+            crate::cli::fail(e);
         }
     }
 }
 
 fn split_args(args: Option<&str>) -> Vec<String> {
-    args.unwrap_or("")
-        .split_whitespace()
-        .map(str::to_string)
-        .collect()
+    shlex::split(args.unwrap_or("")).unwrap_or_else(|| {
+        crate::cli::fail("unclosed quote or trailing escape in launch arguments")
+    })
+}
+fn offline_uuid(name: &str) -> String {
+    use md5::{Digest, Md5};
+    let mut b = Md5::digest(format!("OfflinePlayer:{name}"));
+    b[6] = (b[6] & 15) | 48;
+    b[8] = (b[8] & 63) | 128;
+    let hex = b.iter().map(|b| format!("{b:02x}")).collect::<String>();
+    format!(
+        "{}-{}-{}-{}-{}",
+        &hex[..8],
+        &hex[8..12],
+        &hex[12..16],
+        &hex[16..20],
+        &hex[20..]
+    )
+}
+#[test]
+fn split_quoted() {
+    assert_eq!(
+        split_args(Some(r#"-Dname="hello world" ''"#)),
+        ["-Dname=hello world", ""]
+    );
+}
+#[test]
+fn offline_identity() {
+    assert_eq!(
+        offline_uuid("Steve"),
+        "5627dd98-e6be-3c21-b8a8-e92344183641"
+    );
+}
+
+fn java_major(text: &str) -> Option<u64> {
+    let version = text.split_once("version \"")?.1;
+    version
+        .strip_prefix("1.")
+        .unwrap_or(version)
+        .split(|c: char| !c.is_ascii_digit())
+        .next()?
+        .parse()
+        .ok()
+}
+#[test]
+fn java_versions() {
+    assert_eq!(java_major(r#"java version "1.8.0_402""#), Some(8));
+    assert_eq!(java_major(r#"openjdk version "21.0.5""#), Some(21));
 }

@@ -1,3 +1,9 @@
 pub fn handle(force: bool) {
-    rmlib::core::config::init(force);
+    if let Err(e) = rmlib::core::config::init(force) {
+        crate::cli::fail(e)
+    }
+    println!(
+        "Configuration saved to {}",
+        musutils::fs::config::config_path("rml", "paths.json").display()
+    );
 }

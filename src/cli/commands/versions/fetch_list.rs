@@ -6,13 +6,13 @@ use rmlib::core::{
 
 #[derive(Args, Debug)]
 pub struct FetchListArgs {
-    #[arg(short, long, value_enum)]
+    #[arg(short, long = "version-type", alias = "type", value_enum)]
     pub r#type: Option<VersionType>,
 
-    #[arg(short, long, default_value_t = 0)]
+    #[arg(short, long, default_value_t = 1,value_parser=clap::value_parser!(u32).range(1..),help="Page number (1-based)")]
     pub page: u32,
 
-    #[arg(short, long, default_value_t = 10)]
+    #[arg(short, long, default_value_t = 10,value_parser=clap::value_parser!(u32).range(1..))]
     pub count: u32,
 
     #[arg(short, long)]
@@ -49,29 +49,20 @@ pub async fn handle(
     let all_versions = match fetch_list().await {
         Ok(v) => v,
         Err(e) => {
-            eprintln!(
-                "{}: failed to fetch versions: {}",
-                musutils::types::Status::Err.as_colored_str(),
-                e
-            );
-            std::process::exit(1);
+            crate::cli::fail(format_args!("failed to fetch versions: {}", e));
         }
     };
     let filtered_versions = match version_type {
         Some(t) => sort_by_type(&all_versions, t),
         None => all_versions,
     };
-    let paged_versions = musutils::vec::get_page(&filtered_versions, page, count);
+    let paged_versions = musutils::vec::get_page(&filtered_versions, page - 1, count);
     let striped_versions = strip_version(&paged_versions, id, release_time, time, r#type, url);
 
     if json {
         match serde_json::to_string_pretty(&striped_versions) {
             Ok(out) => println!("{out}"),
-            Err(e) => eprintln!(
-                "{}: failed to serialize versions: {}",
-                musutils::types::Status::Err.as_colored_str(),
-                e
-            ),
+            Err(e) => crate::cli::fail(format_args!("failed to serialize versions: {}", e)),
         }
     } else {
         if striped_versions.is_empty() {

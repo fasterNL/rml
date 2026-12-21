@@ -1,5 +1,4 @@
 use clap::Args;
-use musutils::types::Status;
 
 use rmlib::extra::modrinth::tag;
 
@@ -7,25 +6,25 @@ use rmlib::extra::modrinth::tag;
 pub struct TagsArgs {
     #[arg(
         help = "categories | loaders | game-versions | project-types",
-        value_name = "KIND"
+        value_name = "KIND",
+        value_enum
     )]
-    pub kind: String,
+    pub kind: TagKind,
 }
 
 pub async fn handler(args: TagsArgs, json: bool) {
-    match args.kind.as_str() {
-        "categories" => {
+    match args.kind {
+        TagKind::Categories => {
             let list = match tag::get_categories().await {
                 Ok(l) => l,
                 Err(e) => {
-                    eprintln!("{}: {}", Status::Err.as_colored_str(), e);
-                    return;
+                    crate::cli::fail(e);
                 }
             };
             if json {
                 match serde_json::to_string_pretty(&list) {
                     Ok(s) => println!("{s}"),
-                    Err(e) => eprintln!("{}: {}", Status::Err.as_colored_str(), e),
+                    Err(e) => crate::cli::fail(e),
                 }
                 return;
             }
@@ -35,18 +34,17 @@ pub async fn handler(args: TagsArgs, json: bool) {
             }
             println!();
         }
-        "loaders" => {
+        TagKind::Loaders => {
             let list = match tag::get_loaders().await {
                 Ok(l) => l,
                 Err(e) => {
-                    eprintln!("{}: {}", Status::Err.as_colored_str(), e);
-                    return;
+                    crate::cli::fail(e);
                 }
             };
             if json {
                 match serde_json::to_string_pretty(&list) {
                     Ok(s) => println!("{s}"),
-                    Err(e) => eprintln!("{}: {}", Status::Err.as_colored_str(), e),
+                    Err(e) => crate::cli::fail(e),
                 }
                 return;
             }
@@ -56,18 +54,17 @@ pub async fn handler(args: TagsArgs, json: bool) {
             }
             println!();
         }
-        "game-versions" => {
+        TagKind::GameVersions => {
             let list = match tag::get_game_versions().await {
                 Ok(l) => l,
                 Err(e) => {
-                    eprintln!("{}: {}", Status::Err.as_colored_str(), e);
-                    return;
+                    crate::cli::fail(e);
                 }
             };
             if json {
                 match serde_json::to_string_pretty(&list) {
                     Ok(s) => println!("{s}"),
-                    Err(e) => eprintln!("{}: {}", Status::Err.as_colored_str(), e),
+                    Err(e) => crate::cli::fail(e),
                 }
                 return;
             }
@@ -77,18 +74,17 @@ pub async fn handler(args: TagsArgs, json: bool) {
             }
             println!();
         }
-        "project-types" => {
+        TagKind::ProjectTypes => {
             let list = match tag::get_project_types().await {
                 Ok(l) => l,
                 Err(e) => {
-                    eprintln!("{}: {}", Status::Err.as_colored_str(), e);
-                    return;
+                    crate::cli::fail(e);
                 }
             };
             if json {
                 match serde_json::to_string_pretty(&list) {
                     Ok(s) => println!("{s}"),
-                    Err(e) => eprintln!("{}: {}", Status::Err.as_colored_str(), e),
+                    Err(e) => crate::cli::fail(e),
                 }
                 return;
             }
@@ -96,9 +92,12 @@ pub async fn handler(args: TagsArgs, json: bool) {
                 println!("- {t}");
             }
         }
-        other => eprintln!(
-            "{}: unknown tags kind {other:?} (expected categories, loaders, game-versions, project-types)",
-            Status::Err.as_colored_str()
-        ),
     }
+}
+#[derive(Debug, Clone, clap::ValueEnum)]
+pub enum TagKind {
+    Categories,
+    Loaders,
+    GameVersions,
+    ProjectTypes,
 }

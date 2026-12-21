@@ -51,12 +51,15 @@ pub async fn handle_cli() -> bool {
     }
 
     if let Some(command) = args.command {
-        crate::cli::preflight::warn_if_invalid_config();
+        if !matches!(command, Commands::Init { .. }) {
+            crate::cli::preflight::warn_if_invalid_config();
+        }
 
         match command {
-            Commands::Test => {
-                commands::test::handle();
-            }
+            Commands::Config { command } => commands::config::handle(command),
+            Commands::Doctor { network } => commands::config::doctor(network).await,
+            #[cfg(feature = "profiles")]
+            Commands::Profiles(args) => commands::profiles::handle(args),
             Commands::Init { force } => {
                 commands::init::handle(force);
             }
@@ -105,31 +108,28 @@ pub async fn handle_cli() -> bool {
                 LoginCommands::Ely(args) => {
                     commands::login::ely::handler(args).await;
                 }
-                LoginCommands::Ms(ms) => {
-                    #[cfg(feature = "profiles")]
-                    let save = ms.save;
-                    #[cfg(not(feature = "profiles"))]
-                    let save = false;
-                    match ms.subcommand {
-                        MsCommands::Login(args) => {
-                            commands::login::ms::login::handler(args, ms.auth_path, save).await;
-                        }
-                        MsCommands::Refresh(args) => {
-                            commands::login::ms::refresh::handler(args, ms.auth_path).await;
-                        }
-                        MsCommands::Data(args) => {
-                            commands::login::ms::data::handler(args, ms.auth_path, save).await;
-                        }
-                        MsCommands::Logout(args) => {
-                            commands::login::ms::logout::handler(args, ms.auth_path);
-                        }
+                LoginCommands::Ms(ms) => match ms.subcommand {
+                    MsCommands::Login(args) => {
+                        commands::login::ms::login::handler(args, ms.auth_path).await;
                     }
-                }
+                    MsCommands::Refresh(args) => {
+                        commands::login::ms::refresh::handler(args, ms.auth_path).await;
+                    }
+                    MsCommands::Data(args) => {
+                        commands::login::ms::data::handler(args, ms.auth_path).await;
+                    }
+                    MsCommands::Logout(args) => {
+                        commands::login::ms::logout::handler(args, ms.auth_path);
+                    }
+                },
             },
             #[cfg(any(feature = "resman-mods", feature = "resman-resourcepacks"))]
             Commands::Resman(r) => match r.subcommand {
                 #[cfg(feature = "resman-mods")]
                 ResmanCommands::Mods(m) => match m.subcommand {
+                    ModsCommands::Remove(a) => commands::resman::manage::remove(a, ".jar"),
+                    #[cfg(feature = "modrinth")]
+                    ModsCommands::Update(a) => commands::resman::manage::update(a, ".jar").await,
                     ModsCommands::List(a) => {
                         commands::resman::mods::list::handler(a).await;
                     }
@@ -157,6 +157,20 @@ pub async fn handle_cli() -> bool {
                 },
                 #[cfg(feature = "resman-resourcepacks")]
                 ResmanCommands::Resourcepacks(rp) => match rp.subcommand {
+                    ResourcepacksCommands::Enable(a) => {
+                        commands::resman::resourcepacks::toggle::handle(a, Some(true))
+                    }
+                    ResourcepacksCommands::Disable(a) => {
+                        commands::resman::resourcepacks::toggle::handle(a, Some(false))
+                    }
+                    ResourcepacksCommands::Toggle(a) => {
+                        commands::resman::resourcepacks::toggle::handle(a, None)
+                    }
+                    ResourcepacksCommands::Remove(a) => commands::resman::manage::remove(a, ".zip"),
+                    #[cfg(feature = "modrinth")]
+                    ResourcepacksCommands::Update(a) => {
+                        commands::resman::manage::update(a, ".zip").await
+                    }
                     ResourcepacksCommands::List(a) => {
                         commands::resman::resourcepacks::list::handler(a).await;
                     }
@@ -168,7 +182,7 @@ pub async fn handle_cli() -> bool {
             #[cfg(feature = "modrinth")]
             Commands::Modrinth(m) => {
                 let json = m.json;
-                let game_path = m.game_path.clone();
+
                 match m.subcommand {
                     ModrinthCommands::Search(args) => {
                         commands::modrinth::search::handler(args, json).await;
@@ -207,16 +221,16 @@ pub async fn handle_cli() -> bool {
                         commands::modrinth::tags::handler(args, json).await;
                     }
                     ModrinthCommands::Install(args) => {
-                        commands::modrinth::install::handler(args, game_path, json).await;
+                        commands::modrinth::install::handler(args, json).await;
                     }
                     ModrinthCommands::InstallVersion(args) => {
-                        commands::modrinth::install_version::handler(args, game_path, json).await;
+                        commands::modrinth::install_version::handler(args, json).await;
                     }
                     ModrinthCommands::InstallHash(args) => {
-                        commands::modrinth::install_hash::handler(args, game_path, json).await;
+                        commands::modrinth::install_hash::handler(args, json).await;
                     }
                     ModrinthCommands::InstallDatapack(args) => {
-                        commands::modrinth::install_datapack::handler(args, game_path, json).await;
+                        commands::modrinth::install_datapack::handler(args, json).await;
                     }
                 }
             }

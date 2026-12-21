@@ -22,14 +22,6 @@ use clap::{Args, Subcommand};
 
 #[derive(Args, Debug)]
 pub struct ModrinthArgs {
-    #[arg(
-        long = "game-path",
-        global = true,
-        value_name = "DIR",
-        help = "Game directory (used by install subcommands and as a path base)"
-    )]
-    pub game_path: Option<PathBuf>,
-
     #[arg(short = 'j', long, global = true, help = "Output raw JSON")]
     pub json: bool,
 
@@ -39,36 +31,59 @@ pub struct ModrinthArgs {
 
 #[derive(Subcommand, Debug)]
 pub enum ModrinthCommands {
+    /// Find projects by query and filters
     Search(search::SearchCliArgs),
+    /// Show a project by ID or slug
     Project(project::ProjectArgs),
     #[command(name = "project-by-hash")]
+    /// Find the project for a file hash
     ProjectByHash(project_by_hash::ProjectByHashArgs),
+    /// List compatible project versions
     Versions(versions::VersionsArgs),
+    /// Show a project release
     Version(version::VersionArgs),
     #[command(name = "version-by-hash")]
+    /// Find a release by file hash
     VersionByHash(version_by_hash::VersionByHashArgs),
+    /// List project dependencies
     Deps(deps::DepsArgs),
+    /// List project contributors
     Members(members::MembersArgs),
+    /// Show user information
     User(user::UserArgs),
     #[command(name = "user-projects")]
+    /// List projects by user
     UserProjects(user_projects::UserProjectsArgs),
+    /// Show project team members
     Team(team::TeamArgs),
+    /// List available filter values
     Tags(tags::TagsArgs),
+    /// Install the selected content
     Install(install::InstallArgs),
     #[command(name = "install-version")]
+    /// Install a specific release
     InstallVersion(install_version::InstallVersionArgs),
     #[command(name = "install-hash")]
+    /// Install a release by file hash
     InstallHash(install_hash::InstallHashArgs),
     #[command(name = "install-datapack")]
+    /// Install a datapack into a world
     InstallDatapack(install_datapack::InstallDatapackArgs),
 }
 
 #[derive(Args, Debug, Default)]
 pub struct InstallFlags {
+    #[arg(long, value_name = "DIR", help = "Game directory for installation")]
+    pub game_path: Option<PathBuf>,
     #[arg(long, value_name = "DIR", help = "Explicit installation directory")]
     pub install_dir: Option<PathBuf>,
 
-    #[arg(long = "mc", value_name = "VERSION", help = "Minecraft version filter")]
+    #[arg(
+        long = "game-version",
+        alias = "mc",
+        value_name = "VERSION",
+        help = "Minecraft version filter"
+    )]
     pub minecraft_version: Option<String>,
 
     #[arg(long, value_name = "LOADER", help = "Mod loader filter")]
@@ -76,10 +91,11 @@ pub struct InstallFlags {
 
     #[arg(
         long = "version-type",
+        value_enum,
         value_name = "TYPE",
         help = "release | beta | alpha"
     )]
-    pub version_type: Option<String>,
+    pub version_type: Option<ReleaseType>,
 
     #[arg(long, help = "Also install required dependencies")]
     pub deps: bool,
@@ -93,18 +109,7 @@ impl InstallFlags {
         &self,
         game_path: Option<PathBuf>,
     ) -> Result<rmlib::extra::modrinth::dto::InstallParams, String> {
-        use rmlib::extra::modrinth::dto::VersionType;
-        let version_type = match self.version_type.as_deref() {
-            None => None,
-            Some("release") => Some(VersionType::Release),
-            Some("beta") => Some(VersionType::Beta),
-            Some("alpha") => Some(VersionType::Alpha),
-            Some(other) => {
-                return Err(format!(
-                    "invalid --version-type {other:?} (expected release, beta or alpha)"
-                ));
-            }
-        };
+        let version_type = self.version_type.map(Into::into);
         Ok(rmlib::extra::modrinth::dto::InstallParams {
             game_path,
             install_dir: self.install_dir.clone(),
@@ -114,5 +119,83 @@ impl InstallFlags {
             install_required_dependencies: self.deps,
             overwrite: self.overwrite,
         })
+    }
+}
+
+#[derive(clap::ValueEnum, Debug, Clone, Copy)]
+pub enum ReleaseType {
+    Release,
+    Beta,
+    Alpha,
+}
+impl From<ReleaseType> for rmlib::extra::modrinth::dto::VersionType {
+    fn from(value: ReleaseType) -> Self {
+        match value {
+            ReleaseType::Release => Self::Release,
+            ReleaseType::Beta => Self::Beta,
+            ReleaseType::Alpha => Self::Alpha,
+        }
+    }
+}
+
+#[derive(clap::ValueEnum, Debug, Clone, Copy)]
+pub enum ProjectKind {
+    Mod,
+    Modpack,
+    Resourcepack,
+    Shader,
+    Datapack,
+    World,
+    Plugin,
+}
+impl From<ProjectKind> for rmlib::extra::modrinth::dto::ProjectType {
+    fn from(value: ProjectKind) -> Self {
+        match value {
+            ProjectKind::Mod => Self::Mod,
+            ProjectKind::Modpack => Self::Modpack,
+            ProjectKind::Resourcepack => Self::Resourcepack,
+            ProjectKind::Shader => Self::Shader,
+            ProjectKind::Datapack => Self::Datapack,
+            ProjectKind::World => Self::World,
+            ProjectKind::Plugin => Self::Plugin,
+        }
+    }
+}
+
+#[derive(clap::ValueEnum, Debug, Clone, Copy)]
+pub enum Index {
+    Relevance,
+    Downloads,
+    Follows,
+    Newest,
+    Updated,
+}
+impl From<Index> for rmlib::extra::modrinth::dto::SearchIndex {
+    fn from(value: Index) -> Self {
+        match value {
+            Index::Relevance => Self::Relevance,
+            Index::Downloads => Self::Downloads,
+            Index::Follows => Self::Follows,
+            Index::Newest => Self::Newest,
+            Index::Updated => Self::Updated,
+        }
+    }
+}
+
+#[derive(clap::ValueEnum, Debug, Clone, Copy)]
+pub enum Side {
+    Required,
+    Optional,
+    Unsupported,
+    Unknown,
+}
+impl From<Side> for rmlib::extra::modrinth::dto::SideSupport {
+    fn from(value: Side) -> Self {
+        match value {
+            Side::Required => Self::Required,
+            Side::Optional => Self::Optional,
+            Side::Unsupported => Self::Unsupported,
+            Side::Unknown => Self::Unknown,
+        }
     }
 }

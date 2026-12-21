@@ -4,6 +4,7 @@ use std::path::PathBuf;
 #[derive(Args, Debug)]
 pub struct InstallArgs {
     pub version_id: String,
+    #[arg(default_value = "latest")]
     pub fabric_version: String,
 
     #[arg(short, long, value_name = "VERSIONS_PATH")]
@@ -16,7 +17,15 @@ pub struct InstallArgs {
     pub assets: Option<PathBuf>,
 }
 
-pub async fn handler(args: InstallArgs) {
+pub async fn handler(mut args: InstallArgs) {
+    if args.fabric_version == "latest" {
+        args.fabric_version = rmlib::extra::fabric::fetch_list(&args.version_id)
+            .await
+            .unwrap_or_else(|e| crate::cli::fail(e))
+            .into_iter()
+            .next()
+            .unwrap_or_else(|| crate::cli::fail("no loader available for this version"));
+    }
     if let Err(e) = rmlib::extra::fabric::install(
         args.version_id,
         args.fabric_version,
@@ -26,7 +35,6 @@ pub async fn handler(args: InstallArgs) {
     )
     .await
     {
-        eprintln!("{}: {}", musutils::types::Status::Err.as_colored_str(), e);
-        std::process::exit(1);
+        crate::cli::fail(e);
     }
 }

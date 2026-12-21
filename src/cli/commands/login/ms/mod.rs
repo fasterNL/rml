@@ -18,22 +18,18 @@ pub struct MsArgs {
     )]
     pub auth_path: Option<PathBuf>,
 
-    #[cfg(feature = "profiles")]
-    #[arg(
-        long,
-        global = true,
-        help = "Save the account as a profile (applies to login and data)"
-    )]
-    pub save: bool,
-
     #[command(subcommand)]
     pub subcommand: MsCommands,
 }
 
 #[derive(Subcommand, Debug)]
 pub enum MsCommands {
+    /// Start device code authentication
     Login(login::LoginArgs),
+    /// Refresh saved credentials
     Refresh(refresh::RefreshArgs),
+    /// Get the Minecraft account profile
     Data(data::DataArgs),
+    /// Clear saved Microsoft tokens
     Logout(logout::LogoutArgs),
 }

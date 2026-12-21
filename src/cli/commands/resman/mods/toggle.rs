@@ -5,16 +5,19 @@ use musutils::types::Status;
 
 use rmlib::extra::resman::mods as rm;
 
-use super::ModsCommonArgs;
-use super::list::resolve_dir;
-
 #[derive(Args, Debug, Clone)]
 pub struct ToggleArgs {
     #[arg(help = "Mod id (matched against ModInfo::id)")]
     pub id: Option<String>,
 
-    #[command(flatten)]
-    pub common: ModsCommonArgs,
+    #[arg(long)]
+    pub file: Option<PathBuf>,
+    #[arg(long)]
+    pub game_path: Option<PathBuf>,
+    #[arg(long)]
+    pub dir: Option<PathBuf>,
+    #[arg(short = 'j', long)]
+    pub json: bool,
 }
 
 pub enum Action {
@@ -27,8 +30,7 @@ pub fn handler(args: ToggleArgs, action: Action) {
     let target = match resolve_target(&args) {
         Ok(p) => p,
         Err(e) => {
-            eprintln!("{}: {}", Status::Err.as_colored_str(), e);
-            return;
+            crate::cli::fail(e);
         }
     };
 
@@ -40,7 +42,7 @@ pub fn handler(args: ToggleArgs, action: Action) {
 
     match result {
         Ok((path, enabled)) => {
-            if args.common.json {
+            if args.json {
                 println!(
                     "{}",
                     serde_json::json!({ "path": path.to_string_lossy(), "enabled": enabled })
@@ -49,22 +51,28 @@ pub fn handler(args: ToggleArgs, action: Action) {
                 let state = if enabled { "enabled" } else { "disabled" };
                 println!(
                     "{}: {} -> {} ({})",
-                    Status::Ok.as_colored_str(),
+                    Status::Ok.as_auto_colored_str(),
                     target.display(),
                     path.display(),
                     state
                 );
             }
         }
-        Err(e) => eprintln!("{}: {}", Status::Err.as_colored_str(), e),
+        Err(e) => crate::cli::fail(e),
     }
 }
 
 fn resolve_target(args: &ToggleArgs) -> Result<PathBuf, String> {
-    if let Some(f) = &args.common.file {
+    if let Some(f) = &args.file {
+        if !f.is_file() {
+            return Err("mod file not found".into());
+        }
         return Ok(f.clone());
     }
-    let dir = resolve_dir(&args.common)?;
+    let dir = match &args.dir {
+        Some(d) => musutils::fs::expand(d),
+        None => super::super::game_directory(args.game_path.as_deref())?.join("mods"),
+    };
     let id = args
         .id
         .as_deref()

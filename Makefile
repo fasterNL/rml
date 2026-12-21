@@ -33,6 +33,9 @@ check-neoforge:
 	cargo check --all-targets --no-default-features --features neoforge
 
 check-all: check-default check-no-default check-ely check-fabric check-neoforge
+	for feature in profiles modrinth resman resman-mods resman-resourcepacks; do cargo check --all-targets --no-default-features --features "$$feature" || exit 1; done
+	cargo test --all-features
+	cargo test --no-default-features
 
 check: fmt-check clippy clippy-no-default check-all
 

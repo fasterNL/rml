@@ -1,31 +1,24 @@
 use clap::Args;
 use musutils::types::Status;
 
-use super::confirm::wait_for_key;
+use super::confirm::confirm;
 
 #[derive(Args, Debug)]
 pub struct RefreshArgs {
     #[arg(short = 'j', long = "json", help = "Print the result as JSON")]
     pub json: bool,
+    #[arg(long, help = "Print sensitive data without prompting")]
+    pub no_wait: bool,
 }
 
 pub async fn handler(args: RefreshArgs, auth_path: Option<std::path::PathBuf>) {
     let saved = match rmlib::core::auth::load_tokens_at(auth_path.as_deref()) {
         Ok(Some(t)) => t,
         Ok(None) => {
-            eprintln!(
-                "{}: no saved Microsoft tokens; run `rml auth ms login` first",
-                Status::Err.as_colored_str()
-            );
-            return;
+            crate::cli::fail("no saved Microsoft tokens; run `rml login ms login` first");
         }
         Err(e) => {
-            eprintln!(
-                "{}: failed to read saved tokens: {}",
-                Status::Err.as_colored_str(),
-                e
-            );
-            return;
+            crate::cli::fail(format_args!("failed to read saved tokens: {}", e));
         }
     };
 
@@ -33,42 +26,68 @@ pub async fn handler(args: RefreshArgs, auth_path: Option<std::path::PathBuf>) {
         match rmlib::core::auth::refresh_at(auth_path.as_deref(), &saved.refresh_token).await {
             Ok(t) => t,
             Err(e) => {
-                eprintln!(
-                    "{}: failed to refresh Microsoft tokens: {}",
-                    Status::Err.as_colored_str(),
-                    e
-                );
-                return;
+                crate::cli::fail(format_args!("failed to refresh Microsoft tokens: {}", e));
             }
         };
 
+    #[cfg(feature = "profiles")]
+    {
+        use rmlib::extra::profiles::{self, ProfileKind};
+        let dir = auth_path.as_deref();
+        let names = profiles::list_profiles_at(dir, ProfileKind::Ms)
+            .unwrap_or_else(|e| crate::cli::fail(e));
+        if !names.is_empty() {
+            let fresh = rmlib::core::auth::get_profile(&tokens.access_token)
+                .await
+                .unwrap_or_else(|e| crate::cli::fail(e));
+            if fresh.has_license {
+                for name in names {
+                    if let Some(mut p) = profiles::load_profile_at(dir, ProfileKind::Ms, &name)
+                        .unwrap_or_else(|e| crate::cli::fail(e))
+                        && p.uuid.as_deref() == Some(&fresh.uuid)
+                        && p.username == name
+                    {
+                        p.access_token = fresh.access_token.clone();
+                        p.xuid = Some(fresh.xuid.clone());
+                        p.has_license = Some(true);
+                        profiles::save_profile_at(dir, ProfileKind::Ms, &p)
+                            .unwrap_or_else(|e| crate::cli::fail(e));
+                    }
+                }
+            }
+        }
+    }
     if args.json {
         match serde_json::to_string_pretty(&tokens) {
             Ok(pretty) => println!("{pretty}"),
-            Err(e) => eprintln!(
-                "{}: failed to serialize auth result: {}",
-                Status::Err.as_colored_str(),
-                e
-            ),
+            Err(e) => crate::cli::fail(format_args!("failed to serialize auth result: {}", e)),
         }
         return;
     }
 
-    wait_for_key("Press any key to show authentication data (personal tokens will be printed)...");
+    if !confirm(
+        "Press any key to show authentication data (personal tokens will be printed)...",
+        args.no_wait,
+    ) {
+        return;
+    }
 
-    let line = musutils::types::line::draw_colored('=', 35, musutils::color::Colors::Yellow);
+    let line = musutils::types::line::draw_auto_colored('=', 35, musutils::color::Colors::Yellow);
 
     println!("{line}");
-    println!("{} Microsoft tokens refreshed", Status::Ok.as_colored_str());
+    println!(
+        "{} Microsoft tokens refreshed",
+        Status::Ok.as_auto_colored_str()
+    );
     println!("{line}");
     println!(
         "{} Access token: {}",
-        Status::Note.as_colored_str(),
+        Status::Note.as_auto_colored_str(),
         tokens.access_token
     );
     println!(
         "{} Refresh token: {}",
-        Status::Note.as_colored_str(),
+        Status::Note.as_auto_colored_str(),
         tokens.refresh_token
     );
     println!("{line}");

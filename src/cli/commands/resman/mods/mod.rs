@@ -14,6 +14,11 @@ pub struct ModsArgs {
 
 #[derive(Subcommand, Debug, Clone)]
 pub enum ModsCommands {
+    /// Remove a file, keeping a .removed backup
+    Remove(super::manage::RemoveArgs),
+    #[cfg(feature = "modrinth")]
+    /// Check or install a compatible Modrinth release
+    Update(super::manage::UpdateArgs),
     /// List installed mods
     List(list::ListArgs),
     /// Show info for one mod
