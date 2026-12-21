@@ -88,6 +88,7 @@ pub async fn handle(args: InstallArgs) {
     };
     let json_output = args.json;
     let show_progress = !json_output && std::io::stderr().is_terminal();
+    let last_stage = std::sync::Mutex::new(None);
     let paths = rmlib::core::version::install::resolve_installation_paths(
         opts.versions_path.clone(),
         opts.libs_path.clone(),
@@ -104,6 +105,12 @@ pub async fn handle(args: InstallArgs) {
         }
         match event {
             InstallEvent::Stage { stage } => {
+                let mut previous = last_stage.lock().expect("stage lock poisoned");
+                if *previous == Some(stage) {
+                    return;
+                }
+                *previous = Some(stage);
+                drop(previous);
                 let destination = paths
                     .as_ref()
                     .ok()
