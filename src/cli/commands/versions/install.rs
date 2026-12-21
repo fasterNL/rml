@@ -93,19 +93,35 @@ pub async fn handle(args: InstallArgs) {
             return;
         }
         match event {
-            InstallEvent::Stage { stage } => eprintln!("\nInstalling: {}", stage_name(stage)),
+            InstallEvent::Stage { stage } => eprintln!(
+                "{}: {}",
+                musutils::types::Status::Task.as_colored_str(),
+                stage_name(stage)
+            ),
             InstallEvent::Progress {
                 stage,
                 done,
                 total,
                 errors,
             } => {
-                eprint!("\r  {}: {done}/{total} downloads", stage_name(stage));
+                eprint!(
+                    "\r{}: {}: {done}/{total} downloads",
+                    musutils::types::Status::Inf.as_colored_str(),
+                    stage_name(stage)
+                );
                 if errors > 0 {
                     eprint!(" ({errors} failed)");
                 }
                 if done >= total {
-                    eprintln!();
+                    if errors == 0 {
+                        eprintln!(
+                            "\r{}: {}: {done}/{total} downloads",
+                            musutils::types::Status::Ok.as_colored_str(),
+                            stage_name(stage)
+                        );
+                    } else {
+                        eprintln!();
+                    }
                 }
             }
         }
