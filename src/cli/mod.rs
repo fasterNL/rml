@@ -25,3 +25,10 @@ fn clap_schema() {
     use clap::CommandFactory;
     Cli::command().debug_assert();
 }
+
+#[cfg(feature = "ely")]
+#[test]
+fn ely_browser_login_needs_no_password() {
+    use clap::Parser;
+    assert!(Cli::try_parse_from(["rml", "login", "ely", "--browser"]).is_ok());
+}
