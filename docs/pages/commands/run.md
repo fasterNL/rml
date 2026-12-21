@@ -21,7 +21,7 @@ run Minecraft client
 | `--xuid <XUID>` | Xbox User ID. | `noxuid` |
 | `-e, --ely` | Enable Ely.by skin system / authentication. With `--profile`, selects the `ely` profile directory. | — |
 | `--no-ely` | Disable Ely.by for this launch (conflicts with `-e`). | — |
-| `-p, --profile` | Load account data from a saved profile. | — |
+| `-p, --profile [<NAME>]` | Load account data from a saved profile. An optional name selects that profile; otherwise `--username` or `MusPlayer` is used. | — |
 | `--no-profile` | Disable loading a profile for this launch (conflicts with `-p`). | — |
 | `--auth-path <DIR>` | Directory holding saved profiles. | Config (`auth_path`) |
 | `--instance <DIR>` | Load launch settings from `<DIR>/rml.json`; `DIR` also becomes `game_path` when unset. | — |
@@ -45,7 +45,7 @@ run Minecraft client
 
 With `--profile` / `-p`, `rml` loads account data from a saved profile before launching:
 
-1. The profile is looked up by `--username` (default `MusPlayer`).
+1. The profile is looked up by the optional name after `--profile`; otherwise by `--username` (default `MusPlayer`).
 2. The kind is `ely` when `-e/--ely` is set, `ms` otherwise.
 3. The file is read from `<auth-path>/profiles/<kind>/<username>.json` (`--auth-path` overrides the configured `auth_path`).
 

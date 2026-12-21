@@ -82,7 +82,7 @@ install vanilla version
 
 ### Installation Components
 
-By default, `rml install` installs **the client, libraries, assets, and the Java the version needs**.
+By default, `rml versions install` installs **the client, libraries, assets, and the Java the version needs**.
 
 If at least one of `--iclient`, `--ilibs`, `--iassets`, or `--ijava` is specified, only the explicitly selected components will be installed.
 
@@ -91,7 +91,7 @@ Java is installed into `runtime_path` from `paths.json` (`~/rml/runtime` by defa
 For example:
 
 ```sh
-rml install 26.2 --ilibs --iassets
+rml versions install 26.2 --ilibs --iassets
 ```
 
 ### Exit code
@@ -103,6 +103,8 @@ This also applies when only some library or asset downloads failed, or Java coul
 ### Examples
 
 Install Minecraft version `26.2`:
+
+    rml versions install 26.2
 
     rml versions install 26.2
 
