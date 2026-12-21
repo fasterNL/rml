@@ -19,7 +19,7 @@ pub struct ElyArgs {
     #[arg(
         short = 'p',
         long = "passwd",
-        required_unless_present_any = ["ask", "patch","passwd_stdin"], help = "Ely.by account password")]
+        required_unless_present_any = ["ask", "patch", "passwd_stdin", "browser"], help = "Ely.by account password")]
     pub passwd: Option<String>,
 
     #[arg(long, conflicts_with_all=["ask","passwd"],requires="login",help="Read one password line from stdin")]
