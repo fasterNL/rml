@@ -119,3 +119,6 @@ Install the patch using a custom libraries directory:
 ```sh
 rml login ely --patch --libs ./libraries
 ```
+### Two-factor authentication
+
+If Ely.by reports that the account is protected by two-factor authentication, `rml` prompts for the current TOTP code without echoing it, then retries login. The code is used only for that authentication request and is not saved. With `--json`, successful output remains on stdout; prompts and errors use stderr.
