@@ -88,16 +88,57 @@ pub async fn handle(args: InstallArgs) {
     };
     let json_output = args.json;
     let show_progress = !json_output && std::io::stderr().is_terminal();
+    let paths = rmlib::core::version::install::resolve_installation_paths(
+        opts.versions_path.clone(),
+        opts.libs_path.clone(),
+        opts.assets_path.clone(),
+    );
+    let runtime_path = opts.runtime_path.clone().or_else(|| {
+        rmlib::core::config::Paths::load()
+            .ok()
+            .map(|p| p.runtime_pathbuf())
+    });
     if let Err(e) = install_with(&opts, |event| {
         if !show_progress {
             return;
         }
         match event {
-            InstallEvent::Stage { stage } => eprintln!(
-                "{}: {}",
-                musutils::types::Status::Task.as_colored_str(),
-                stage_name(stage)
-            ),
+            InstallEvent::Stage { stage } => {
+                let destination = paths
+                    .as_ref()
+                    .ok()
+                    .map(|(_, _, _, versions, libs, assets)| {
+                        let id = opts.version_id.as_deref().unwrap_or("<resolved version>");
+                        match stage {
+                            InstallStage::Resolve => {
+                                format!("version metadata → {}/{}", versions.display(), id)
+                            }
+                            InstallStage::Client => {
+                                format!("client JAR → {}/{}/{}.jar", versions.display(), id, id)
+                            }
+                            InstallStage::Libraries => format!("libraries → {}", libs.display()),
+                            InstallStage::Natives => {
+                                format!("native files → {}/{}/natives", libs.display(), id)
+                            }
+                            InstallStage::Assets => format!("assets → {}", assets.display()),
+                            InstallStage::Java => runtime_path
+                                .as_ref()
+                                .map(|p| format!("runtime → {}", p.display()))
+                                .unwrap_or_else(|| "runtime path from paths.json".into()),
+                        }
+                    })
+                    .unwrap_or_default();
+                eprintln!(
+                    "{}: {}{}",
+                    musutils::types::Status::Task.as_colored_str(),
+                    stage_name(stage),
+                    if destination.is_empty() {
+                        String::new()
+                    } else {
+                        format!("; {destination}")
+                    }
+                );
+            }
             InstallEvent::Progress {
                 stage,
                 done,
