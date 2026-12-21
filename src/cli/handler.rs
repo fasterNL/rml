@@ -16,7 +16,7 @@ use crate::cli::commands::resman::mods::ModsCommands;
 #[cfg(feature = "resman-resourcepacks")]
 use crate::cli::commands::resman::resourcepacks::ResourcepacksCommands;
 use crate::cli::commands::{self, Commands, versions::VersionsCommands};
-use clap::Parser;
+use clap::{CommandFactory, Parser};
 
 pub async fn handle_cli() -> bool {
     let args = Cli::parse();
@@ -56,6 +56,14 @@ pub async fn handle_cli() -> bool {
         }
 
         match command {
+            Commands::Completions { shell } => {
+                let shell = match shell {
+                    commands::CompletionShell::Bash => clap_complete::Shell::Bash,
+                    commands::CompletionShell::Zsh => clap_complete::Shell::Zsh,
+                    commands::CompletionShell::Fish => clap_complete::Shell::Fish,
+                };
+                clap_complete::generate(shell, &mut Cli::command(), "rml", &mut std::io::stdout());
+            }
             Commands::Config { command } => commands::config::handle(command),
             Commands::Doctor { network } => commands::config::doctor(network).await,
             #[cfg(feature = "profiles")]

@@ -12,7 +12,7 @@ pub mod resman;
 pub mod run;
 pub mod versions;
 
-use clap::Subcommand;
+use clap::{Subcommand, ValueEnum};
 use login::LoginCommands;
 #[cfg(any(feature = "fabric", feature = "neoforge"))]
 use modloaders::ModloadersCommands;
@@ -26,6 +26,11 @@ use versions::VersionsCommands;
 #[allow(clippy::large_enum_variant)]
 #[derive(Subcommand)]
 pub enum Commands {
+    /// Generate shell completion scripts
+    Completions {
+        #[arg(value_enum)]
+        shell: CompletionShell,
+    },
     /// Check directory permissions and Java availability
     Doctor {
         #[arg(long, help = "Also check access to the Minecraft manifest")]
@@ -68,4 +73,11 @@ pub enum Commands {
         #[command(subcommand)]
         subcommand: ModloadersCommands,
     },
+}
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
+pub enum CompletionShell {
+    Bash,
+    Zsh,
+    Fish,
 }
