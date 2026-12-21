@@ -122,3 +122,11 @@ rml login ely --patch --libs ./libraries
 ### Two-factor authentication
 
 If Ely.by reports that the account is protected by two-factor authentication, `rml` prompts for the current TOTP code without echoing it, then retries login. The code is used only for that authentication request and is not saved. With `--json`, successful output remains on stdout; prompts and errors use stderr.
+
+To authenticate by choosing your account on the Ely.by website instead of entering credentials in `rml`, run:
+
+```sh
+rml login ely --browser --save
+```
+
+The default browser opens the Ely.by authorization page. Complete the sign-in there; `rml` waits for approval and then saves the profile. If the browser cannot be opened automatically, the verification URL and one-time code are printed in the terminal.

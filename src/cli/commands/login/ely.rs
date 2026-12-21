@@ -7,13 +7,13 @@ use musutils::types::Status;
 
 #[derive(Args, Debug)]
 pub struct ElyArgs {
-    #[arg(short = 'a', long = "ask", conflicts_with_all = ["login", "passwd"], help = "Prompt interactively for the username and password")]
+    #[arg(short = 'a', long = "ask", conflicts_with_all = ["login", "passwd", "browser"], help = "Prompt interactively for the username and password")]
     pub ask: bool,
 
     #[arg(
         short = 'l',
         long = "login",
-        required_unless_present_any = ["ask", "patch"], help = "Ely.by username or email address")]
+        required_unless_present_any = ["ask", "patch", "browser"], help = "Ely.by username or email address")]
     pub login: Option<String>,
 
     #[arg(
@@ -24,6 +24,9 @@ pub struct ElyArgs {
 
     #[arg(long, conflicts_with_all=["ask","passwd"],requires="login",help="Read one password line from stdin")]
     pub passwd_stdin: bool,
+    #[arg(long, conflicts_with_all = ["ask", "login", "passwd", "passwd_stdin", "patch"], help = "Sign in through Ely.by in a web browser")]
+    pub browser: bool,
+
     #[arg(long, help = "Print sensitive data without prompting")]
     pub no_wait: bool,
     #[arg(long = "patch",conflicts_with_all=["ask","login","passwd","passwd_stdin"], help = "Install the Ely.by authlib patch")]
@@ -103,31 +106,58 @@ pub async fn handler(mut args: ElyArgs) {
         crate::cli::fail(format_args!("failed to install authlib patch: {}", e));
     }
 
-    if login.is_empty() {
+    if login.is_empty() && !args.browser {
         if args.patch && args.json {
             println!("{}", serde_json::json!({"ok":true}));
         }
         return;
     }
 
-    let res = match rmlib::extra::ely::login(login.clone(), passwd.clone()).await {
-        Ok(r) => r,
-        Err(e)
-            if e.downcast_ref::<rmlib::extra::ely::ElyAuthError>()
-                .is_some_and(|e| {
-                    matches!(e, rmlib::extra::ely::ElyAuthError::TwoFactorRequired)
-                }) =>
-        {
-            let code = rpassword::prompt_password("Ely.by two-factor code: ").unwrap_or_else(|e| {
-                crate::cli::fail(format_args!("failed to read two-factor code: {e}"))
-            });
-            rmlib::extra::ely::login_with_totp(login, passwd, Some(&code))
-                .await
-                .unwrap_or_else(|e| {
-                    crate::cli::fail(format_args!("Ely.by authentication failed: {e}"))
-                })
+    let res = if args.browser {
+        rmlib::extra::ely::login_with_browser(|device| {
+            eprintln!(
+                "{}: open {} and choose your Ely.by account",
+                Status::Task.as_auto_colored_str(),
+                device.verification_uri
+            );
+            eprintln!(
+                "{}: authorization code: {} (expires in {} seconds)",
+                Status::Inf.as_auto_colored_str(),
+                device.user_code,
+                device.expires_in
+            );
+            if !open_browser(&device.verification_uri) {
+                eprintln!(
+                    "{}: open the URL above in your browser",
+                    Status::Warn.as_auto_colored_str()
+                );
+            }
+        })
+        .await
+        .unwrap_or_else(|e| {
+            crate::cli::fail(format_args!("Ely.by browser authentication failed: {e}"))
+        })
+    } else {
+        match rmlib::extra::ely::login(login.clone(), passwd.clone()).await {
+            Ok(r) => r,
+            Err(e)
+                if e.downcast_ref::<rmlib::extra::ely::ElyAuthError>()
+                    .is_some_and(|e| {
+                        matches!(e, rmlib::extra::ely::ElyAuthError::TwoFactorRequired)
+                    }) =>
+            {
+                let code =
+                    rpassword::prompt_password("Ely.by two-factor code: ").unwrap_or_else(|e| {
+                        crate::cli::fail(format_args!("failed to read two-factor code: {e}"))
+                    });
+                rmlib::extra::ely::login_with_totp(login, passwd, Some(&code))
+                    .await
+                    .unwrap_or_else(|e| {
+                        crate::cli::fail(format_args!("Ely.by authentication failed: {e}"))
+                    })
+            }
+            Err(e) => crate::cli::fail(format_args!("Ely.by authentication failed: {e}")),
         }
-        Err(e) => crate::cli::fail(format_args!("Ely.by authentication failed: {}", e)),
     };
 
     #[cfg(feature = "profiles")]
@@ -195,4 +225,16 @@ pub async fn handler(mut args: ElyArgs) {
     );
 
     println!("{line}");
+}
+
+fn open_browser(url: &str) -> bool {
+    #[cfg(target_os = "linux")]
+    let result = std::process::Command::new("xdg-open").arg(url).spawn();
+    #[cfg(target_os = "macos")]
+    let result = std::process::Command::new("open").arg(url).spawn();
+    #[cfg(target_os = "windows")]
+    let result = std::process::Command::new("rundll32")
+        .args(["url.dll,FileProtocolHandler", url])
+        .spawn();
+    result.is_ok()
 }
