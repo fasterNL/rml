@@ -107,11 +107,24 @@ pub async fn handler(mut args: ElyArgs) {
         return;
     }
 
-    let res = match rmlib::extra::ely::login(login, passwd).await {
+    let res = match rmlib::extra::ely::login(login.clone(), passwd.clone()).await {
         Ok(r) => r,
-        Err(e) => {
-            crate::cli::fail(format_args!("Ely.by authentication failed: {}", e));
+        Err(e)
+            if e.downcast_ref::<rmlib::extra::ely::ElyAuthError>()
+                .is_some_and(|e| {
+                    matches!(e, rmlib::extra::ely::ElyAuthError::TwoFactorRequired)
+                }) =>
+        {
+            let code = rpassword::prompt_password("Ely.by two-factor code: ").unwrap_or_else(|e| {
+                crate::cli::fail(format_args!("failed to read two-factor code: {e}"))
+            });
+            rmlib::extra::ely::login_with_totp(login, passwd, Some(&code))
+                .await
+                .unwrap_or_else(|e| {
+                    crate::cli::fail(format_args!("Ely.by authentication failed: {e}"))
+                })
         }
+        Err(e) => crate::cli::fail(format_args!("Ely.by authentication failed: {}", e)),
     };
 
     #[cfg(feature = "profiles")]
