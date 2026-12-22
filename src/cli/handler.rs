@@ -9,14 +9,20 @@ use crate::cli::commands::modloaders::fabric::FabricCommands;
 use crate::cli::commands::modloaders::neoforge::NeoforgeCommands;
 #[cfg(feature = "modrinth")]
 use crate::cli::commands::modrinth::ModrinthCommands;
-#[cfg(any(feature = "resman-mods", feature = "resman-resourcepacks"))]
+#[cfg(any(
+    feature = "resman-mods",
+    feature = "resman-resourcepacks",
+    feature = "resman-shaders"
+))]
 use crate::cli::commands::resman::ResmanCommands;
 #[cfg(feature = "resman-mods")]
 use crate::cli::commands::resman::mods::ModsCommands;
 #[cfg(feature = "resman-resourcepacks")]
 use crate::cli::commands::resman::resourcepacks::ResourcepacksCommands;
+#[cfg(feature = "resman-shaders")]
+use crate::cli::commands::resman::shaders::ShaderCommands;
 use crate::cli::commands::{self, Commands, versions::VersionsCommands};
-use clap::{CommandFactory, Parser};
+use clap::Parser;
 
 pub async fn handle_cli() -> bool {
     let args = Cli::parse();
@@ -56,14 +62,17 @@ pub async fn handle_cli() -> bool {
         }
 
         match command {
-            Commands::Completions { shell } => {
-                let shell = match shell {
-                    commands::CompletionShell::Bash => clap_complete::Shell::Bash,
-                    commands::CompletionShell::Zsh => clap_complete::Shell::Zsh,
-                    commands::CompletionShell::Fish => clap_complete::Shell::Fish,
-                };
-                clap_complete::generate(shell, &mut Cli::command(), "rml", &mut std::io::stdout());
-            }
+            Commands::Completions { shell } => match shell {
+                commands::CompletionShell::Bash => {
+                    println!("source <(COMPLETE=bash rml)");
+                }
+                commands::CompletionShell::Zsh => {
+                    println!("source <(COMPLETE=zsh rml)");
+                }
+                commands::CompletionShell::Fish => {
+                    println!("COMPLETE=fish rml | source");
+                }
+            },
             Commands::Config { command } => commands::config::handle(command),
             Commands::Java(args) => commands::java::handle(args).await,
             Commands::Doctor { network } => commands::config::doctor(network).await,
@@ -133,7 +142,11 @@ pub async fn handle_cli() -> bool {
                     }
                 },
             },
-            #[cfg(any(feature = "resman-mods", feature = "resman-resourcepacks"))]
+            #[cfg(any(
+                feature = "resman-mods",
+                feature = "resman-resourcepacks",
+                feature = "resman-shaders"
+            ))]
             Commands::Resman(r) => match r.subcommand {
                 #[cfg(feature = "resman-mods")]
                 ResmanCommands::Mods(m) => match m.subcommand {
@@ -188,6 +201,18 @@ pub async fn handle_cli() -> bool {
                     ResourcepacksCommands::Info(a) => {
                         commands::resman::resourcepacks::info::handler(a).await;
                     }
+                },
+                #[cfg(feature = "resman-shaders")]
+                ResmanCommands::Shaders(s) => match s.subcommand {
+                    ShaderCommands::List(a) => commands::resman::shaders::list::handler(a).await,
+                    ShaderCommands::Info(a) => commands::resman::shaders::info::handler(a).await,
+                    ShaderCommands::Enable(a) => {
+                        commands::resman::shaders::toggle::handle(a, Some(true))
+                    }
+                    ShaderCommands::Disable(a) => {
+                        commands::resman::shaders::toggle::handle(a, Some(false))
+                    }
+                    ShaderCommands::Toggle(a) => commands::resman::shaders::toggle::handle(a, None),
                 },
             },
             #[cfg(feature = "modrinth")]

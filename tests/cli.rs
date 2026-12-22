@@ -260,3 +260,61 @@ fn local_install() {
     );
     assert!(root.path().join("rml/versions/local/local.json").is_file());
 }
+
+#[cfg(feature = "resman-shaders")]
+#[test]
+fn shaders_scan_and_toggle() {
+    let root = TempDir::new().unwrap();
+    std::fs::create_dir_all(root.path().join("folder")).unwrap();
+    std::fs::write(root.path().join("shader.zip"), b"x").unwrap();
+    let out = run(
+        &root,
+        &["resman", "shaders", "list", "--dir", ".", "--json"],
+        0,
+    );
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&out.stdout)
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    run(
+        &root,
+        &["resman", "shaders", "disable", "--file", "shader.zip"],
+        0,
+    );
+    assert!(root.path().join("shader.zip.disabled").exists());
+}
+
+#[test]
+fn completions_use_dynamic_shell_integration() {
+    let root = TempDir::new().unwrap();
+    let output = run(&root, &["completions", "fish"], 0);
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap().trim(),
+        "COMPLETE=fish rml | source"
+    );
+}
+
+#[cfg(feature = "modrinth")]
+#[test]
+fn modrinth_deps_mc_alias_completes_installed_game_versions() {
+    let root = TempDir::new().unwrap();
+    let versions = root.path().join("rml/versions/1.21.1");
+    std::fs::create_dir_all(&versions).unwrap();
+    std::fs::write(versions.join("1.21.1.json"), "{}").unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_rml"))
+        .current_dir(root.path())
+        .env("HOME", root.path())
+        .env("COMPLETE", "bash")
+        .env("_CLAP_COMPLETE_INDEX", "5")
+        .env("_CLAP_COMPLETE_COMP_TYPE", "0")
+        .env("_CLAP_COMPLETE_SPACE", "true")
+        .args(["--", "rml", "modrinth", "deps", "zoomify", "--mc", ""])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert_eq!(String::from_utf8(output.stdout).unwrap().trim(), "1.21.1");
+}

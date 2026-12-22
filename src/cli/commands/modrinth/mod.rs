@@ -91,7 +91,7 @@ pub struct InstallFlags {
     )]
     pub minecraft_version: Option<String>,
 
-    #[arg(long, value_name = "LOADER", help = "Mod loader filter")]
+    #[arg(long, value_name = "LOADER", help = "Mod loader filter", add = clap_complete::engine::ArgValueCompleter::new(crate::cli::completion::modrinth_loaders))]
     pub loader: Option<String>,
 
     #[arg(

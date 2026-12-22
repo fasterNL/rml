@@ -55,7 +55,7 @@ pub struct UpdateArgs {
     file: PathBuf,
     #[arg(long, help = "Filter results by Minecraft version", add = clap_complete::engine::ArgValueCompleter::new(crate::cli::completion::installed_versions))]
     game_version: String,
-    #[arg(long, help = "Filter results by mod loader")]
+    #[arg(long, help = "Filter results by mod loader", add = clap_complete::engine::ArgValueCompleter::new(crate::cli::completion::modrinth_loaders))]
     loader: Option<String>,
     /// Check for an update without changing files
     #[arg(

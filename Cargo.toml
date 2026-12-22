@@ -8,7 +8,7 @@ license = "MIT"
 repository = "https://github.com/musdev13/rml"
 
 [features]
-default = ["ely", "fabric", "neoforge", "profiles", "modrinth", "resman", "resman-mods", "resman-resourcepacks"]
+default = ["ely", "fabric", "neoforge", "profiles", "modrinth", "resman", "resman-mods", "resman-resourcepacks", "resman-shaders"]
 ely = ["rmlib/ely", "dep:rpassword"]
 fabric = ["rmlib/fabric"]
 neoforge = ["rmlib/neoforge"]
@@ -17,6 +17,7 @@ modrinth = ["rmlib/modrinth"]
 resman = ["rmlib/resman"]
 resman-mods = ["rmlib/resman-mods"]
 resman-resourcepacks = ["rmlib/resman-resourcepacks"]
+resman-shaders = ["rmlib/resman-shaders"]
 
 [dependencies]
 musutils = { path = "../musutils", features = ["vec", "types", "color"] }

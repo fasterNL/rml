@@ -8,7 +8,11 @@ pub mod modloaders;
 pub mod modrinth;
 #[cfg(feature = "profiles")]
 pub mod profiles;
-#[cfg(any(feature = "resman-mods", feature = "resman-resourcepacks"))]
+#[cfg(any(
+    feature = "resman-mods",
+    feature = "resman-resourcepacks",
+    feature = "resman-shaders"
+))]
 pub mod resman;
 pub mod run;
 pub mod verify;
@@ -20,7 +24,11 @@ use login::LoginCommands;
 use modloaders::ModloadersCommands;
 #[cfg(feature = "modrinth")]
 use modrinth::ModrinthArgs;
-#[cfg(any(feature = "resman-mods", feature = "resman-resourcepacks"))]
+#[cfg(any(
+    feature = "resman-mods",
+    feature = "resman-resourcepacks",
+    feature = "resman-shaders"
+))]
 use resman::ResmanArgs;
 use run::RunArgs;
 use verify::VerifyArgs;
@@ -63,7 +71,11 @@ pub enum Commands {
     Run(RunArgs),
     /// Diagnose and optionally repair installed Minecraft files
     Verify(VerifyArgs),
-    #[cfg(any(feature = "resman-mods", feature = "resman-resourcepacks"))]
+    #[cfg(any(
+        feature = "resman-mods",
+        feature = "resman-resourcepacks",
+        feature = "resman-shaders"
+    ))]
     /// Inspect and manage local mods and resource packs
     Resman(ResmanArgs),
     /// Authenticate with an account provider

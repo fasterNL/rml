@@ -32,6 +32,61 @@ pub fn installed_versions(current: &OsStr) -> Vec<CompletionCandidate> {
     installed_versions_in(&paths.versions_pathbuf(), current)
 }
 
+/// Return the supported Modrinth loader tags matching the current shell word.
+pub fn modrinth_loaders(current: &OsStr) -> Vec<CompletionCandidate> {
+    const LOADERS: &[&str] = &[
+        "bukkit",
+        "bungeecord",
+        "canvas",
+        "fabric",
+        "folia",
+        "forge",
+        "iris",
+        "liteloader",
+        "minecraft",
+        "modloader",
+        "modloaderlegacy",
+        "neoforge",
+        "paper",
+        "purpur",
+        "quilt",
+        "rift",
+        "spigot",
+        "sponge",
+        "velocity",
+        "waterfall",
+    ];
+    let prefix = current.to_string_lossy();
+    LOADERS
+        .iter()
+        .copied()
+        .filter(|loader| loader.starts_with(prefix.as_ref()))
+        .map(CompletionCandidate::new)
+        .collect()
+}
+
+#[cfg(feature = "resman-shaders")]
+pub fn installed_shaders(current: &OsStr) -> Vec<CompletionCandidate> {
+    let Ok(game_path) = super::commands::resman::game_directory(None) else {
+        return Vec::new();
+    };
+    installed_shaders_in(
+        &rmlib::extra::resman::shaders::shaders_dir(&game_path),
+        current,
+    )
+}
+
+#[cfg(feature = "resman-shaders")]
+pub fn installed_shaders_in(dir: &Path, current: &OsStr) -> Vec<CompletionCandidate> {
+    let prefix = current.to_string_lossy();
+    rmlib::extra::resman::shaders::scan_dir(dir)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|shader| shader.filename.starts_with(prefix.as_ref()))
+        .map(|shader| CompletionCandidate::new(shader.filename))
+        .collect()
+}
+
 /// Return installed versions of a modloader matching the current shell word.
 pub fn installed_modloader_versions_in(
     versions_dir: &Path,
@@ -46,10 +101,7 @@ pub fn installed_modloader_versions_in(
 
     let mut versions = Vec::new();
     for game_version in game_versions.filter_map(Result::ok) {
-        if !game_version
-            .file_type()
-            .is_ok_and(|kind| kind.is_dir())
-        {
+        if !game_version.file_type().is_ok_and(|kind| kind.is_dir()) {
             continue;
         }
         let Ok(entries) = std::fs::read_dir(game_version.path()) else {
@@ -145,4 +197,26 @@ mod tests {
         assert_eq!(actual, ["1.20.1", "1.20.4"]);
     }
 
+    #[test]
+    fn suggests_modrinth_loaders_matching_prefix() {
+        let values = modrinth_loaders(OsStr::new("fa"))
+            .into_iter()
+            .map(|candidate| candidate.get_value().to_owned())
+            .collect::<Vec<_>>();
+        assert_eq!(values, ["fabric"]);
+    }
+
+    #[cfg(feature = "resman-shaders")]
+    #[test]
+    fn suggests_installed_shader_names() {
+        let temp = tempfile::tempdir().unwrap();
+        std::fs::write(temp.path().join("blue.zip"), b"zip").unwrap();
+        std::fs::create_dir(temp.path().join("blue-folder")).unwrap();
+        std::fs::write(temp.path().join("other.zip"), b"zip").unwrap();
+        let values = installed_shaders_in(temp.path(), OsStr::new("blue"))
+            .into_iter()
+            .map(|candidate| candidate.get_value().to_owned())
+            .collect::<Vec<_>>();
+        assert_eq!(values, ["blue-folder", "blue.zip"]);
+    }
 }
