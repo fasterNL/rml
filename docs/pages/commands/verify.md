@@ -1,0 +1,22 @@
+# `rml verify`
+
+Check an installed Minecraft version's client JAR, libraries and assets against the hashes in its local version and asset manifests.
+
+```sh
+rml verify <VERSION_ID> [OPTIONS]
+```
+
+| Option | Meaning |
+|---|---|
+| `--repair` | Redownload missing or corrupt files in the affected install stages, then verify again. |
+| `--versions <DIR>` | Override the configured versions directory. |
+| `--libs <DIR>` | Override the configured libraries directory. |
+| `--assets <DIR>` | Override the configured assets directory. |
+| `-j`, `--json` | Print a machine-readable report. |
+
+The command exits with status `1` if files remain missing or corrupt after checking or repair. Repair needs network access to the official version and asset download URLs.
+
+```sh
+rml verify 1.21.1 --json
+rml verify 1.21.1 --repair
+```

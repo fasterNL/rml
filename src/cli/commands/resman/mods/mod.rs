@@ -1,5 +1,6 @@
 pub mod info;
 pub mod list;
+pub mod lock;
 pub mod toggle;
 
 use std::path::PathBuf;
@@ -23,6 +24,8 @@ pub enum ModsCommands {
     List(list::ListArgs),
     /// Show info for one mod
     Info(info::InfoArgs),
+    /// Create or verify a mod lock snapshot
+    Lock(lock::LockArgs),
     /// Enable a mod (remove the .disabled suffix)
     Enable(toggle::ToggleArgs),
     /// Disable a mod (append the .disabled suffix)

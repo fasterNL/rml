@@ -10,6 +10,7 @@ pub mod profiles;
 #[cfg(any(feature = "resman-mods", feature = "resman-resourcepacks"))]
 pub mod resman;
 pub mod run;
+pub mod verify;
 pub mod versions;
 
 use clap::{Subcommand, ValueEnum};
@@ -21,6 +22,7 @@ use modrinth::ModrinthArgs;
 #[cfg(any(feature = "resman-mods", feature = "resman-resourcepacks"))]
 use resman::ResmanArgs;
 use run::RunArgs;
+use verify::VerifyArgs;
 use versions::VersionsCommands;
 
 #[allow(clippy::large_enum_variant)]
@@ -56,6 +58,8 @@ pub enum Commands {
     },
     /// Launch an installed version or save an instance
     Run(RunArgs),
+    /// Diagnose and optionally repair installed Minecraft files
+    Verify(VerifyArgs),
     #[cfg(any(feature = "resman-mods", feature = "resman-resourcepacks"))]
     /// Inspect and manage local mods and resource packs
     Resman(ResmanArgs),

@@ -83,6 +83,43 @@ fn mods_empty() {
         1,
     );
 }
+
+#[cfg(feature = "resman-mods")]
+#[test]
+fn mod_lock_create_and_verify_detects_changes() {
+    let root = TempDir::new().unwrap();
+    let mods = root.path().join("mods");
+    std::fs::create_dir_all(&mods).unwrap();
+    let jar = mods.join("sample.jar");
+    std::fs::write(&jar, b"first").unwrap();
+    run(
+        &root,
+        &["resman", "mods", "lock", "create", "--dir", "mods"],
+        0,
+    );
+    let good = run(
+        &root,
+        &[
+            "resman", "mods", "lock", "verify", "--dir", "mods", "--json",
+        ],
+        0,
+    );
+    let report: serde_json::Value = serde_json::from_slice(&good.stdout).unwrap();
+    assert_eq!(
+        report,
+        serde_json::json!({"missing":[],"changed":[],"extra":[]})
+    );
+    std::fs::write(&jar, b"second").unwrap();
+    let bad = run(
+        &root,
+        &[
+            "resman", "mods", "lock", "verify", "--dir", "mods", "--json",
+        ],
+        1,
+    );
+    let report: serde_json::Value = serde_json::from_slice(&bad.stdout).unwrap();
+    assert_eq!(report["changed"], serde_json::json!(["sample.jar"]));
+}
 #[cfg(feature = "resman-resourcepacks")]
 #[test]
 fn packs() {

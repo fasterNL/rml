@@ -111,6 +111,7 @@ pub async fn handle_cli() -> bool {
             Commands::Run(args) => {
                 commands::run::handler(args).await;
             }
+            Commands::Verify(args) => commands::verify::handler(args).await,
             Commands::Login { subcommand } => match subcommand {
                 #[cfg(feature = "ely")]
                 LoginCommands::Ely(args) => {
@@ -144,6 +145,7 @@ pub async fn handle_cli() -> bool {
                     ModsCommands::Info(a) => {
                         commands::resman::mods::info::handler(a).await;
                     }
+                    ModsCommands::Lock(a) => commands::resman::mods::lock::handler(a),
                     ModsCommands::Enable(a) => {
                         commands::resman::mods::toggle::handler(
                             a,

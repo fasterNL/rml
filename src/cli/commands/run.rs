@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use clap::Args;
 use musutils::types::Status;
 use rmlib::core::config;
-use rmlib::core::run::{LaunchOptions, build_command, run_client};
+use rmlib::core::run::{LaunchOptions, build_command, run_client, run_client_to_log};
 
 #[cfg(feature = "profiles")]
 use rmlib::extra::profiles::{
@@ -130,6 +130,13 @@ pub struct RunArgs {
 
     #[arg(
         long,
+        value_name = "PATH",
+        help = "Write game stdout and stderr to this file"
+    )]
+    pub log_file: Option<PathBuf>,
+
+    #[arg(
+        long,
         value_name = "JVM_ARGS",
         allow_hyphen_values = true,
         help = "Additional JVM arguments"
@@ -238,7 +245,7 @@ pub async fn handler(args: RunArgs) {
     let Some(v) = resolved else {
         return;
     };
-    do_launch(v, args.just_command).await;
+    do_launch(v, args.just_command, args.log_file).await;
 }
 
 #[cfg(not(feature = "profiles"))]
@@ -564,7 +571,7 @@ async fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
     })
 }
 
-async fn do_launch(v: LaunchValues, just_command: bool) {
+async fn do_launch(v: LaunchValues, just_command: bool, log_file: Option<PathBuf>) {
     let opts = LaunchOptions {
         native_path: v
             .libs
@@ -605,7 +612,12 @@ async fn do_launch(v: LaunchValues, just_command: bool) {
         return;
     }
 
-    match run_client(&opts).await {
+    let result = if let Some(path) = log_file {
+        run_client_to_log(&opts, &path).await
+    } else {
+        run_client(&opts).await
+    };
+    match result {
         Ok(status) if !status.success() => std::process::exit(status.code().unwrap_or(1)),
         Ok(_) => {}
         Err(e) => {

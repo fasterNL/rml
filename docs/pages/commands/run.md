@@ -30,6 +30,7 @@ run Minecraft client
 | `-b, --betafix` | Apply Betacraft/ely.by fix for pre-1.6 versions. | — |
 | `--no-betafix` | Disable the Betacraft fix for this launch (conflicts with `-b`). | — |
 | `--just-command` | Print the launch command instead of starting the game. | — |
+| `--log-file <PATH>` | Capture game stdout and stderr in this file while the game runs. | — |
 | `--jvm-args <JVM_ARGS>` | **Optional.** Additional JVM arguments. | — |
 | `--game-args <GAME_ARGS>` | **Optional.** Additional game arguments. | — |
 | `--versions <VERSIONS_PATH>` | **Optional.** Path to the versions directory where JSON and client JAR are stored. | Config |
