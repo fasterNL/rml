@@ -1,7 +1,6 @@
 use clap::Args;
-use musutils::types::Status;
 
-use rmlib::extra::modrinth::dto::{VersionFilters, VersionType};
+use rmlib::extra::modrinth::dto::VersionFilters;
 use rmlib::extra::modrinth::version;
 
 #[derive(Args, Debug)]
@@ -9,41 +8,36 @@ pub struct VersionsArgs {
     #[arg(help = "Project ID or slug")]
     pub project_id: String,
 
-    #[arg(long = "game-version", value_name = "VER")]
+    #[arg(
+        long = "game-version",
+        value_name = "VER",
+        help = "Filter results by Minecraft version",
+        add = clap_complete::engine::ArgValueCompleter::new(crate::cli::completion::installed_versions)
+    )]
     pub game_version: Vec<String>,
 
-    #[arg(long, value_name = "LOADER")]
+    #[arg(long, value_name = "LOADER", help = "Filter results by mod loader")]
     pub loader: Vec<String>,
 
-    #[arg(long = "type", value_name = "TYPE", help = "release | beta | alpha")]
-    pub version_type: Option<String>,
-}
-
-fn parse_vt(s: &str) -> Result<VersionType, String> {
-    match s {
-        "release" => Ok(VersionType::Release),
-        "beta" => Ok(VersionType::Beta),
-        "alpha" => Ok(VersionType::Alpha),
-        other => Err(format!("invalid --type {other:?}")),
-    }
+    #[arg(
+        long = "version-type",
+        alias = "type",
+        value_enum,
+        value_name = "TYPE",
+        help = "release | beta | alpha"
+    )]
+    pub version_type: Option<super::ReleaseType>,
 }
 
 pub async fn handler(args: VersionsArgs, json: bool) {
     let project_id = match rmlib::extra::modrinth::project::get_project(&args.project_id).await {
         Ok(p) => p.id,
         Err(e) => {
-            eprintln!("{}: {}", Status::Err.as_colored_str(), e);
-            return;
+            crate::cli::fail(e);
         }
     };
 
-    let version_type = match args.version_type.as_deref().map(parse_vt).transpose() {
-        Ok(t) => t,
-        Err(e) => {
-            eprintln!("{}: {}", Status::Err.as_colored_str(), e);
-            return;
-        }
-    };
+    let version_type = args.version_type.map(Into::into);
 
     let filters = VersionFilters {
         game_versions: if args.game_version.is_empty() {
@@ -62,15 +56,15 @@ pub async fn handler(args: VersionsArgs, json: bool) {
     let list = match version::get_project_versions(&project_id, &filters).await {
         Ok(v) => v,
         Err(e) => {
-            eprintln!("{}: {}", Status::Err.as_colored_str(), e);
-            return;
+            crate::cli::fail(e);
         }
     };
 
+    let list = version::filter_versions(&list, &filters);
     if json {
         match serde_json::to_string_pretty(&list) {
             Ok(s) => println!("{s}"),
-            Err(e) => eprintln!("{}: {}", Status::Err.as_colored_str(), e),
+            Err(e) => crate::cli::fail(e),
         }
         return;
     }

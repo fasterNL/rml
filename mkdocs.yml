@@ -38,8 +38,10 @@ nav:
       - Installation: pages/getting-started/installation.md
       - Init: pages/getting-started/init.md
   - Commands:
+      - Completions: pages/commands/completions.md
       - test: pages/commands/test.md
       - versions: pages/commands/versions.md
+      - java: pages/commands/java.md
       - modloaders:
           - fabric: pages/commands/modloaders/fabric.md
           - neoforge: pages/commands/modloaders/neoforge.md
@@ -47,6 +49,7 @@ nav:
           - ely: pages/commands/login/ely.md
           - ms: pages/commands/login/ms.md
       - run: pages/commands/run.md
+      - verify: pages/commands/verify.md
       - modrinth: pages/commands/modrinth.md
       - resman:
           - mods: pages/commands/resman/mods.md

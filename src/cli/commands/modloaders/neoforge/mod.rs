@@ -8,7 +8,9 @@ use install::InstallArgs;
 #[derive(Subcommand)]
 pub enum NeoforgeCommands {
     #[command(name = "fetch-list")]
+    /// List available versions
     FetchList(FetchListArgs),
     #[command()]
+    /// Install the selected content
     Install(InstallArgs),
 }

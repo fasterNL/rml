@@ -19,18 +19,18 @@ jobs:
         with:
           path: rml
 
-      - name: Checkout rmlib (dev)
+      - name: Checkout rmlib (pinned)
         uses: actions/checkout@v6
         with:
           repository: musdev13/rmlib
-          ref: main
+          ref: 0b0b746
           path: rmlib
 
-      - name: Checkout musutils (dev)
+      - name: Checkout musutils (pinned)
         uses: actions/checkout@v6
         with:
           repository: musdev13/musutils
-          ref: main
+          ref: 0d5baf8749be8504d74802c9908e32fdc5dea43e
           path: musutils
 
       - name: Setup Rust
@@ -59,18 +59,18 @@ jobs:
         with:
           path: rml
 
-      - name: Checkout rmlib (dev)
+      - name: Checkout rmlib (pinned)
         uses: actions/checkout@v6
         with:
           repository: musdev13/rmlib
-          ref: main
+          ref: 0b0b746
           path: rmlib
 
-      - name: Checkout musutils (dev)
+      - name: Checkout musutils (pinned)
         uses: actions/checkout@v6
         with:
           repository: musdev13/musutils
-          ref: main
+          ref: 0d5baf8749be8504d74802c9908e32fdc5dea43e
           path: musutils
 
       - name: Setup Rust

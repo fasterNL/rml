@@ -1,0 +1,262 @@
+use std::process::{Command, Output, Stdio};
+use tempfile::TempDir;
+
+fn run(root: &TempDir, args: &[&str], code: i32) -> Output {
+    let o = Command::new(env!("CARGO_BIN_EXE_rml"))
+        .current_dir(root.path())
+        .env("HOME", root.path())
+        .env("USERPROFILE", root.path())
+        .env("XDG_CONFIG_HOME", root.path().join("config"))
+        .env("APPDATA", root.path().join("config"))
+        .args(args)
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert_eq!(o.status.code(), Some(code), "{args:?} {o:?}");
+    o
+}
+#[test]
+fn help_init_and_errors() {
+    let root = TempDir::new().unwrap();
+    let o = run(&root, &[], 0);
+    assert!(String::from_utf8(o.stdout).unwrap().contains("Usage:"));
+    assert!(run(&root, &["init"], 0).stderr.is_empty());
+    run(&root, &["login", "ms", "refresh", "--json"], 1);
+    run(
+        &root,
+        &["versions", "install", "--version-json", "missing"],
+        1,
+    );
+    run(&root, &["versions", "fetch-list", "--page", "0"], 2);
+    run(&root, &["run", "1", "--jvm-args", "'bad"], 1);
+}
+
+#[test]
+fn java_commands_support_short_json_output() {
+    let root = TempDir::new().unwrap();
+    let listed = run(&root, &["java", "list", "-j"], 0);
+    let listed_json: serde_json::Value = serde_json::from_slice(&listed.stdout).unwrap();
+    assert!(listed_json.is_array());
+    assert!(!String::from_utf8_lossy(&listed.stdout).contains(":Task"));
+
+    let checked = run(
+        &root,
+        &["java", "verify", "java-runtime-gamma", "--json"],
+        1,
+    );
+    let checked_json: serde_json::Value = serde_json::from_slice(&checked.stdout).unwrap();
+    assert_eq!(checked_json["name"], "java-runtime-gamma");
+}
+
+#[test]
+fn java_install_accepts_game_version_metadata_sources() {
+    let root = TempDir::new().unwrap();
+    std::fs::write(root.path().join("local-version.json"), "not json").unwrap();
+    let output = run(
+        &root,
+        &[
+            "java",
+            "install",
+            "b1.7.3",
+            "--version-json",
+            "local-version.json",
+        ],
+        1,
+    );
+    assert!(String::from_utf8_lossy(&output.stderr).contains("invalid version JSON"));
+
+    let help = run(&root, &["java", "install", "--help"], 0);
+    let help = String::from_utf8_lossy(&help.stdout);
+    assert!(help.contains("--fetch"));
+    assert!(help.contains("--version-json"));
+}
+#[cfg(feature = "profiles")]
+#[test]
+fn instance_and_profiles() {
+    let root = TempDir::new().unwrap();
+    run(&root, &["run", "1", "--instance-output"], 0);
+    assert!(root.path().join(".minecraft/rml.json").is_file());
+    assert!(!root.path().join("~").exists());
+    run(&root, &["run", "--instance-file", "unknown"], 1);
+    run(&root, &["run", "1", "--profile", "missing"], 1);
+    let dir = root.path().join("profiles/ms");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("Test.json"),
+        r#"{"username":"Test","access_token":"PRIVATE"}"#,
+    )
+    .unwrap();
+    let o = run(
+        &root,
+        &["profiles", "show", "Test", "--auth-path", ".", "--json"],
+        0,
+    );
+    assert!(!String::from_utf8(o.stdout).unwrap().contains("PRIVATE"));
+    run(
+        &root,
+        &["profiles", "delete", "Test", "--auth-path", "."],
+        0,
+    );
+    assert!(!dir.join("Test.json").exists());
+}
+#[cfg(feature = "resman-mods")]
+#[test]
+fn mods_empty() {
+    let root = TempDir::new().unwrap();
+    for args in [
+        vec!["--json"],
+        vec!["--format", "json", "--priority", "local"],
+    ] {
+        let o = run(
+            &root,
+            &[&["resman", "mods", "list", "--dir", "."][..], &args].concat(),
+            0,
+        );
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&o.stdout).unwrap(),
+            serde_json::json!([])
+        );
+    }
+    run(
+        &root,
+        &["resman", "mods", "toggle", "--file", "missing.jar"],
+        1,
+    );
+}
+
+#[cfg(feature = "resman-mods")]
+#[test]
+fn mod_lock_create_and_verify_detects_changes() {
+    let root = TempDir::new().unwrap();
+    let mods = root.path().join("mods");
+    std::fs::create_dir_all(&mods).unwrap();
+    let jar = mods.join("sample.jar");
+    std::fs::write(&jar, b"first").unwrap();
+    run(
+        &root,
+        &["resman", "mods", "lock", "create", "--dir", "mods"],
+        0,
+    );
+    let good = run(
+        &root,
+        &[
+            "resman", "mods", "lock", "verify", "--dir", "mods", "--json",
+        ],
+        0,
+    );
+    let report: serde_json::Value = serde_json::from_slice(&good.stdout).unwrap();
+    assert_eq!(
+        report,
+        serde_json::json!({"missing":[],"changed":[],"extra":[]})
+    );
+    std::fs::write(&jar, b"second").unwrap();
+    let bad = run(
+        &root,
+        &[
+            "resman", "mods", "lock", "verify", "--dir", "mods", "--json",
+        ],
+        1,
+    );
+    let report: serde_json::Value = serde_json::from_slice(&bad.stdout).unwrap();
+    assert_eq!(report["changed"], serde_json::json!(["sample.jar"]));
+}
+#[cfg(feature = "resman-resourcepacks")]
+#[test]
+fn packs() {
+    let root = TempDir::new().unwrap();
+    let o = run(
+        &root,
+        &["resman", "resourcepacks", "list", "--json", "--dir", "."],
+        0,
+    );
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&o.stdout).unwrap(),
+        serde_json::json!([])
+    );
+    std::fs::write(root.path().join("pack.zip"), b"data").unwrap();
+    run(
+        &root,
+        &["resman", "resourcepacks", "disable", "--file", "pack.zip"],
+        0,
+    );
+    run(
+        &root,
+        &[
+            "resman",
+            "resourcepacks",
+            "toggle",
+            "--file",
+            "pack.zip.disabled",
+        ],
+        0,
+    );
+    assert_eq!(
+        std::fs::read(root.path().join("pack.zip")).unwrap(),
+        b"data"
+    );
+}
+#[cfg(feature = "ely")]
+#[test]
+fn conflicting_patch() {
+    let root = TempDir::new().unwrap();
+    run(&root, &["login", "ely", "--patch", "--login", "Test"], 2);
+    run(
+        &root,
+        &["login", "ely", "--login", "Test", "--passwd-stdin"],
+        1,
+    );
+}
+#[cfg(feature = "modrinth")]
+#[test]
+fn modrinth_errors() {
+    let root = TempDir::new().unwrap();
+    run(&root, &["modrinth", "search", "--type", "invalid"], 2);
+    run(
+        &root,
+        &["modrinth", "install-datapack", "test", "--world", "a"],
+        1,
+    );
+}
+#[cfg(feature = "resman-mods")]
+#[test]
+fn removal_preserves_original() {
+    let root = TempDir::new().unwrap();
+    let path = root.path().join("demo.jar");
+    std::fs::write(&path, b"original").unwrap();
+    let args = ["resman", "mods", "remove", "--file", "demo.jar", "--json"];
+    run(&root, &args, 0);
+    assert!(!path.exists());
+    std::fs::write(&path, b"second").unwrap();
+    run(&root, &args, 1);
+    assert_eq!(
+        std::fs::read(root.path().join("demo.jar.removed")).unwrap(),
+        b"original"
+    );
+    assert_eq!(std::fs::read(path).unwrap(), b"second");
+}
+#[test]
+fn local_install() {
+    let root = TempDir::new().unwrap();
+    std::fs::write(
+        root.path().join("local.json"),
+        r#"{"id":"local","libraries":[]}"#,
+    )
+    .unwrap();
+    let out = run(
+        &root,
+        &[
+            "versions",
+            "install",
+            "--version-json",
+            "local.json",
+            "--libraries",
+            "--json",
+        ],
+        0,
+    );
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap(),
+        serde_json::json!({"ok":true})
+    );
+    assert!(root.path().join("rml/versions/local/local.json").is_file());
+}

@@ -13,22 +13,21 @@ pub async fn handler(args: VersionByHashArgs, json: bool) {
     let v = match version::get_version_by_hash(&args.hash).await {
         Ok(v) => v,
         Err(e) => {
-            eprintln!("{}: {}", Status::Err.as_colored_str(), e);
-            return;
+            crate::cli::fail(e);
         }
     };
 
     if json {
         match serde_json::to_string_pretty(&v) {
             Ok(s) => println!("{s}"),
-            Err(e) => eprintln!("{}: {}", Status::Err.as_colored_str(), e),
+            Err(e) => crate::cli::fail(e),
         }
         return;
     }
 
     println!(
         "{} {} ({}) — version id {}, project {}",
-        Status::Ok.as_colored_str(),
+        Status::Ok.as_auto_colored_str(),
         v.name,
         v.version_number,
         v.id,

@@ -21,7 +21,7 @@ run Minecraft client
 | `--xuid <XUID>` | Xbox User ID. | `noxuid` |
 | `-e, --ely` | Enable Ely.by skin system / authentication. With `--profile`, selects the `ely` profile directory. | — |
 | `--no-ely` | Disable Ely.by for this launch (conflicts with `-e`). | — |
-| `-p, --profile` | Load account data from a saved profile. | — |
+| `-p, --profile [<NAME>]` | Load account data from a saved profile. An optional name selects that profile; otherwise `--username` or `MusPlayer` is used. | — |
 | `--no-profile` | Disable loading a profile for this launch (conflicts with `-p`). | — |
 | `--auth-path <DIR>` | Directory holding saved profiles. | Config (`auth_path`) |
 | `--instance <DIR>` | Load launch settings from `<DIR>/rml.json`; `DIR` also becomes `game_path` when unset. | — |
@@ -30,6 +30,7 @@ run Minecraft client
 | `-b, --betafix` | Apply Betacraft/ely.by fix for pre-1.6 versions. | — |
 | `--no-betafix` | Disable the Betacraft fix for this launch (conflicts with `-b`). | — |
 | `--just-command` | Print the launch command instead of starting the game. | — |
+| `--log-file <PATH>` | Capture game stdout and stderr in this file while the game runs. | — |
 | `--jvm-args <JVM_ARGS>` | **Optional.** Additional JVM arguments. | — |
 | `--game-args <GAME_ARGS>` | **Optional.** Additional game arguments. | — |
 | `--versions <VERSIONS_PATH>` | **Optional.** Path to the versions directory where JSON and client JAR are stored. | Config |
@@ -37,15 +38,22 @@ run Minecraft client
 | `--libs <LIBS_PATH>` | **Optional.** Path to the libraries directory. | Config |
 | `-g, --game-path <GAME_PATH>` | **Optional.** Path to the game directory (working directory for launch). | `~/.minecraft` |
 | `-s, --spawn-path <SPAWN_PATH>` | **Optional.** Path to the directory from which the game is launched. | `GAME_PATH` |
-| `--java <JAVA_PATH>` | **Optional.** Path to the Java executable to use for launching. | `java` from `PATH` |
+| `--java <RUNTIME_OR_PATH>` | **Optional.** Runtime name from `rml java list`, executable path, or command on `PATH`. | Installed Java, else a fitting Java on the system, else `java` from `PATH` |
 | `--fabric <FABRIC_VERSION>` | **Optional.** Specify Fabric Loader version to run. Conflicts with `--neoforge`. | — |
 | `--neoforge <NEOFORGE_VERSION>` | **Optional.** Specify NeoForge version to run. Conflicts with `--fabric`. | — |
 
 ### Profiles
 
+Before starting Java, `rml run` prints the resolved launch configuration: version
+metadata and client JAR, Java executable, selected profile, authentication source,
+nickname, UUID/XUID, Ely.by and Betacraft flags, memory, loaders, all launch
+directories, and custom JVM/game arguments. Access tokens are shortened to six
+leading and six trailing characters (for example, `eyJ0eX...Ky15mg`); short tokens
+are masked.
+
 With `--profile` / `-p`, `rml` loads account data from a saved profile before launching:
 
-1. The profile is looked up by `--username` (default `MusPlayer`).
+1. The profile is looked up by the optional name after `--profile`; otherwise by `--username` (default `MusPlayer`).
 2. The kind is `ely` when `-e/--ely` is set, `ms` otherwise.
 3. The file is read from `<auth-path>/profiles/<kind>/<username>.json` (`--auth-path` overrides the configured `auth_path`).
 
@@ -58,6 +66,8 @@ rml run -r 6G -u Musek -e -p -g ./ --fabric 0.20.1 26.3
 ```
 
 If the profile cannot be found or read, a warning is printed and the launch continues with CLI values / defaults.
+
+A Microsoft profile is refreshed before the launch: if its token expires within an hour, `rml` renews it with the refresh token stored in the profile and saves the profile. If that fails, a warning is printed and the saved token is used. A profile without a refresh token (saved by an older `rml`) cannot be refreshed — save it again with `rml login ms data --save`. Ely.by profiles are used as is.
 
 Profiles are created at login time with `rml login ely --save` / `rml login ms --save`.
 
@@ -116,11 +126,20 @@ If `--spawn-path` is not specified, it defaults to the same path as `--game-path
 
 ### Java executable
 
-By default, `rml` launches the game using `java` from `PATH`.
+By default, `rml` launches the game with the Java that [`rml versions install`](versions.md#installation-components) installed for this version into `runtime_path`. If it is not installed, a Java of the same version already on the system is used (from `JAVA_HOME`, `PATH` or the usual install folders), else `java` from `PATH`.
 
-Use `--java <JAVA_PATH>` to point at a specific Java executable (e.g. a different JDK version, or a full path like `/usr/lib/jvm/temurin-21/bin/java`). The path is used as-is — no shell expansion beyond what the OS performs.
+Before launch, `rml` prints the selected version metadata and client JAR paths,
+the game directory, launch working directory, libraries and assets directories,
+and the Java selection mode. If `--log-file` is set, its destination is printed too.
 
-This option also applies to `--just-command`: the printed command starts with the given path.
+Run `rml java list` to see rml-managed and system Java runtimes, their selector names,
+versions and executable paths. Use `--java <RUNTIME_OR_PATH>` to select one of those
+names, or pass an executable path such as `/usr/lib/jvm/temurin-21/bin/java`.
+Runtime names are suggested by shell completion. Paths are used as-is without shell
+expansion.
+
+This option also applies to `--just-command`: the printed command starts with the
+resolved executable path.
 
 ### Modloaders
 

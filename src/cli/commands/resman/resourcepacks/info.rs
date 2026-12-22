@@ -12,7 +12,7 @@ use super::list::{parse_fallback, parse_priority, resolve_dir};
 pub struct InfoArgs {
     #[arg(
         value_name = "NAME",
-        help = "Resource pack file name without .zip / .disabled (for example \"Faithful 32x - 26.3\"); ignored with --file"
+        help = "Resource pack file name including .zip but without .disabled (for example \"Faithful 32x - 26.3.zip\"); ignored with --file"
     )]
     pub id: Option<String>,
 
@@ -26,10 +26,11 @@ pub struct InfoArgs {
     #[arg(
         long,
         value_name = "FORMAT",
+        value_enum,
         default_value = "plain",
         help = "json | table | plain"
     )]
-    pub format: String,
+    pub format: super::super::OutputFormat,
 
     #[command(flatten)]
     pub common: RpCommonArgs,
@@ -39,28 +40,20 @@ pub async fn handler(args: InfoArgs) {
     let fields = match args.fields.as_deref().map(rp::parse_fields).transpose() {
         Ok(f) => f,
         Err(e) => {
-            eprintln!("{}: {}", Status::Err.as_colored_str(), e);
-            return;
+            crate::cli::fail(e);
         }
     };
 
     let format = if args.common.json {
         rp::Format::Json
     } else {
-        match rp::Format::parse(&args.format) {
-            Ok(f) => f,
-            Err(e) => {
-                eprintln!("{}: {}", Status::Err.as_colored_str(), e);
-                return;
-            }
-        }
+        args.format.into()
     };
 
     let target_path = match resolve_target(&args) {
         Ok(p) => p,
         Err(e) => {
-            eprintln!("{}: {}", Status::Err.as_colored_str(), e);
-            return;
+            crate::cli::fail(e);
         }
     };
 
@@ -71,29 +64,27 @@ pub async fn handler(args: InfoArgs) {
         let priority = match parse_priority(&args.common) {
             Ok(p) => p,
             Err(e) => {
-                eprintln!("{}: {}", Status::Err.as_colored_str(), e);
-                return;
+                crate::cli::fail(e);
             }
         };
         let fallback = match parse_fallback(&args.common) {
             Ok(f) => f,
             Err(e) => {
-                eprintln!("{}: {}", Status::Err.as_colored_str(), e);
-                return;
+                crate::cli::fail(e);
             }
         };
         let info = match rp::info_priority(&target_path, &priority, &fallback).await {
             Ok(Some(i)) => i,
             Ok(None) => {
-                eprintln!(
-                    "{}: skipped by fallback policy",
-                    Status::Warn.as_colored_str()
-                );
+                if matches!(format, rp::Format::Json) {
+                    println!("null");
+                } else {
+                    eprintln!("{}: skipped by fallback policy", Status::Warn.for_stderr());
+                }
                 return;
             }
             Err(e) => {
-                eprintln!("{}: {}", Status::Err.as_colored_str(), e);
-                return;
+                crate::cli::fail(e);
             }
         };
         let value = match fields {
@@ -106,7 +97,7 @@ pub async fn handler(args: InfoArgs) {
 
     match rp::info_file_as(&target_path, fields.as_deref(), format) {
         Ok(out) => println!("{out}"),
-        Err(e) => eprintln!("{}: {}", Status::Err.as_colored_str(), e),
+        Err(e) => crate::cli::fail(e),
     }
 }
 

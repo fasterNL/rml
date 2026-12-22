@@ -1,47 +1,90 @@
+pub mod config;
 pub mod init;
+pub mod java;
 pub mod login;
 #[cfg(any(feature = "fabric", feature = "neoforge"))]
 pub mod modloaders;
 #[cfg(feature = "modrinth")]
 pub mod modrinth;
+#[cfg(feature = "profiles")]
+pub mod profiles;
+#[cfg(any(feature = "resman-mods", feature = "resman-resourcepacks"))]
 pub mod resman;
 pub mod run;
-pub mod test;
+pub mod verify;
 pub mod versions;
 
-use clap::Subcommand;
+use clap::{Subcommand, ValueEnum};
 use login::LoginCommands;
 #[cfg(any(feature = "fabric", feature = "neoforge"))]
 use modloaders::ModloadersCommands;
 #[cfg(feature = "modrinth")]
 use modrinth::ModrinthArgs;
+#[cfg(any(feature = "resman-mods", feature = "resman-resourcepacks"))]
 use resman::ResmanArgs;
 use run::RunArgs;
+use verify::VerifyArgs;
 use versions::VersionsCommands;
 
 #[allow(clippy::large_enum_variant)]
 #[derive(Subcommand)]
 pub enum Commands {
-    Test,
+    /// Generate shell completion scripts
+    Completions {
+        #[arg(value_enum, help = "Shell to generate completion scripts for")]
+        shell: CompletionShell,
+    },
+    /// Check directory permissions and Java availability
+    Doctor {
+        #[arg(long, help = "Also check access to the Minecraft manifest")]
+        network: bool,
+    },
+    /// Inspect launcher configuration
+    Config {
+        #[command(subcommand)]
+        command: config::ConfigCommand,
+    },
+    /// List installed and system Java runtimes
+    Java(java::JavaArgs),
+    #[cfg(feature = "profiles")]
+    /// Manage saved accounts
+    Profiles(profiles::ProfileArgs),
+    /// Create configuration files or restore defaults
     Init {
-        #[arg(short, long)]
+        #[arg(short, long, help = "Replace existing configuration files")]
         force: bool,
     },
+    /// List or install Minecraft versions
     Versions {
         #[command(subcommand)]
         subcommand: VersionsCommands,
     },
+    /// Launch an installed version or save an instance
     Run(RunArgs),
+    /// Diagnose and optionally repair installed Minecraft files
+    Verify(VerifyArgs),
+    #[cfg(any(feature = "resman-mods", feature = "resman-resourcepacks"))]
+    /// Inspect and manage local mods and resource packs
     Resman(ResmanArgs),
+    /// Authenticate with an account provider
     Login {
         #[command(subcommand)]
         subcommand: LoginCommands,
     },
     #[cfg(feature = "modrinth")]
+    /// Search and install projects from Modrinth
     Modrinth(ModrinthArgs),
     #[cfg(any(feature = "fabric", feature = "neoforge"))]
+    /// List or install compatible mod loaders
     Modloaders {
         #[command(subcommand)]
         subcommand: ModloadersCommands,
     },
+}
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
+pub enum CompletionShell {
+    Bash,
+    Zsh,
+    Fish,
 }

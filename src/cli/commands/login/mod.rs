@@ -11,7 +11,9 @@ use ms::MsArgs;
 pub enum LoginCommands {
     #[cfg(feature = "ely")]
     #[command(name = "ely")]
+    /// Authenticate with Ely.by or install the patch
     Ely(ElyArgs),
     #[command(name = "ms")]
+    /// Manage Microsoft authentication
     Ms(MsArgs),
 }

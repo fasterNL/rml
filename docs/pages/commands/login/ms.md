@@ -21,6 +21,8 @@ rml login ms --save data
 
 The flags are `global`, so they can also be given after the subcommand.
 
+A saved profile also keeps the Microsoft refresh token and the expiry time of the Minecraft token, which lives about a day. [`rml run -p`](../run.md#profiles) uses them to renew the token before the launch, without `ms.json`. The profile is looked up by username, so after the account is renamed, save it again.
+
 ## `rml login ms login`
 
 ```sh

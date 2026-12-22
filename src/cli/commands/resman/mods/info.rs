@@ -23,10 +23,11 @@ pub struct InfoArgs {
     #[arg(
         long,
         value_name = "FORMAT",
+        value_enum,
         default_value = "plain",
         help = "Output format: json | table | plain"
     )]
-    pub format: String,
+    pub format: super::super::OutputFormat,
 
     #[command(flatten)]
     pub common: ModsCommonArgs,
@@ -36,28 +37,20 @@ pub async fn handler(args: InfoArgs) {
     let fields = match args.fields.as_deref().map(rm::parse_fields).transpose() {
         Ok(f) => f,
         Err(e) => {
-            eprintln!("{}: {}", Status::Err.as_colored_str(), e);
-            return;
+            crate::cli::fail(e);
         }
     };
 
     let format = if args.common.json {
         rm::Format::Json
     } else {
-        match rm::Format::parse(&args.format) {
-            Ok(f) => f,
-            Err(e) => {
-                eprintln!("{}: {}", Status::Err.as_colored_str(), e);
-                return;
-            }
-        }
+        args.format.into()
     };
 
     let target_path = match resolve_target(&args) {
         Ok(p) => p,
         Err(e) => {
-            eprintln!("{}: {}", Status::Err.as_colored_str(), e);
-            return;
+            crate::cli::fail(e);
         }
     };
 
@@ -68,29 +61,27 @@ pub async fn handler(args: InfoArgs) {
         let priority = match parse_priority(&args.common) {
             Ok(p) => p,
             Err(e) => {
-                eprintln!("{}: {}", Status::Err.as_colored_str(), e);
-                return;
+                crate::cli::fail(e);
             }
         };
         let fallback = match parse_fallback(&args.common) {
             Ok(f) => f,
             Err(e) => {
-                eprintln!("{}: {}", Status::Err.as_colored_str(), e);
-                return;
+                crate::cli::fail(e);
             }
         };
         let info = match rm::info_priority(&target_path, &priority, &fallback).await {
             Ok(Some(i)) => i,
             Ok(None) => {
-                eprintln!(
-                    "{}: skipped by fallback policy",
-                    Status::Warn.as_colored_str()
-                );
+                if matches!(format, rm::Format::Json) {
+                    println!("null");
+                } else {
+                    eprintln!("{}: skipped by fallback policy", Status::Warn.for_stderr());
+                }
                 return;
             }
             Err(e) => {
-                eprintln!("{}: {}", Status::Err.as_colored_str(), e);
-                return;
+                crate::cli::fail(e);
             }
         };
         let value = match fields {
@@ -103,7 +94,7 @@ pub async fn handler(args: InfoArgs) {
 
     match rm::info_file_as(&target_path, fields.as_deref(), format) {
         Ok(out) => println!("{out}"),
-        Err(e) => eprintln!("{}: {}", Status::Err.as_colored_str(), e),
+        Err(e) => crate::cli::fail(e),
     }
 }
 

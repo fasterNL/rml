@@ -75,31 +75,36 @@ install vanilla version
 | `--iclient`                  | Install the client.                                                             | —       |
 | `--ilibs`                    | Install libraries.                                                              | —       |
 | `--iassets`                  | Install assets.                                                                | —       |
+| `--ijava`                    | Install the Java the version needs.                                            | —       |
 | `--alibs <ALIBS>`            | Maximum number of parallel library downloads.                                  | `150`   |
 | `--aassets <AASSETS>`        | Maximum number of parallel asset downloads.                                    | `350`   |
 | `-h, --help`                 | Print help.                                                                     | —       |
 
 ### Installation Components
 
-By default, `rml install` installs **the client, libraries, and assets**.
+By default, `rml versions install` installs **the client, libraries, assets, and the Java the version needs**.
 
-If at least one of `--iclient`, `--ilibs`, or `--iassets` is specified, only the explicitly selected components will be installed.
+If at least one of `--iclient`, `--ilibs`, `--iassets`, or `--ijava` is specified, only the explicitly selected components will be installed.
+
+Java is installed into `runtime_path` from `paths.json` (`~/rml/runtime` by default), and [`rml run`](run.md#java-executable) uses it.
 
 For example:
 
 ```sh
-rml install 26.2 --ilibs --iassets
+rml versions install 26.2 --ilibs --iassets
 ```
 
 ### Exit code
 
 If the installation fails, an error is printed and the exit code is `1`.
 
-This also applies when only some library or asset downloads failed. Run the same command with `--soft` to download only the missing files.
+This also applies when only some library or asset downloads failed, or Java could not be installed. Run the same command with `--soft` to download only the missing files.
 
 ### Examples
 
 Install Minecraft version `26.2`:
+
+    rml versions install 26.2
 
     rml versions install 26.2
 
@@ -118,6 +123,10 @@ Install only the libraries:
 Install only the assets:
 
     rml versions install 26.2 --iassets
+
+Install only Java:
+
+    rml versions install 26.2 --ijava
 
 Perform a soft installation:
 

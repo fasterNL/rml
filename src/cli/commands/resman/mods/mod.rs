@@ -1,5 +1,6 @@
 pub mod info;
 pub mod list;
+pub mod lock;
 pub mod toggle;
 
 use std::path::PathBuf;
@@ -14,10 +15,17 @@ pub struct ModsArgs {
 
 #[derive(Subcommand, Debug, Clone)]
 pub enum ModsCommands {
+    /// Remove a file, keeping a .removed backup
+    Remove(super::manage::RemoveArgs),
+    #[cfg(feature = "modrinth")]
+    /// Check or install a compatible Modrinth release
+    Update(super::manage::UpdateArgs),
     /// List installed mods
     List(list::ListArgs),
     /// Show info for one mod
     Info(info::InfoArgs),
+    /// Create or verify a mod lock snapshot
+    Lock(lock::LockArgs),
     /// Enable a mod (remove the .disabled suffix)
     Enable(toggle::ToggleArgs),
     /// Disable a mod (append the .disabled suffix)

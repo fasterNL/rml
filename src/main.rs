@@ -2,11 +2,12 @@
 // See LICENSE file for full license text.
 
 mod cli;
-mod tui;
 
 #[tokio::main]
 async fn main() {
+    use clap::CommandFactory;
+    clap_complete::CompleteEnv::with_factory(cli::Cli::command).complete();
     if !cli::handle_cli().await {
-        tui::run_tui();
+        cli::Cli::command().print_help().unwrap();
     }
 }

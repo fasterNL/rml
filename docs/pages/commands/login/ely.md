@@ -14,6 +14,7 @@ authenticate with an Ely.by account and optionally install the Ely.by Authlib pa
 | `-l, --login <LOGIN>`   | Ely.by account login. Required unless `--ask` or `--patch` is specified.                          | —       |
 | `-p, --passwd <PASSWD>` | Ely.by account password. Required unless `--ask` or `--patch` is specified.                       | —       |
 | `--patch`               | Installs the Ely.by Authlib patch.                                                                | —       |
+| `--browser`             | Sign in through Ely.by's browser device-code flow using rml's registered OAuth client. | — |
 | `--libs <LIBS_PATH>`    | **Optional.** Path to the libraries directory. Requires `--patch`.                               | —       |
 | `-j, --json`            | Outputs authentication information in JSON format. Conflicts with `--ask`.                       | —       |
 | `--save`                | After successful authentication, store the account as a profile under `<auth-path>/profiles/ely/<username>.json`. | —       |
@@ -119,3 +120,14 @@ Install the patch using a custom libraries directory:
 ```sh
 rml login ely --patch --libs ./libraries
 ```
+### Two-factor authentication
+
+If Ely.by reports that the account is protected by two-factor authentication, `rml` prompts for the current TOTP code without echoing it, then retries login. The code is used only for that authentication request and is not saved. With `--json`, successful output remains on stdout; prompts and errors use stderr.
+
+To authenticate by choosing your account on the Ely.by website instead of entering credentials in `rml`, run:
+
+```sh
+rml login ely --browser --save
+```
+
+`rml` first prints the verification URL and one-time code. In an interactive terminal, press Enter when you are ready; then it opens the page in your default browser. You can copy the code before pressing Enter. In a non-interactive terminal, it attempts to open the page immediately. Complete the sign-in there; `rml` waits for approval and then saves the profile. If the browser cannot be opened automatically, open the printed URL manually.

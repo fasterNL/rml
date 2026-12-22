@@ -3,17 +3,17 @@ use std::path::PathBuf;
 use clap::Args;
 use musutils::types::Status;
 use rmlib::core::config;
-use rmlib::core::run::{LaunchOptions, build_command, run_client};
+use rmlib::core::run::{LaunchOptions, build_command, run_client, run_client_to_log};
 
 #[cfg(feature = "profiles")]
 use rmlib::extra::profiles::{
     InstanceConfig, ProfileKind, instance_default_path, load_instance, load_profile_at,
-    save_instance,
+    refresh_ms_profile_at, save_instance,
 };
 
 #[derive(Args, Debug)]
 pub struct RunArgs {
-    #[arg(help = "Game version ID to run (e.g., 1.20.4)")]
+    #[arg(help = "Game version ID to run (e.g., 1.20.4)", add = clap_complete::engine::ArgValueCompleter::new(crate::cli::completion::installed_versions))]
     pub version_id: Option<String>,
 
     #[arg(
@@ -57,9 +57,11 @@ pub struct RunArgs {
         short = 'p',
         long,
         conflicts_with = "no_profile",
-        help = "Load account data from a saved profile (ely when -e is set, ms otherwise)"
+        num_args = 0..=1,
+        default_missing_value = "",
+        help = "Load a saved profile, optionally by name"
     )]
-    pub profile: bool,
+    pub profile: Option<String>,
 
     #[cfg(feature = "profiles")]
     #[arg(
@@ -128,6 +130,13 @@ pub struct RunArgs {
 
     #[arg(
         long,
+        value_name = "PATH",
+        help = "Write game stdout and stderr to this file"
+    )]
+    pub log_file: Option<PathBuf>,
+
+    #[arg(
+        long,
         value_name = "JVM_ARGS",
         allow_hyphen_values = true,
         help = "Additional JVM arguments"
@@ -181,8 +190,9 @@ pub struct RunArgs {
 
     #[arg(
         long,
-        value_name = "JAVA_PATH",
-        help = "Path to the Java executable to use (defaults to `java` from PATH)"
+        value_name = "RUNTIME_OR_PATH",
+        help = "Java runtime name from `rml java list`, executable path, or command on PATH",
+        add = clap_complete::engine::ArgValueCompleter::new(crate::cli::completion::java_runtimes)
     )]
     pub java: Option<PathBuf>,
 
@@ -210,6 +220,7 @@ struct LaunchValues {
     version_id: String,
     ram: String,
     username: String,
+    profile_name: Option<String>,
     uuid: String,
     token: String,
     xuid: String,
@@ -229,14 +240,14 @@ struct LaunchValues {
 
 pub async fn handler(args: RunArgs) {
     #[cfg(feature = "profiles")]
-    let resolved = resolve_with_instance(&args);
+    let resolved = resolve_with_instance(&args).await;
     #[cfg(not(feature = "profiles"))]
     let resolved = resolve_plain(&args);
 
     let Some(v) = resolved else {
         return;
     };
-    do_launch(v, args.just_command).await;
+    do_launch(v, args.just_command, args.log_file).await;
 }
 
 #[cfg(not(feature = "profiles"))]
@@ -263,22 +274,19 @@ fn resolve_plain(args: &RunArgs) -> Option<LaunchValues> {
     #[cfg(not(feature = "neoforge"))]
     let neoforge: Option<String> = None;
 
-    let versions = args
-        .versions
-        .clone()
-        .unwrap_or_else(|| PathBuf::from(config::get_versions_path()));
-    let assets = args
-        .assets
-        .clone()
-        .unwrap_or_else(|| PathBuf::from(config::get_assets_path()));
-    let libs = args
-        .libs
-        .clone()
-        .unwrap_or_else(|| PathBuf::from(config::get_libs_path()));
+    let versions = args.versions.clone().unwrap_or_else(|| {
+        PathBuf::from(config::get_versions_path().unwrap_or_else(|e| crate::cli::fail(e)))
+    });
+    let assets = args.assets.clone().unwrap_or_else(|| {
+        PathBuf::from(config::get_assets_path().unwrap_or_else(|e| crate::cli::fail(e)))
+    });
+    let libs = args.libs.clone().unwrap_or_else(|| {
+        PathBuf::from(config::get_libs_path().unwrap_or_else(|e| crate::cli::fail(e)))
+    });
     let game_path = args
         .game_path
         .clone()
-        .unwrap_or_else(|| PathBuf::from("~/.minecraft"));
+        .unwrap_or_else(|| musutils::fs::expand("~/.minecraft"));
     let spawn_path = args.spawn_path.clone().unwrap_or_else(|| game_path.clone());
 
     Some(LaunchValues {
@@ -288,6 +296,7 @@ fn resolve_plain(args: &RunArgs) -> Option<LaunchValues> {
             .username
             .clone()
             .unwrap_or_else(|| "MusPlayer".to_string()),
+        profile_name: None,
         uuid: args
             .uuid
             .clone()
@@ -310,7 +319,7 @@ fn resolve_plain(args: &RunArgs) -> Option<LaunchValues> {
 }
 
 #[cfg(feature = "profiles")]
-fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
+async fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
     let cli_ely: Option<bool> = {
         #[cfg(feature = "ely")]
         {
@@ -336,7 +345,7 @@ fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
     };
     let cli_profile = if args.no_profile {
         Some(false)
-    } else if args.profile {
+    } else if args.profile.is_some() {
         Some(true)
     } else {
         None
@@ -355,7 +364,12 @@ fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
     let mut cfg = InstanceConfig {
         version_id: args.version_id.clone(),
         ram: args.ram.clone(),
-        username: args.username.clone(),
+        username: args
+            .profile
+            .as_ref()
+            .filter(|n| !n.is_empty())
+            .cloned()
+            .or_else(|| args.username.clone()),
         ely: cli_ely,
         betafix: cli_betafix,
         profile: cli_profile,
@@ -402,7 +416,7 @@ fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
         let game_path = cfg
             .game_path
             .clone()
-            .unwrap_or_else(|| PathBuf::from("~/.minecraft"));
+            .unwrap_or_else(|| musutils::fs::expand("~/.minecraft"));
         let out_path = if out.is_empty() {
             instance_default_path(&game_path)
         } else {
@@ -446,7 +460,7 @@ fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
         } else {
             ProfileKind::Ms
         };
-        match load_profile_at(cfg.auth_path.as_deref(), kind, &lookup_username) {
+        let loaded = match load_profile_at(cfg.auth_path.as_deref(), kind, &lookup_username) {
             Ok(p) => p,
             Err(e) => {
                 eprintln!(
@@ -457,6 +471,23 @@ fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
                 );
                 None
             }
+        };
+        match loaded {
+            Some(saved) if kind == ProfileKind::Ms => {
+                match refresh_ms_profile_at(cfg.auth_path.as_deref(), &lookup_username).await {
+                    Ok(fresh) => Some(fresh),
+                    Err(e) => {
+                        eprintln!(
+                            "{}: failed to refresh profile for {}: {}; using the saved token",
+                            Status::Warn.as_colored_str(),
+                            lookup_username,
+                            e
+                        );
+                        Some(saved)
+                    }
+                }
+            }
+            other => other,
         }
     } else {
         None
@@ -506,27 +537,25 @@ fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
     #[cfg(not(feature = "neoforge"))]
     let neoforge: Option<String> = None;
 
-    let versions = cfg
-        .versions
-        .clone()
-        .unwrap_or_else(|| PathBuf::from(config::get_versions_path()));
-    let assets = cfg
-        .assets
-        .clone()
-        .unwrap_or_else(|| PathBuf::from(config::get_assets_path()));
-    let libs = cfg
-        .libs
-        .clone()
-        .unwrap_or_else(|| PathBuf::from(config::get_libs_path()));
+    let versions = cfg.versions.clone().unwrap_or_else(|| {
+        PathBuf::from(config::get_versions_path().unwrap_or_else(|e| crate::cli::fail(e)))
+    });
+    let assets = cfg.assets.clone().unwrap_or_else(|| {
+        PathBuf::from(config::get_assets_path().unwrap_or_else(|e| crate::cli::fail(e)))
+    });
+    let libs = cfg.libs.clone().unwrap_or_else(|| {
+        PathBuf::from(config::get_libs_path().unwrap_or_else(|e| crate::cli::fail(e)))
+    });
     let game_path = cfg
         .game_path
         .clone()
-        .unwrap_or_else(|| PathBuf::from("~/.minecraft"));
+        .unwrap_or_else(|| musutils::fs::expand("~/.minecraft"));
     let spawn_path = cfg.spawn_path.clone().unwrap_or_else(|| game_path.clone());
 
     Some(LaunchValues {
         version_id,
         ram: cfg.ram.clone().unwrap_or_else(|| "4G".to_string()),
+        profile_name: (profile_enabled && profile.is_some()).then(|| username.clone()),
         username,
         uuid,
         token,
@@ -546,14 +575,38 @@ fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
     })
 }
 
-async fn do_launch(v: LaunchValues, just_command: bool) {
+async fn do_launch(v: LaunchValues, just_command: bool, log_file: Option<PathBuf>) {
+    let configured_runtime = config::Paths::load()
+        .ok()
+        .map(|paths| paths.runtime_pathbuf());
+    let java_path = v.java.as_ref().map(|selection| {
+        let selection = selection.to_string_lossy();
+        rmlib::core::java::resolve_java(
+            &selection,
+            configured_runtime
+                .as_deref()
+                .unwrap_or_else(|| std::path::Path::new("")),
+        )
+        .unwrap_or_else(|error| {
+            eprintln!("{}: {error}", Status::Err.as_colored_str());
+            std::process::exit(1);
+        })
+        .to_string_lossy()
+        .into_owned()
+    });
     let opts = LaunchOptions {
-        native_path: v.libs.join("natives").to_string_lossy().into_owned(),
+        native_path: v
+            .libs
+            .join("natives")
+            .join(&v.version_id)
+            .to_string_lossy()
+            .into_owned(),
         version_id: v.version_id,
         fabric_version: v.fabric,
         neoforge_version: v.neoforge,
         ram_count: v.ram,
         username: v.username,
+        profile_name: v.profile_name,
         uuid: v.uuid,
         xuid: v.xuid,
         token: v.token,
@@ -564,10 +617,20 @@ async fn do_launch(v: LaunchValues, just_command: bool) {
         libs_path: v.libs.to_string_lossy().into_owned(),
         game_path: v.game_path.to_string_lossy().into_owned(),
         spawn_path: Some(v.spawn_path.to_string_lossy().into_owned()),
-        java_path: v.java.map(|p| p.to_string_lossy().into_owned()),
+        java_path,
+        // A broken config only means no installed Java is looked for
+        runtime_path: configured_runtime.map(|path| path.to_string_lossy().into_owned()),
         custom_jvm_args: split_args(v.jvm_args.as_deref()),
         custom_game_args: split_args(v.game_args.as_deref()),
     };
+
+    if let Some(path) = &log_file {
+        eprintln!(
+            "{}: game log: {}",
+            Status::Inf.as_colored_str(),
+            path.display()
+        );
+    }
 
     if just_command {
         match build_command(&opts, just_command) {
@@ -580,9 +643,27 @@ async fn do_launch(v: LaunchValues, just_command: bool) {
         return;
     }
 
-    match run_client(&opts).await {
-        Ok(status) if !status.success() => std::process::exit(status.code().unwrap_or(1)),
-        Ok(_) => {}
+    eprintln!(
+        "{}: starting Java with the selected launch configuration",
+        Status::Task.as_colored_str()
+    );
+    let result = if let Some(path) = log_file {
+        run_client_to_log(&opts, &path).await
+    } else {
+        run_client(&opts).await
+    };
+    match result {
+        Ok(status) if !status.success() => {
+            eprintln!(
+                "{}: game process exited with status: {status}",
+                Status::Err.as_colored_str()
+            );
+            std::process::exit(status.code().unwrap_or(1))
+        }
+        Ok(status) => eprintln!(
+            "{}: game process exited successfully: {status}",
+            Status::Ok.as_colored_str()
+        ),
         Err(e) => {
             eprintln!("{}: {}", Status::Err.as_colored_str(), e);
             std::process::exit(1);

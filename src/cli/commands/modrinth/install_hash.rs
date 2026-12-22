@@ -1,6 +1,4 @@
 use clap::Args;
-use musutils::types::Status;
-use std::path::PathBuf;
 
 use rmlib::extra::modrinth::install;
 
@@ -15,20 +13,19 @@ pub struct InstallHashArgs {
     pub flags: InstallFlags,
 }
 
-pub async fn handler(args: InstallHashArgs, game_path: Option<PathBuf>, json: bool) {
+pub async fn handler(args: InstallHashArgs, json: bool) {
+    let game_path = args.flags.game_path.clone().map(musutils::fs::expand);
     let params = match args.flags.to_params(game_path) {
         Ok(p) => p,
         Err(e) => {
-            eprintln!("{}: {}", Status::Err.as_colored_str(), e);
-            return;
+            crate::cli::fail(e);
         }
     };
 
     let result = match install::install_from_hash(&args.hash, &params).await {
         Ok(r) => r,
         Err(e) => {
-            eprintln!("{}: install failed: {}", Status::Err.as_colored_str(), e);
-            return;
+            crate::cli::fail(format_args!("install failed: {}", e));
         }
     };
 

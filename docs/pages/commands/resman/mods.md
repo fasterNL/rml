@@ -12,11 +12,21 @@ rml resman mods <COMMAND>
 |---|---|
 | `list` | List installed mods. |
 | `info` | Show info for one mod. |
+| `lock create` / `lock verify` | Save or compare a snapshot of installed mod hashes. |
 | `enable` | Enable a mod (remove the `.disabled` suffix). |
 | `disable` | Disable a mod (append the `.disabled` suffix). |
 | `toggle` | Toggle a mod's enabled state. |
 
 Backed by `rmlib::extra::resman::mods`.
+
+## Mod lock snapshot
+
+```sh
+rml resman mods lock create [--game-path DIR | --dir DIR] [--lock-file PATH]
+rml resman mods lock verify [--game-path DIR | --dir DIR] [--lock-file PATH]
+```
+
+`create` records each mod filename, enabled state and SHA-1, plus parsed ID/version when available. The default lock path is `<mods-dir>/rml-mods.lock.json`. `verify` reports missing, changed and extra JARs and exits with status `1` when the directory differs.
 
 ## `rml resman mods list`
 
