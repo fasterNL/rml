@@ -345,7 +345,7 @@ async fn install_major(
         &component,
         major,
         provider,
-        &runtime,
+        runtime,
         install_progress(json),
     )
     .await;
