@@ -32,6 +32,71 @@ pub fn installed_versions(current: &OsStr) -> Vec<CompletionCandidate> {
     installed_versions_in(&paths.versions_pathbuf(), current)
 }
 
+/// Return installed versions of a modloader matching the current shell word.
+pub fn installed_modloader_versions_in(
+    versions_dir: &Path,
+    modloader: &str,
+    current: &OsStr,
+) -> Vec<CompletionCandidate> {
+    let prefix = current.to_string_lossy();
+    let loader_dir = versions_dir.join("modloaders").join(modloader);
+    let Ok(game_versions) = std::fs::read_dir(loader_dir) else {
+        return Vec::new();
+    };
+
+    let mut versions = Vec::new();
+    for game_version in game_versions.filter_map(Result::ok) {
+        if !game_version
+            .file_type()
+            .is_ok_and(|kind| kind.is_dir())
+        {
+            continue;
+        }
+        let Ok(entries) = std::fs::read_dir(game_version.path()) else {
+            continue;
+        };
+        for entry in entries.filter_map(Result::ok) {
+            let id = entry.file_name();
+            let Some(id) = id.to_str() else {
+                continue;
+            };
+            if !id.starts_with(prefix.as_ref()) {
+                continue;
+            }
+            // Fabric stores <loader-version>.json directly under the Minecraft
+            // version directory; NeoForge stores it one directory deeper.
+            let direct_json = entry.path().is_file() && id.ends_with(".json");
+            let nested_json = entry.file_type().is_ok_and(|kind| kind.is_dir())
+                && entry.path().join(format!("{id}.json")).is_file();
+            if direct_json {
+                versions.push(id.trim_end_matches(".json").to_owned());
+            } else if nested_json {
+                versions.push(id.to_owned());
+            }
+        }
+    }
+    if "latest".starts_with(prefix.as_ref()) {
+        versions.push("latest".to_owned());
+    }
+    versions.sort();
+    versions.dedup();
+    versions.into_iter().map(CompletionCandidate::new).collect()
+}
+
+pub fn installed_fabric_versions(current: &OsStr) -> Vec<CompletionCandidate> {
+    let Ok(paths) = rmlib::core::config::Paths::load() else {
+        return Vec::new();
+    };
+    installed_modloader_versions_in(&paths.versions_pathbuf(), "fabric", current)
+}
+
+pub fn installed_neoforge_versions(current: &OsStr) -> Vec<CompletionCandidate> {
+    let Ok(paths) = rmlib::core::config::Paths::load() else {
+        return Vec::new();
+    };
+    installed_modloader_versions_in(&paths.versions_pathbuf(), "neoforge", current)
+}
+
 pub fn java_runtimes(current: &OsStr) -> Vec<CompletionCandidate> {
     let prefix = current.to_string_lossy();
     let Ok(paths) = rmlib::core::config::Paths::load() else {
@@ -79,4 +144,5 @@ mod tests {
             .collect::<Vec<_>>();
         assert_eq!(actual, ["1.20.1", "1.20.4"]);
     }
+
 }

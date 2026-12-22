@@ -201,7 +201,8 @@ pub struct RunArgs {
     #[arg(
         long,
         value_name = "FABRIC_VERSION",
-        help = "Specify Fabric Loader version to run"
+        help = "Specify Fabric Loader version to run",
+        add = clap_complete::engine::ArgValueCompleter::new(crate::cli::completion::installed_fabric_versions)
     )]
     pub fabric: Option<String>,
 
@@ -210,7 +211,8 @@ pub struct RunArgs {
     #[arg(
         long,
         value_name = "NEOFORGE_VERSION",
-        help = "Specify NeoForge version to run"
+        help = "Specify NeoForge version to run",
+        add = clap_complete::engine::ArgValueCompleter::new(crate::cli::completion::installed_neoforge_versions)
     )]
     pub neoforge: Option<String>,
 }
