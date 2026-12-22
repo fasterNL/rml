@@ -22,14 +22,27 @@ pub async fn handle_cli() -> bool {
     let args = Cli::parse();
 
     if args.version {
+        let rmlib_mods = rmlib::available_modules()
+            .iter()
+            .map(|module| module.name)
+            .collect::<Vec<_>>()
+            .join(", ");
+        let musutils_mods = musutils::available_modules()
+            .iter()
+            .map(|module| module.name)
+            .collect::<Vec<_>>()
+            .join(", ");
+
         println!(
-            "{} {}\n{} {}\n{} {}\nv{}-{}-{}",
+            "{} {}\n{} {} ({})\n{} {} ({})\nv{}-{}-{}",
             env!("CARGO_PKG_NAME"),
             env!("CARGO_PKG_VERSION"),
             rmlib::NAME,
             rmlib::VERSION,
+            rmlib_mods,
             musutils::NAME,
             musutils::VERSION,
+            musutils_mods,
             env!("CARGO_PKG_VERSION"),
             rmlib::VERSION,
             musutils::VERSION,
