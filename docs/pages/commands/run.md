@@ -38,7 +38,7 @@ run Minecraft client
 | `--libs <LIBS_PATH>` | **Optional.** Path to the libraries directory. | Config |
 | `-g, --game-path <GAME_PATH>` | **Optional.** Path to the game directory (working directory for launch). | `~/.minecraft` |
 | `-s, --spawn-path <SPAWN_PATH>` | **Optional.** Path to the directory from which the game is launched. | `GAME_PATH` |
-| `--java <JAVA_PATH>` | **Optional.** Path to the Java executable to use for launching. | Installed Java, else a fitting Java on the system, else `java` from `PATH` |
+| `--java <RUNTIME_OR_PATH>` | **Optional.** Runtime name from `rml java list`, executable path, or command on `PATH`. | Installed Java, else a fitting Java on the system, else `java` from `PATH` |
 | `--fabric <FABRIC_VERSION>` | **Optional.** Specify Fabric Loader version to run. Conflicts with `--neoforge`. | — |
 | `--neoforge <NEOFORGE_VERSION>` | **Optional.** Specify NeoForge version to run. Conflicts with `--fabric`. | — |
 
@@ -125,9 +125,14 @@ Before launch, `rml` prints the selected version metadata and client JAR paths,
 the game directory, launch working directory, libraries and assets directories,
 and the Java selection mode. If `--log-file` is set, its destination is printed too.
 
-Use `--java <JAVA_PATH>` to point at a specific Java executable (e.g. a different JDK version, or a full path like `/usr/lib/jvm/temurin-21/bin/java`). The path is used as-is — no shell expansion beyond what the OS performs.
+Run `rml java list` to see rml-managed and system Java runtimes, their selector names,
+versions and executable paths. Use `--java <RUNTIME_OR_PATH>` to select one of those
+names, or pass an executable path such as `/usr/lib/jvm/temurin-21/bin/java`.
+Runtime names are suggested by shell completion. Paths are used as-is without shell
+expansion.
 
-This option also applies to `--just-command`: the printed command starts with the given path.
+This option also applies to `--just-command`: the printed command starts with the
+resolved executable path.
 
 ### Modloaders
 

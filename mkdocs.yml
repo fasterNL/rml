@@ -41,6 +41,7 @@ nav:
       - Completions: pages/commands/completions.md
       - test: pages/commands/test.md
       - versions: pages/commands/versions.md
+      - java: pages/commands/java.md
       - modloaders:
           - fabric: pages/commands/modloaders/fabric.md
           - neoforge: pages/commands/modloaders/neoforge.md

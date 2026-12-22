@@ -32,6 +32,18 @@ pub fn installed_versions(current: &OsStr) -> Vec<CompletionCandidate> {
     installed_versions_in(&paths.versions_pathbuf(), current)
 }
 
+pub fn java_runtimes(current: &OsStr) -> Vec<CompletionCandidate> {
+    let prefix = current.to_string_lossy();
+    let Ok(paths) = rmlib::core::config::Paths::load() else {
+        return Vec::new();
+    };
+    rmlib::core::java::available_java(&paths.runtime_pathbuf())
+        .into_iter()
+        .filter(|java| java.name.starts_with(prefix.as_ref()))
+        .map(|java| CompletionCandidate::new(java.name))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

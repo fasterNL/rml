@@ -36,9 +36,11 @@ source <(COMPLETE=zsh rml)
 
 The `COMPLETE=...` integration runs the installed `rml` binary when the shell
 requests completions. It suggests installed Minecraft version IDs for `run`, `verify`,
-mod loader commands, and Minecraft version filters. The list comes from the versions
-directory configured in `rml config`. If that directory is missing or unreadable,
-version suggestions are empty and other completions continue to work.
+mod loader commands and Minecraft version filters, plus Java runtime names for
+`run --java`. Minecraft versions come from the configured versions directory; Java
+runtime names come from `runtime_path` and detected system installations. Missing or
+unreadable directories produce no suggestions from that source, while other
+completions continue to work.
 
 The `rml completions <shell>` command remains available for generating static command
 and flag completion scripts when dynamic argument values are not needed.

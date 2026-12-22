@@ -190,8 +190,9 @@ pub struct RunArgs {
 
     #[arg(
         long,
-        value_name = "JAVA_PATH",
-        help = "Path to the Java executable to use (defaults to `java` from PATH)"
+        value_name = "RUNTIME_OR_PATH",
+        help = "Java runtime name from `rml java list`, executable path, or command on PATH",
+        add = clap_complete::engine::ArgValueCompleter::new(crate::cli::completion::java_runtimes)
     )]
     pub java: Option<PathBuf>,
 
@@ -572,6 +573,24 @@ async fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
 }
 
 async fn do_launch(v: LaunchValues, just_command: bool, log_file: Option<PathBuf>) {
+    let configured_runtime = config::Paths::load()
+        .ok()
+        .map(|paths| paths.runtime_pathbuf());
+    let java_path = v.java.as_ref().map(|selection| {
+        let selection = selection.to_string_lossy();
+        rmlib::core::java::resolve_java(
+            &selection,
+            configured_runtime
+                .as_deref()
+                .unwrap_or_else(|| std::path::Path::new("")),
+        )
+        .unwrap_or_else(|error| {
+            eprintln!("{}: {error}", Status::Err.as_colored_str());
+            std::process::exit(1);
+        })
+        .to_string_lossy()
+        .into_owned()
+    });
     let opts = LaunchOptions {
         native_path: v
             .libs
@@ -594,9 +613,9 @@ async fn do_launch(v: LaunchValues, just_command: bool, log_file: Option<PathBuf
         libs_path: v.libs.to_string_lossy().into_owned(),
         game_path: v.game_path.to_string_lossy().into_owned(),
         spawn_path: Some(v.spawn_path.to_string_lossy().into_owned()),
-        java_path: v.java.map(|p| p.to_string_lossy().into_owned()),
+        java_path,
         // A broken config only means no installed Java is looked for
-        runtime_path: config::Paths::load().ok().map(|p| p.runtime),
+        runtime_path: configured_runtime.map(|path| path.to_string_lossy().into_owned()),
         custom_jvm_args: split_args(v.jvm_args.as_deref()),
         custom_game_args: split_args(v.game_args.as_deref()),
     };

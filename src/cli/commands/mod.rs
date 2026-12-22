@@ -1,5 +1,6 @@
 pub mod config;
 pub mod init;
+pub mod java;
 pub mod login;
 #[cfg(any(feature = "fabric", feature = "neoforge"))]
 pub mod modloaders;
@@ -43,6 +44,8 @@ pub enum Commands {
         #[command(subcommand)]
         command: config::ConfigCommand,
     },
+    /// List installed and system Java runtimes
+    Java(java::JavaArgs),
     #[cfg(feature = "profiles")]
     /// Manage saved accounts
     Profiles(profiles::ProfileArgs),
