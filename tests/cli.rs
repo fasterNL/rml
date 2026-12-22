@@ -30,6 +30,23 @@ fn help_init_and_errors() {
     run(&root, &["versions", "fetch-list", "--page", "0"], 2);
     run(&root, &["run", "1", "--jvm-args", "'bad"], 1);
 }
+
+#[test]
+fn java_commands_support_short_json_output() {
+    let root = TempDir::new().unwrap();
+    let listed = run(&root, &["java", "list", "-j"], 0);
+    let listed_json: serde_json::Value = serde_json::from_slice(&listed.stdout).unwrap();
+    assert!(listed_json.is_array());
+    assert!(!String::from_utf8_lossy(&listed.stdout).contains(":Task"));
+
+    let checked = run(
+        &root,
+        &["java", "verify", "java-runtime-gamma", "--json"],
+        1,
+    );
+    let checked_json: serde_json::Value = serde_json::from_slice(&checked.stdout).unwrap();
+    assert_eq!(checked_json["name"], "java-runtime-gamma");
+}
 #[cfg(feature = "profiles")]
 #[test]
 fn instance_and_profiles() {

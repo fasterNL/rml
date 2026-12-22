@@ -4,6 +4,8 @@ List Java runtimes managed by `rml` and Java installations detected on the syste
 
 ```sh
 rml java list
+rml java list --json
+rml java list -j
 ```
 
 Each entry shows the selector name accepted by `rml run --java`, its version, source
@@ -17,6 +19,7 @@ Install the default Mojang runtime for a Java major version:
 
 ```sh
 rml java install 21
+rml java install 21 -j
 ```
 
 Supported defaults are Java 8, 16, 17, 21 and 25. To choose another Mojang component,
@@ -24,6 +27,16 @@ pass it explicitly:
 
 ```sh
 rml java install 21 --component java-runtime-gamma
+```
+
+Use `--provider adoptium` or `--provider openjdk` to install Eclipse Temurin, an
+OpenJDK distribution, from the Adoptium API. These providers use separate selectors
+such as `adoptium-java-21` and `openjdk-21`; `--component` can override the selector.
+Adoptium downloads support Windows, Linux and macOS on x64 and ARM64.
+
+```sh
+rml java install 21 --provider adoptium
+rml java install 21 --provider openjdk
 ```
 
 ## Verify and repair
@@ -34,7 +47,12 @@ to reinstall a damaged rml-managed runtime:
 ```sh
 rml java verify java-runtime-gamma
 rml java verify java-runtime-gamma --repair
+rml java verify java-runtime-gamma --repair --json
+rml java verify adoptium-java-21 --repair
 ```
+
+Repair infers the provider from `adoptium-java-*` or `openjdk-*` selectors. For a
+custom component name, pass `--provider adoptium` or `--provider openjdk` explicitly.
 
 If the runtime metadata is damaged or missing, pass its Java major with `--major` so
 `rml` can select the appropriate installer, for example `--repair --major 21`.
@@ -47,9 +65,17 @@ Remove an rml-managed runtime by its selector name:
 
 ```sh
 rml java remove java-runtime-gamma
+rml java remove --version 21.0.5
+rml java remove java-runtime-gamma --version 21.0.5 -j
 ```
 
-System Java installations cannot be removed with this command.
+`--version` matches the exact installed runtime version and may be used without a
+runtime name when only one managed runtime has that version. If multiple runtimes
+match, `rml` asks you to specify the selector. When both selector and version are
+given, they must match. System Java installations cannot be removed with this command.
+
+Every subcommand accepts `-j` or `--json`. JSON data is written to stdout; progress
+and diagnostic messages go to stderr.
 
 Select a listed runtime by name:
 

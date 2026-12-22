@@ -25,6 +25,10 @@ pub fn handle(command: ConfigCommand) {
     }
 }
 pub async fn doctor(network: bool) {
+    println!("  /\\_/\\");
+    println!(" ( o.o )");
+    println!("  > ^ <");
+    println!("  meow~");
     let p = Paths::load().unwrap_or_else(|e| fail(e));
     let mut ok = true;
     for path in [

@@ -1,4 +1,4 @@
-use clap::{Args, Subcommand};
+use clap::{Args, Subcommand, ValueEnum};
 use std::path::PathBuf;
 
 #[derive(Args, Debug)]
@@ -10,18 +10,38 @@ pub struct JavaArgs {
 #[derive(Subcommand, Debug)]
 pub enum JavaCommand {
     /// List Java runtimes managed by rml and detected on this system
-    List,
+    List {
+        #[arg(short = 'j', long, help = "Print machine-readable JSON")]
+        json: bool,
+    },
     /// Install a runtime for a Java major version (for example `rml java install 21`)
     Install {
         #[arg(value_name = "MAJOR", value_parser = clap::value_parser!(u32).range(1..), add = clap_complete::engine::ArgValueCompleter::new(java_majors))]
         major: u32,
         #[arg(long, value_name = "COMPONENT", add = clap_complete::engine::ArgValueCompleter::new(java_components))]
         component: Option<String>,
+        #[arg(
+            long,
+            value_enum,
+            default_value = "mojang",
+            help = "Runtime source: Mojang or an OpenJDK build from Adoptium"
+        )]
+        provider: JavaProviderArg,
+        #[arg(short = 'j', long, help = "Print machine-readable JSON")]
+        json: bool,
     },
-    /// Remove an rml-managed Java runtime
+    /// Remove an rml-managed Java runtime by name or exact runtime version
     Remove {
         #[arg(value_name = "RUNTIME", add = clap_complete::engine::ArgValueCompleter::new(crate::cli::completion::managed_java_runtimes))]
-        name: String,
+        name: Option<String>,
+        #[arg(
+            long,
+            value_name = "VERSION",
+            help = "Remove the exact installed runtime version; may be used alone when unique"
+        )]
+        version: Option<String>,
+        #[arg(short = 'j', long, help = "Print machine-readable JSON")]
+        json: bool,
     },
     /// Check an installed runtime; --repair reinstalls an rml-managed runtime
     Verify {
@@ -31,19 +51,41 @@ pub enum JavaCommand {
         repair: bool,
         #[arg(long, value_name = "MAJOR", value_parser = clap::value_parser!(u32).range(1..), help = "Java major version needed when runtime metadata is missing")]
         major: Option<u32>,
+        #[arg(long, value_enum, help = "Provider used to repair the runtime")]
+        provider: Option<JavaProviderArg>,
+        #[arg(short = 'j', long, help = "Print machine-readable JSON")]
+        json: bool,
     },
+}
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
+pub enum JavaProviderArg {
+    Mojang,
+    Adoptium,
+    Openjdk,
 }
 
 pub async fn handle(args: JavaArgs) {
     match args.command {
-        JavaCommand::List => list(),
-        JavaCommand::Install { component, major } => install(major, component.as_deref()).await,
-        JavaCommand::Remove { name } => remove(&name),
+        JavaCommand::List { json } => list(json),
+        JavaCommand::Install {
+            component,
+            major,
+            provider,
+            json,
+        } => install(major, component.as_deref(), provider, json).await,
+        JavaCommand::Remove {
+            name,
+            version,
+            json,
+        } => remove(name.as_deref(), version.as_deref(), json),
         JavaCommand::Verify {
             name,
             repair,
             major,
-        } => verify(&name, repair, major).await,
+            provider,
+            json,
+        } => verify(&name, repair, major, provider, json).await,
     }
 }
 
@@ -53,8 +95,29 @@ fn runtime_path() -> PathBuf {
         .unwrap_or_else(|error| java_fail(format!("cannot load runtime path: {error}")))
 }
 
-fn list() {
+fn list(json: bool) {
     let java = rmlib::core::java::available_java(&runtime_path());
+    if json {
+        let entries = java
+            .into_iter()
+            .map(|runtime| {
+                serde_json::json!({
+                    "name": runtime.name,
+                    "kind": match runtime.kind {
+                        rmlib::core::java::JavaKind::Managed => "managed",
+                        rmlib::core::java::JavaKind::System => "system",
+                    },
+                    "version": runtime.version,
+                    "executable": runtime.executable,
+                })
+            })
+            .collect::<Vec<_>>();
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&entries).unwrap_or_default()
+        );
+        return;
+    }
     if java.is_empty() {
         println!(
             "{}: no Java runtimes found",
@@ -121,43 +184,75 @@ fn java_majors(current: &std::ffi::OsStr) -> Vec<clap_complete::engine::Completi
         .collect()
 }
 
-async fn install(major: u32, component: Option<&str>) {
+async fn install(major: u32, component: Option<&str>, provider: JavaProviderArg, json: bool) {
+    let provider = match provider {
+        JavaProviderArg::Mojang => rmlib::core::java::JavaProvider::Mojang,
+        JavaProviderArg::Adoptium => rmlib::core::java::JavaProvider::Adoptium,
+        JavaProviderArg::Openjdk => rmlib::core::java::JavaProvider::OpenJdk,
+    };
     let component = component
         .map(str::to_owned)
-        .or_else(|| rmlib::core::java::component_for_major(major).map(str::to_owned))
+        .or_else(|| match provider {
+            rmlib::core::java::JavaProvider::Mojang => {
+                rmlib::core::java::component_for_major(major).map(str::to_owned)
+            }
+            rmlib::core::java::JavaProvider::Adoptium => Some(format!("adoptium-java-{major}")),
+            rmlib::core::java::JavaProvider::OpenJdk => Some(format!("openjdk-{major}")),
+        })
         .unwrap_or_else(|| {
             java_fail(format!(
                 "no default runtime component for Java {major}; pass --component"
             ))
         });
     let runtime = runtime_path();
-    eprintln!(
-        "{}: installing Java {major} as {component} into {}",
-        musutils::types::Status::Task.as_colored_str(),
-        runtime.display()
-    );
-    let result = rmlib::core::java::install_java_runtime(&component, major, &runtime, |event| {
-        if let rmlib::core::version::install::InstallEvent::Progress {
-            stage: rmlib::core::version::install::InstallStage::Java,
-            done,
-            total,
-            errors,
-        } = event
-        {
-            eprint!(
-                "\r{}: Java runtime files: {done}/{total}",
-                musutils::types::Status::Inf.as_colored_str()
-            );
-            if errors > 0 {
-                eprint!(" ({errors} failed)");
+    if !json {
+        eprintln!(
+            "{}: installing Java {major} as {component} into {}",
+            musutils::types::Status::Task.as_colored_str(),
+            runtime.display()
+        );
+    }
+    let result = rmlib::core::java::install_java_runtime_with_provider(
+        &component,
+        major,
+        provider,
+        &runtime,
+        |event| {
+            if json {
+                return;
             }
-            if done >= total {
-                eprintln!();
+            if let rmlib::core::version::install::InstallEvent::Progress {
+                stage: rmlib::core::version::install::InstallStage::Java,
+                done,
+                total,
+                errors,
+            } = event
+            {
+                eprint!(
+                    "\r{}: Java runtime files: {done}/{total}",
+                    musutils::types::Status::Inf.as_colored_str()
+                );
+                if errors > 0 {
+                    eprint!(" ({errors} failed)");
+                }
+                if done >= total {
+                    eprintln!();
+                }
             }
-        }
-    })
+        },
+    )
     .await;
     match result {
+        Ok(result) if json => println!(
+            "{}",
+            serde_json::to_string_pretty(&serde_json::json!({
+                "component": component,
+                "major": major,
+                "executable": result.executable,
+                "already_installed": result.already_installed,
+            }))
+            .unwrap_or_default()
+        ),
         Ok(result) if result.already_installed => eprintln!(
             "{}: {component} is already installed at {}",
             musutils::types::Status::Ok.as_colored_str(),
@@ -172,17 +267,47 @@ async fn install(major: u32, component: Option<&str>) {
     }
 }
 
-fn remove(name: &str) {
-    rmlib::core::java::remove_java(name, &runtime_path()).unwrap_or_else(|error| java_fail(error));
-    eprintln!(
-        "{}: removed Java runtime {name}",
-        musutils::types::Status::Ok.as_colored_str()
-    );
+fn remove(name: Option<&str>, version: Option<&str>, json: bool) {
+    let removed = rmlib::core::java::remove_java_runtime(name, version, &runtime_path())
+        .unwrap_or_else(|error| java_fail(error));
+    if json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&removed).unwrap_or_default()
+        );
+    } else {
+        eprintln!(
+            "{}: removed Java runtime {} ({})",
+            musutils::types::Status::Ok.as_colored_str(),
+            removed.name,
+            removed.version
+        );
+    }
 }
 
-async fn verify(name: &str, repair: bool, major: Option<u32>) {
+async fn verify(
+    name: &str,
+    repair: bool,
+    major: Option<u32>,
+    provider: Option<JavaProviderArg>,
+    json: bool,
+) {
     let runtime = runtime_path();
-    if repair {
+    let provider = provider.unwrap_or_else(|| {
+        if name.starts_with("adoptium-java-") {
+            JavaProviderArg::Adoptium
+        } else if name.starts_with("openjdk-") {
+            JavaProviderArg::Openjdk
+        } else {
+            JavaProviderArg::Mojang
+        }
+    });
+    let provider = match provider {
+        JavaProviderArg::Mojang => rmlib::core::java::JavaProvider::Mojang,
+        JavaProviderArg::Adoptium => rmlib::core::java::JavaProvider::Adoptium,
+        JavaProviderArg::Openjdk => rmlib::core::java::JavaProvider::OpenJdk,
+    };
+    if repair && !json {
         eprintln!(
             "{}: checking Java runtime {name}",
             musutils::types::Status::Task.as_colored_str()
@@ -193,28 +318,48 @@ async fn verify(name: &str, repair: bool, major: Option<u32>) {
             runtime.join(name).display()
         );
     }
-    let report = rmlib::core::java::verify_java(name, &runtime, repair, major, |event| {
-        if let rmlib::core::version::install::InstallEvent::Progress {
-            stage: rmlib::core::version::install::InstallStage::Java,
-            done,
-            total,
-            errors,
-        } = event
-        {
-            eprint!(
-                "\r{}: Java runtime files: {done}/{total}",
-                musutils::types::Status::Inf.as_colored_str()
-            );
-            if errors > 0 {
-                eprint!(" ({errors} failed)");
+    let report = rmlib::core::java::verify_java_with_provider(
+        name,
+        &runtime,
+        repair,
+        major,
+        provider,
+        |event| {
+            if json {
+                return;
             }
-            if done >= total {
-                eprintln!();
+            if let rmlib::core::version::install::InstallEvent::Progress {
+                stage: rmlib::core::version::install::InstallStage::Java,
+                done,
+                total,
+                errors,
+            } = event
+            {
+                eprint!(
+                    "\r{}: Java runtime files: {done}/{total}",
+                    musutils::types::Status::Inf.as_colored_str()
+                );
+                if errors > 0 {
+                    eprint!(" ({errors} failed)");
+                }
+                if done >= total {
+                    eprintln!();
+                }
             }
-        }
-    })
+        },
+    )
     .await
     .unwrap_or_else(|error| java_fail(error));
+    if json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&report).unwrap_or_default()
+        );
+        if !report.missing.is_empty() || !report.corrupt.is_empty() {
+            std::process::exit(1);
+        }
+        return;
+    }
     if report.missing.is_empty() && report.corrupt.is_empty() {
         eprintln!(
             "{}: Java runtime {} is healthy{}",
