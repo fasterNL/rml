@@ -220,6 +220,7 @@ struct LaunchValues {
     version_id: String,
     ram: String,
     username: String,
+    profile_name: Option<String>,
     uuid: String,
     token: String,
     xuid: String,
@@ -295,6 +296,7 @@ fn resolve_plain(args: &RunArgs) -> Option<LaunchValues> {
             .username
             .clone()
             .unwrap_or_else(|| "MusPlayer".to_string()),
+        profile_name: None,
         uuid: args
             .uuid
             .clone()
@@ -553,6 +555,7 @@ async fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
     Some(LaunchValues {
         version_id,
         ram: cfg.ram.clone().unwrap_or_else(|| "4G".to_string()),
+        profile_name: (profile_enabled && profile.is_some()).then(|| username.clone()),
         username,
         uuid,
         token,
@@ -603,6 +606,7 @@ async fn do_launch(v: LaunchValues, just_command: bool, log_file: Option<PathBuf
         neoforge_version: v.neoforge,
         ram_count: v.ram,
         username: v.username,
+        profile_name: v.profile_name,
         uuid: v.uuid,
         xuid: v.xuid,
         token: v.token,
@@ -620,49 +624,12 @@ async fn do_launch(v: LaunchValues, just_command: bool, log_file: Option<PathBuf
         custom_game_args: split_args(v.game_args.as_deref()),
     };
 
-    let metadata_path = PathBuf::from(&opts.versions_path)
-        .join(&opts.version_id)
-        .join(format!("{}.json", opts.version_id));
-    let client_id = std::fs::read(&metadata_path)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
-        .and_then(|json| {
-            json.get("jar")
-                .and_then(serde_json::Value::as_str)
-                .map(str::to_owned)
-        })
-        .unwrap_or_else(|| opts.version_id.clone());
-    let client_jar = PathBuf::from(&opts.versions_path)
-        .join(&client_id)
-        .join(format!("{client_id}.jar"));
-
-    eprintln!(
-        "{}: launching Minecraft {}",
-        Status::Task.as_colored_str(),
-        opts.version_id
-    );
-    let detail = Status::Inf.as_colored_str();
-    eprintln!("{detail}: version metadata: {}", metadata_path.display());
-    eprintln!("{detail}: client JAR: {}", client_jar.display());
-    eprintln!("{detail}: game directory: {}", opts.game_path);
-    eprintln!("{detail}: launch directory: {}", opts.spawn_dir());
-    eprintln!("{detail}: libraries: {}", opts.libs_path);
-    eprintln!("{detail}: assets: {}", opts.assets_path);
-    eprintln!(
-        "{detail}: Java: {}",
-        opts.java_path
-            .as_deref()
-            .filter(|path| !path.is_empty())
-            .unwrap_or("automatic (configured runtime, then system Java/PATH)")
-    );
-    if let Some(loader) = &opts.fabric_version {
-        eprintln!("{detail}: Fabric Loader: {loader}");
-    }
-    if let Some(loader) = &opts.neoforge_version {
-        eprintln!("{detail}: NeoForge: {loader}");
-    }
     if let Some(path) = &log_file {
-        eprintln!("{detail}: game log: {}", path.display());
+        eprintln!(
+            "{}: game log: {}",
+            Status::Inf.as_colored_str(),
+            path.display()
+        );
     }
 
     if just_command {

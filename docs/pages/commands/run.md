@@ -44,6 +44,13 @@ run Minecraft client
 
 ### Profiles
 
+Before starting Java, `rml run` prints the resolved launch configuration: version
+metadata and client JAR, Java executable, selected profile, authentication source,
+nickname, UUID/XUID, Ely.by and Betacraft flags, memory, loaders, all launch
+directories, and custom JVM/game arguments. Access tokens are shortened to six
+leading and six trailing characters (for example, `eyJ0eX...Ky15mg`); short tokens
+are masked.
+
 With `--profile` / `-p`, `rml` loads account data from a saved profile before launching:
 
 1. The profile is looked up by the optional name after `--profile`; otherwise by `--username` (default `MusPlayer`).

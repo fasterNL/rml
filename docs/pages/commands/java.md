@@ -22,7 +22,9 @@ rml java install 21
 rml java install 21 -j
 ```
 
-Supported defaults are Java 8, 16, 17, 21 and 25. To choose another Mojang component,
+Supported Mojang defaults are Java 8, 16, 17, 21 and 25. Java 27 installs from the
+OpenJDK/Adoptium provider by default; use a runtime selector like `openjdk-27` with
+`rml run --java`. To choose another Mojang component,
 pass it explicitly:
 
 ```sh
@@ -37,6 +39,7 @@ Adoptium downloads support Windows, Linux and macOS on x64 and ARM64.
 ```sh
 rml java install 21 --provider adoptium
 rml java install 21 --provider openjdk
+rml java install 27
 ```
 
 ## Verify and repair

@@ -1,5 +1,6 @@
 use crate::cli::fail;
 use clap::Subcommand;
+use musutils::types::Status;
 use rmlib::core::config::Paths;
 
 #[derive(Subcommand)]
@@ -43,23 +44,37 @@ pub async fn doctor(network: bool) {
             .is_some_and(|dir| dir.is_dir() && tempfile::tempfile_in(dir).is_ok());
         println!(
             "{}  {}",
-            if writable { "OK" } else { "CHECK" },
+            if writable {
+                Status::Ok.as_colored_str()
+            } else {
+                Status::Warn.as_colored_str()
+            },
             path.display()
         );
         ok &= writable;
     }
     match std::process::Command::new("java").arg("-version").output() {
         Ok(out) if out.status.success() => {
-            println!("{}", String::from_utf8_lossy(&out.stderr).trim())
+            println!(
+                "{}: {}",
+                Status::Ok.as_colored_str(),
+                String::from_utf8_lossy(&out.stderr).trim()
+            )
         }
         _ => {
             ok = false;
-            eprintln!("Java unavailable on PATH");
+            eprintln!(
+                "{}: Java unavailable on PATH",
+                Status::Warn.as_colored_str()
+            );
         }
     }
     if network {
         match rmlib::core::version::fetch_list().await {
-            Ok(_) => println!("Minecraft manifest reachable"),
+            Ok(_) => println!(
+                "{}: Minecraft manifest reachable",
+                Status::Ok.as_colored_str()
+            ),
             Err(e) => fail(e),
         }
     }

@@ -23,10 +23,9 @@ pub enum JavaCommand {
         #[arg(
             long,
             value_enum,
-            default_value = "mojang",
-            help = "Runtime source: Mojang or an OpenJDK build from Adoptium"
+            help = "Runtime source: Mojang or an OpenJDK build from Adoptium; Java 27 defaults to OpenJDK"
         )]
-        provider: JavaProviderArg,
+        provider: Option<JavaProviderArg>,
         #[arg(short = 'j', long, help = "Print machine-readable JSON")]
         json: bool,
     },
@@ -177,15 +176,24 @@ fn java_components(current: &std::ffi::OsStr) -> Vec<clap_complete::engine::Comp
 }
 
 fn java_majors(current: &std::ffi::OsStr) -> Vec<clap_complete::engine::CompletionCandidate> {
-    ["8", "16", "17", "21", "25"]
+    ["8", "16", "17", "21", "25", "27"]
         .into_iter()
         .filter(|major| major.starts_with(current.to_string_lossy().as_ref()))
         .map(clap_complete::engine::CompletionCandidate::new)
         .collect()
 }
 
-async fn install(major: u32, component: Option<&str>, provider: JavaProviderArg, json: bool) {
-    let provider = match provider {
+async fn install(
+    major: u32,
+    component: Option<&str>,
+    provider: Option<JavaProviderArg>,
+    json: bool,
+) {
+    let provider = match provider.unwrap_or(if major == 27 {
+        JavaProviderArg::Openjdk
+    } else {
+        JavaProviderArg::Mojang
+    }) {
         JavaProviderArg::Mojang => rmlib::core::java::JavaProvider::Mojang,
         JavaProviderArg::Adoptium => rmlib::core::java::JavaProvider::Adoptium,
         JavaProviderArg::Openjdk => rmlib::core::java::JavaProvider::OpenJdk,
@@ -386,4 +394,17 @@ async fn verify(
 fn java_fail(error: impl std::fmt::Display) -> ! {
     eprintln!("{}: {error}", musutils::types::Status::Err.as_colored_str());
     std::process::exit(1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::java_majors;
+    use std::ffi::OsStr;
+
+    #[test]
+    fn java_major_completion_includes_27() {
+        let values = java_majors(OsStr::new("27"));
+        assert_eq!(values.len(), 1);
+        assert_eq!(values[0].get_value(), OsStr::new("27"));
+    }
 }
