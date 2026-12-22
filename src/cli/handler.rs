@@ -65,7 +65,7 @@ pub async fn handle_cli() -> bool {
                 clap_complete::generate(shell, &mut Cli::command(), "rml", &mut std::io::stdout());
             }
             Commands::Config { command } => commands::config::handle(command),
-            Commands::Java(args) => commands::java::handle(args),
+            Commands::Java(args) => commands::java::handle(args).await,
             Commands::Doctor { network } => commands::config::doctor(network).await,
             #[cfg(feature = "profiles")]
             Commands::Profiles(args) => commands::profiles::handle(args),

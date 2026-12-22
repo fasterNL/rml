@@ -44,6 +44,21 @@ pub fn java_runtimes(current: &OsStr) -> Vec<CompletionCandidate> {
         .collect()
 }
 
+pub fn managed_java_runtimes(current: &OsStr) -> Vec<CompletionCandidate> {
+    let prefix = current.to_string_lossy();
+    let Ok(paths) = rmlib::core::config::Paths::load() else {
+        return Vec::new();
+    };
+    rmlib::core::java::available_java(&paths.runtime_pathbuf())
+        .into_iter()
+        .filter(|java| {
+            java.kind == rmlib::core::java::JavaKind::Managed
+                && java.name.starts_with(prefix.as_ref())
+        })
+        .map(|java| CompletionCandidate::new(java.name))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
