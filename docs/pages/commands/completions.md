@@ -1,53 +1,44 @@
 # Shell completions
 
-Generate completions for commands, subcommands, and flags with:
+For dynamic completions, including installed Minecraft version IDs, configure the shell
+integration below. The older `rml completions <shell>` command only generates static
+command and flag completions; it cannot suggest argument values.
 
-```sh
-rml completions bash
-rml completions zsh
-rml completions fish
+## Fish
+
+Replace any existing `~/.config/fish/completions/rml.fish` generated with
+`rml completions fish` with this dynamic integration:
+
+```fish
+mkdir -p ~/.config/fish/completions
+printf '%s\n' 'COMPLETE=fish rml | source' > ~/.config/fish/completions/rml.fish
 ```
 
-For a quick Bash session, load the script into the current shell:
+Restart Fish or reload the file with `source ~/.config/fish/completions/rml.fish`.
+This registration is exclusive, so Fish offers values returned by `rml` instead of
+falling back to filesystem paths.
 
-```sh
-source <(rml completions bash)
-```
+## Bash
 
-The generated scripts complete command names and flags. To enable dynamic value
-completion too, use the shell integration below. It suggests installed Minecraft
-version IDs for `run`, `verify`, mod loader commands, and Minecraft version filters.
-The list is read from the versions directory configured in `rml config`.
+Add this to `~/.bashrc`:
 
-For Bash, add this to `~/.bashrc`:
-
-```sh
+```bash
 source <(COMPLETE=bash rml)
 ```
 
-For Zsh, add this to `~/.zshrc`:
+## Zsh
+
+Add this to `~/.zshrc`:
 
 ```zsh
 source <(COMPLETE=zsh rml)
 ```
 
-For Fish, add this to `~/.config/fish/completions/rml.fish`:
-
-```fish
-COMPLETE=fish rml | source
-```
-
 The `COMPLETE=...` integration runs the installed `rml` binary when the shell
-requests completions. If the configured versions directory is missing or unreadable,
+requests completions. It suggests installed Minecraft version IDs for `run`, `verify`,
+mod loader commands, and Minecraft version filters. The list comes from the versions
+directory configured in `rml config`. If that directory is missing or unreadable,
 version suggestions are empty and other completions continue to work.
 
-To enable Bash completions in future sessions, save the generated script in a directory loaded by Bash completion:
-
-```sh
-mkdir -p ~/.local/share/bash-completion/completions
-rml completions bash > ~/.local/share/bash-completion/completions/rml
-```
-
-For Zsh, save it in a directory on `fpath` with a filename beginning with `_`, such as `_rml`, then restart Zsh or run `compinit`. For Fish, save it as `~/.config/fish/completions/rml.fish`.
-
-The script is generated from the installed `rml` binary, so it includes the commands and flags enabled in that build.
+The `rml completions <shell>` command remains available for generating static command
+and flag completion scripts when dynamic argument values are not needed.
