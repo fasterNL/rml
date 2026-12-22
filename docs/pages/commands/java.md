@@ -20,7 +20,16 @@ Install the default Mojang runtime for a Java major version:
 ```sh
 rml java install 21
 rml java install 21 -j
+rml java install b1.7.3
+rml java install b1.7.3 --fetch
+rml java install b1.7.3 --version-json ./b1.7.3.json
 ```
+
+When the argument is a game version ID, `rml` reads its local metadata from
+`<versions>/<id>/<id>.json` and installs the Java component and major declared there.
+Use `--fetch` to retrieve that version metadata from Mojang instead, or
+`--version-json <PATH>` to select a local JSON file directly. The game version must
+already be installed for the default local lookup.
 
 Supported Mojang defaults are Java 8, 16, 17, 21 and 25. Java 27 installs from the
 OpenJDK/Adoptium provider by default; use a runtime selector like `openjdk-27` with

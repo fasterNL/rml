@@ -14,12 +14,26 @@ pub enum JavaCommand {
         #[arg(short = 'j', long, help = "Print machine-readable JSON")]
         json: bool,
     },
-    /// Install a runtime for a Java major version (for example `rml java install 21`)
+    /// Install a runtime for a Java major or an installed Minecraft version
     Install {
-        #[arg(value_name = "MAJOR", value_parser = clap::value_parser!(u32).range(1..), add = clap_complete::engine::ArgValueCompleter::new(java_majors))]
-        major: u32,
+        #[arg(value_name = "MAJOR_OR_GAME_VERSION", add = clap_complete::engine::ArgValueCompleter::new(java_install_targets))]
+        target: String,
         #[arg(long, value_name = "COMPONENT", add = clap_complete::engine::ArgValueCompleter::new(java_components))]
         component: Option<String>,
+        #[arg(
+            short = 'f',
+            long,
+            conflicts_with = "version_json",
+            help = "Fetch Minecraft version metadata instead of reading it from the local versions directory"
+        )]
+        fetch: bool,
+        #[arg(
+            long,
+            value_name = "PATH",
+            conflicts_with = "fetch",
+            help = "Read Minecraft version metadata from this local JSON file"
+        )]
+        version_json: Option<PathBuf>,
         #[arg(
             long,
             value_enum,
@@ -69,10 +83,22 @@ pub async fn handle(args: JavaArgs) {
         JavaCommand::List { json } => list(json),
         JavaCommand::Install {
             component,
-            major,
+            target,
+            fetch,
+            version_json,
             provider,
             json,
-        } => install(major, component.as_deref(), provider, json).await,
+        } => {
+            install(
+                &target,
+                component.as_deref(),
+                fetch,
+                version_json.as_deref(),
+                provider,
+                json,
+            )
+            .await
+        }
         JavaCommand::Remove {
             name,
             version,
@@ -183,13 +209,24 @@ fn java_majors(current: &std::ffi::OsStr) -> Vec<clap_complete::engine::Completi
         .collect()
 }
 
+fn java_install_targets(
+    current: &std::ffi::OsStr,
+) -> Vec<clap_complete::engine::CompletionCandidate> {
+    let mut values = java_majors(current);
+    values.extend(crate::cli::completion::installed_versions(current));
+    values
+}
+
 async fn install(
-    major: u32,
+    target: &str,
     component: Option<&str>,
+    fetch: bool,
+    version_json_path: Option<&std::path::Path>,
     provider: Option<JavaProviderArg>,
     json: bool,
 ) {
-    let provider = match provider.unwrap_or(if major == 27 {
+    let major = target.parse::<u32>().ok();
+    let provider = match provider.unwrap_or(if major == Some(27) {
         JavaProviderArg::Openjdk
     } else {
         JavaProviderArg::Mojang
@@ -198,6 +235,91 @@ async fn install(
         JavaProviderArg::Adoptium => rmlib::core::java::JavaProvider::Adoptium,
         JavaProviderArg::Openjdk => rmlib::core::java::JavaProvider::OpenJdk,
     };
+    let runtime = runtime_path();
+    if let Some(major) = major {
+        if fetch || version_json_path.is_some() {
+            java_fail(
+                "--fetch and --version-json require a Minecraft game version, not a Java major",
+            );
+        }
+        return install_major(major, component, provider, json, &runtime).await;
+    }
+    if component.is_some() {
+        java_fail(
+            "--component can only be used with a Java major; game version metadata selects it automatically",
+        );
+    }
+    let version_json_text = if fetch {
+        rmlib::core::version::get_version_json(target.to_owned())
+            .await
+            .unwrap_or_else(|error| java_fail(error))
+    } else {
+        let local_path = version_json_path
+            .map(std::path::Path::to_path_buf)
+            .unwrap_or_else(|| {
+                rmlib::core::config::Paths::load()
+                    .unwrap_or_else(|error| java_fail(error))
+                    .versions_pathbuf()
+                    .join(target)
+                    .join(format!("{target}.json"))
+            });
+        std::fs::read_to_string(&local_path).unwrap_or_else(|error| {
+            java_fail(format!(
+                "cannot read version JSON {}: {error}",
+                local_path.display()
+            ))
+        })
+    };
+    let version_json: serde_json::Value = serde_json::from_str(&version_json_text)
+        .unwrap_or_else(|error| java_fail(format!("invalid version JSON for {target}: {error}")));
+    if !json {
+        eprintln!(
+            "{}: resolving required Java from Minecraft version {target}{}",
+            musutils::types::Status::Task.as_colored_str(),
+            if fetch {
+                " (fetched metadata)"
+            } else {
+                " (local metadata)"
+            }
+        );
+    }
+    let result = rmlib::core::java::install_java_for_version(
+        &version_json,
+        provider,
+        &runtime,
+        install_progress(json),
+    )
+    .await
+    .unwrap_or_else(|error| java_fail(error));
+    if json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&result).unwrap_or_default()
+        );
+    } else if result.already_installed {
+        eprintln!(
+            "{}: Java {} required by {target} is already installed at {}",
+            musutils::types::Status::Ok.as_colored_str(),
+            result.major,
+            result.executable.display()
+        );
+    } else {
+        eprintln!(
+            "{}: installed Java {} required by {target} at {}",
+            musutils::types::Status::Ok.as_colored_str(),
+            result.major,
+            result.executable.display()
+        );
+    }
+}
+
+async fn install_major(
+    major: u32,
+    component: Option<&str>,
+    provider: rmlib::core::java::JavaProvider,
+    json: bool,
+    runtime: &std::path::Path,
+) {
     let component = component
         .map(str::to_owned)
         .or_else(|| match provider {
@@ -212,7 +334,6 @@ async fn install(
                 "no default runtime component for Java {major}; pass --component"
             ))
         });
-    let runtime = runtime_path();
     if !json {
         eprintln!(
             "{}: installing Java {major} as {component} into {}",
@@ -225,29 +346,7 @@ async fn install(
         major,
         provider,
         &runtime,
-        |event| {
-            if json {
-                return;
-            }
-            if let rmlib::core::version::install::InstallEvent::Progress {
-                stage: rmlib::core::version::install::InstallStage::Java,
-                done,
-                total,
-                errors,
-            } = event
-            {
-                eprint!(
-                    "\r{}: Java runtime files: {done}/{total}",
-                    musutils::types::Status::Inf.as_colored_str()
-                );
-                if errors > 0 {
-                    eprint!(" ({errors} failed)");
-                }
-                if done >= total {
-                    eprintln!();
-                }
-            }
-        },
+        install_progress(json),
     )
     .await;
     match result {
@@ -272,6 +371,32 @@ async fn install(
             result.executable.display()
         ),
         Err(error) => java_fail(error),
+    }
+}
+
+fn install_progress(json: bool) -> impl Fn(rmlib::core::version::install::InstallEvent) {
+    move |event| {
+        if json {
+            return;
+        }
+        if let rmlib::core::version::install::InstallEvent::Progress {
+            stage: rmlib::core::version::install::InstallStage::Java,
+            done,
+            total,
+            errors,
+        } = event
+        {
+            eprint!(
+                "\r{}: Java runtime files: {done}/{total}",
+                musutils::types::Status::Inf.as_colored_str()
+            );
+            if errors > 0 {
+                eprint!(" ({errors} failed)");
+            }
+            if done >= total {
+                eprintln!();
+            }
+        }
     }
 }
 

@@ -47,6 +47,29 @@ fn java_commands_support_short_json_output() {
     let checked_json: serde_json::Value = serde_json::from_slice(&checked.stdout).unwrap();
     assert_eq!(checked_json["name"], "java-runtime-gamma");
 }
+
+#[test]
+fn java_install_accepts_game_version_metadata_sources() {
+    let root = TempDir::new().unwrap();
+    std::fs::write(root.path().join("local-version.json"), "not json").unwrap();
+    let output = run(
+        &root,
+        &[
+            "java",
+            "install",
+            "b1.7.3",
+            "--version-json",
+            "local-version.json",
+        ],
+        1,
+    );
+    assert!(String::from_utf8_lossy(&output.stderr).contains("invalid version JSON"));
+
+    let help = run(&root, &["java", "install", "--help"], 0);
+    let help = String::from_utf8_lossy(&help.stdout);
+    assert!(help.contains("--fetch"));
+    assert!(help.contains("--version-json"));
+}
 #[cfg(feature = "profiles")]
 #[test]
 fn instance_and_profiles() {
