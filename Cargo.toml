@@ -1,6 +1,6 @@
 [package]
 name = "rml"
-version = "0.16.0"
+version = "0.17.0"
 authors = ["Mus <cuteemus@gmail.com>"]
 description = "Install and launch Minecraft Java Edition, manage profiles, mods and resource packs"
 edition = "2024"
