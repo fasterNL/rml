@@ -7,6 +7,7 @@ use std::path::PathBuf;
 pub struct InstallArgs {
     #[arg(
         help = "Game version ID to install (e.g., 1.20.4)",
+        add = clap_complete::engine::ArgValueCompleter::new(crate::cli::completion::installed_versions),
         conflicts_with = "version_json"
     )]
     pub version_id: Option<String>,

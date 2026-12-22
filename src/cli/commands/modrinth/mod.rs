@@ -86,7 +86,8 @@ pub struct InstallFlags {
         long = "game-version",
         alias = "mc",
         value_name = "VERSION",
-        help = "Minecraft version filter"
+        help = "Minecraft version filter",
+        add = clap_complete::engine::ArgValueCompleter::new(crate::cli::completion::installed_versions)
     )]
     pub minecraft_version: Option<String>,
 

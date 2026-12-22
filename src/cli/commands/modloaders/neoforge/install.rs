@@ -3,6 +3,7 @@ use std::path::PathBuf;
 
 #[derive(Args, Debug)]
 pub struct InstallArgs {
+    #[arg(add = clap_complete::engine::ArgValueCompleter::new(crate::cli::completion::installed_versions))]
     pub version_id: String,
     #[arg(default_value = "latest", help = "NeoForge version, or latest")]
     pub neoforge_version: String,

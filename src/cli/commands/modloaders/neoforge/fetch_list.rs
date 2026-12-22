@@ -3,6 +3,7 @@ use rmlib::extra::neoforge::fetch_list;
 
 #[derive(Args, Debug)]
 pub struct FetchListArgs {
+    #[arg(add = clap_complete::engine::ArgValueCompleter::new(crate::cli::completion::installed_versions))]
     pub version_id: String,
 
     #[arg(short, long, default_value_t = 1,value_parser=clap::value_parser!(u32).range(1..),help="Page number (1-based)")]

@@ -53,7 +53,7 @@ pub struct UpdateArgs {
     /// Local file identified using its SHA-1 hash
     #[arg(long, help = "Local file to manage")]
     file: PathBuf,
-    #[arg(long, help = "Filter results by Minecraft version")]
+    #[arg(long, help = "Filter results by Minecraft version", add = clap_complete::engine::ArgValueCompleter::new(crate::cli::completion::installed_versions))]
     game_version: String,
     #[arg(long, help = "Filter results by mod loader")]
     loader: Option<String>,

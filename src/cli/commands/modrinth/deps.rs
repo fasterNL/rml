@@ -19,7 +19,8 @@ pub struct DepsArgs {
         long = "game-version",
         alias = "mc",
         value_name = "VER",
-        help = "Filter by Minecraft version"
+        help = "Filter by Minecraft version",
+        add = clap_complete::engine::ArgValueCompleter::new(crate::cli::completion::installed_versions)
     )]
     pub minecraft_version: Option<String>,
 

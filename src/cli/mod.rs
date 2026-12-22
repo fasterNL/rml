@@ -1,6 +1,7 @@
 use clap::Parser;
 
 mod commands;
+pub mod completion;
 mod handler;
 mod preflight;
 

@@ -19,7 +19,8 @@ pub struct SearchCliArgs {
     #[arg(
         long = "game-version",
         value_name = "VER",
-        help = "Filter by Minecraft version"
+        help = "Filter by Minecraft version",
+        add = clap_complete::engine::ArgValueCompleter::new(crate::cli::completion::installed_versions)
     )]
     pub game_version: Vec<String>,
 

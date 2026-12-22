@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 #[derive(Args, Debug, Clone)]
 pub struct VerifyArgs {
-    #[arg(help = "Installed Minecraft version ID")]
+    #[arg(help = "Installed Minecraft version ID", add = clap_complete::engine::ArgValueCompleter::new(crate::cli::completion::installed_versions))]
     pub version_id: String,
     #[arg(long, help = "Redownload missing or corrupt files")]
     pub repair: bool,
