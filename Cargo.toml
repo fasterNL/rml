@@ -19,8 +19,8 @@ resman-mods = ["rmlib/resman-mods"]
 resman-resourcepacks = ["rmlib/resman-resourcepacks"]
 
 [dependencies]
-musutils = { version = "0.8", path = "../musutils", features = ["vec", "types", "color"] }
-rmlib = { version = "0.16", path = "../rmlib", default-features = false, features = ["core", "clap"] }
+musutils = { path = "../musutils", features = ["vec", "types", "color"] }
+rmlib = { path = "../rmlib", default-features = false, features = ["core", "clap"] }
 clap = { version = "4.6", features = ["derive"] }
 clap_complete = { version = "4.6", features = ["unstable-dynamic"] }
 tokio = { version = "1.54", features = ["full"] }
