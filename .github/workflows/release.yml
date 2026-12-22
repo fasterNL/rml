@@ -23,7 +23,7 @@ jobs:
         uses: actions/checkout@v6
         with:
           repository: musdev13/rmlib
-          ref: 0b0b746
+          ref: 0b0b746f15b7096b3af9f428a2533b27793e99d0
           path: rmlib
 
       - name: Checkout musutils (pinned)
@@ -63,7 +63,7 @@ jobs:
         uses: actions/checkout@v6
         with:
           repository: musdev13/rmlib
-          ref: 0b0b746
+          ref: 0b0b746f15b7096b3af9f428a2533b27793e99d0
           path: rmlib
 
       - name: Checkout musutils (pinned)
