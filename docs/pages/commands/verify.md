@@ -16,6 +16,11 @@ rml verify <VERSION_ID> [OPTIONS]
 
 The command exits with status `1` if files remain missing or corrupt after checking or repair. Repair needs network access to the official version and asset download URLs.
 
+With `--repair`, `rml` prints the versions, libraries and assets directories it checks,
+then reports each repair stage and download progress to stderr. The final report shows
+whether all checked files were restored or lists paths that remain missing or corrupt.
+Progress stays on stderr when combined with `--json`, so stdout remains valid JSON.
+
 ```sh
 rml verify 1.21.1 --json
 rml verify 1.21.1 --repair

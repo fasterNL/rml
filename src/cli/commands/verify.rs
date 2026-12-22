@@ -31,12 +31,46 @@ pub async fn handler(args: VerifyArgs) {
     let assets = args
         .assets
         .unwrap_or_else(|| musutils::fs::expand(&configured.assets));
-    let report = rmlib::core::version::install::verify_installation(
+    if args.repair {
+        eprintln!("Checking Minecraft {} before repair", args.version_id);
+        eprintln!("  versions: {}", versions.display());
+        eprintln!("  libraries: {}", libs.display());
+        eprintln!("  assets:   {}", assets.display());
+    }
+    let report = rmlib::core::version::install::verify_installation_with(
         &args.version_id,
         &versions,
         &libs,
         &assets,
         args.repair,
+        |event| {
+            use rmlib::core::version::install::{InstallEvent, InstallStage};
+            if !args.repair {
+                return;
+            }
+            match event {
+                InstallEvent::Stage { stage } => eprintln!(
+                    "{}: {}",
+                    musutils::types::Status::Task.as_colored_str(),
+                    verify_stage_name(stage)
+                ),
+                InstallEvent::Progress {
+                    stage,
+                    done,
+                    total,
+                    errors,
+                } if matches!(stage, InstallStage::Libraries | InstallStage::Assets) => {
+                    eprint!("\r{}: {done}/{total} downloads", verify_stage_name(stage));
+                    if errors > 0 {
+                        eprint!(" ({errors} failed)");
+                    }
+                    if done >= total {
+                        eprintln!();
+                    }
+                }
+                InstallEvent::Progress { .. } => {}
+            }
+        },
     )
     .await
     .unwrap_or_else(|error| crate::cli::fail(error));
@@ -46,15 +80,40 @@ pub async fn handler(args: VerifyArgs) {
             serde_json::to_string_pretty(&report).unwrap_or_default()
         );
     } else if report.missing.is_empty() && report.corrupt.is_empty() {
-        println!("Minecraft {} installation is healthy", report.version_id);
+        if report.repaired {
+            println!(
+                "Minecraft {} repair completed; all checked files are healthy",
+                report.version_id
+            );
+        } else {
+            println!("Minecraft {} installation is healthy", report.version_id);
+        }
     } else {
         println!(
-            "Missing files:\n{}\nCorrupt files:\n{}",
+            "Minecraft {} still has problems after {}:\nMissing files:\n{}\nCorrupt files:\n{}",
+            report.version_id,
+            if report.repaired {
+                "repair"
+            } else {
+                "verification"
+            },
             report.missing.join("\n"),
             report.corrupt.join("\n")
         );
     }
     if !report.missing.is_empty() || !report.corrupt.is_empty() {
         std::process::exit(1);
+    }
+}
+
+fn verify_stage_name(stage: rmlib::core::version::install::InstallStage) -> &'static str {
+    use rmlib::core::version::install::InstallStage;
+    match stage {
+        InstallStage::Resolve => "Resolving version metadata",
+        InstallStage::Client => "Repairing client JAR",
+        InstallStage::Libraries => "Repairing libraries",
+        InstallStage::Natives => "Rebuilding native libraries",
+        InstallStage::Assets => "Repairing assets",
+        InstallStage::Java => "Java runtime",
     }
 }

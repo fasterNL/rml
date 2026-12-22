@@ -601,6 +601,46 @@ async fn do_launch(v: LaunchValues, just_command: bool, log_file: Option<PathBuf
         custom_game_args: split_args(v.game_args.as_deref()),
     };
 
+    let metadata_path = PathBuf::from(&opts.versions_path)
+        .join(&opts.version_id)
+        .join(format!("{}.json", opts.version_id));
+    let client_id = std::fs::read(&metadata_path)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+        .and_then(|json| {
+            json.get("jar")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_owned)
+        })
+        .unwrap_or_else(|| opts.version_id.clone());
+    let client_jar = PathBuf::from(&opts.versions_path)
+        .join(&client_id)
+        .join(format!("{client_id}.jar"));
+
+    eprintln!("Launching Minecraft {}", opts.version_id);
+    eprintln!("  version metadata: {}", metadata_path.display());
+    eprintln!("  client JAR:       {}", client_jar.display());
+    eprintln!("  game directory:   {}", opts.game_path);
+    eprintln!("  launch directory: {}", opts.spawn_dir());
+    eprintln!("  libraries:        {}", opts.libs_path);
+    eprintln!("  assets:           {}", opts.assets_path);
+    eprintln!(
+        "  Java:             {}",
+        opts.java_path
+            .as_deref()
+            .filter(|path| !path.is_empty())
+            .unwrap_or("automatic (configured runtime, then system Java/PATH)")
+    );
+    if let Some(loader) = &opts.fabric_version {
+        eprintln!("  Fabric Loader:    {loader}");
+    }
+    if let Some(loader) = &opts.neoforge_version {
+        eprintln!("  NeoForge:         {loader}");
+    }
+    if let Some(path) = &log_file {
+        eprintln!("  game log:         {}", path.display());
+    }
+
     if just_command {
         match build_command(&opts, just_command) {
             Ok(command) => println!("{command}"),
@@ -612,14 +652,18 @@ async fn do_launch(v: LaunchValues, just_command: bool, log_file: Option<PathBuf
         return;
     }
 
+    eprintln!("Starting Java with the selected launch configuration...");
     let result = if let Some(path) = log_file {
         run_client_to_log(&opts, &path).await
     } else {
         run_client(&opts).await
     };
     match result {
-        Ok(status) if !status.success() => std::process::exit(status.code().unwrap_or(1)),
-        Ok(_) => {}
+        Ok(status) if !status.success() => {
+            eprintln!("Game process exited with status: {status}");
+            std::process::exit(status.code().unwrap_or(1))
+        }
+        Ok(status) => eprintln!("Game process exited successfully: {status}"),
         Err(e) => {
             eprintln!("{}: {}", Status::Err.as_colored_str(), e);
             std::process::exit(1);

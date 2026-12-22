@@ -121,6 +121,10 @@ If `--spawn-path` is not specified, it defaults to the same path as `--game-path
 
 By default, `rml` launches the game with the Java that [`rml versions install`](versions.md#installation-components) installed for this version into `runtime_path`. If it is not installed, a Java of the same version already on the system is used (from `JAVA_HOME`, `PATH` or the usual install folders), else `java` from `PATH`.
 
+Before launch, `rml` prints the selected version metadata and client JAR paths,
+the game directory, launch working directory, libraries and assets directories,
+and the Java selection mode. If `--log-file` is set, its destination is printed too.
+
 Use `--java <JAVA_PATH>` to point at a specific Java executable (e.g. a different JDK version, or a full path like `/usr/lib/jvm/temurin-21/bin/java`). The path is used as-is — no shell expansion beyond what the OS performs.
 
 This option also applies to `--just-command`: the printed command starts with the given path.
