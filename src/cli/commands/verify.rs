@@ -20,7 +20,7 @@ pub struct VerifyArgs {
 pub async fn handler(args: VerifyArgs) {
     let configured = match rmlib::core::config::Paths::load() {
         Ok(paths) => paths,
-        Err(error) => crate::cli::fail(format!("cannot load paths config: {error}")),
+        Err(error) => verify_fail(format!("cannot load paths config: {error}")),
     };
     let versions = args
         .versions
@@ -32,10 +32,26 @@ pub async fn handler(args: VerifyArgs) {
         .assets
         .unwrap_or_else(|| musutils::fs::expand(&configured.assets));
     if args.repair {
-        eprintln!("Checking Minecraft {} before repair", args.version_id);
-        eprintln!("  versions: {}", versions.display());
-        eprintln!("  libraries: {}", libs.display());
-        eprintln!("  assets:   {}", assets.display());
+        eprintln!(
+            "{}: checking Minecraft {} before repair",
+            musutils::types::Status::Task.as_colored_str(),
+            args.version_id
+        );
+        eprintln!(
+            "{}: versions: {}",
+            musutils::types::Status::Inf.as_colored_str(),
+            versions.display()
+        );
+        eprintln!(
+            "{}: libraries: {}",
+            musutils::types::Status::Inf.as_colored_str(),
+            libs.display()
+        );
+        eprintln!(
+            "{}: assets: {}",
+            musutils::types::Status::Inf.as_colored_str(),
+            assets.display()
+        );
     }
     let report = rmlib::core::version::install::verify_installation_with(
         &args.version_id,
@@ -60,7 +76,11 @@ pub async fn handler(args: VerifyArgs) {
                     total,
                     errors,
                 } if matches!(stage, InstallStage::Libraries | InstallStage::Assets) => {
-                    eprint!("\r{}: {done}/{total} downloads", verify_stage_name(stage));
+                    eprint!(
+                        "\r{}: {}: {done}/{total} downloads",
+                        musutils::types::Status::Inf.as_colored_str(),
+                        verify_stage_name(stage)
+                    );
                     if errors > 0 {
                         eprint!(" ({errors} failed)");
                     }
@@ -73,7 +93,7 @@ pub async fn handler(args: VerifyArgs) {
         },
     )
     .await
-    .unwrap_or_else(|error| crate::cli::fail(error));
+    .unwrap_or_else(|error| verify_fail(error));
     if args.json {
         println!(
             "{}",
@@ -82,15 +102,21 @@ pub async fn handler(args: VerifyArgs) {
     } else if report.missing.is_empty() && report.corrupt.is_empty() {
         if report.repaired {
             println!(
-                "Minecraft {} repair completed; all checked files are healthy",
+                "{}: Minecraft {} repair completed; all checked files are healthy",
+                musutils::types::Status::Ok.as_colored_str(),
                 report.version_id
             );
         } else {
-            println!("Minecraft {} installation is healthy", report.version_id);
+            println!(
+                "{}: Minecraft {} installation is healthy",
+                musutils::types::Status::Ok.as_colored_str(),
+                report.version_id
+            );
         }
     } else {
-        println!(
-            "Minecraft {} still has problems after {}:\nMissing files:\n{}\nCorrupt files:\n{}",
+        eprintln!(
+            "{}: Minecraft {} still has problems after {}:\nMissing files:\n{}\nCorrupt files:\n{}",
+            musutils::types::Status::Err.as_colored_str(),
             report.version_id,
             if report.repaired {
                 "repair"
@@ -104,6 +130,11 @@ pub async fn handler(args: VerifyArgs) {
     if !report.missing.is_empty() || !report.corrupt.is_empty() {
         std::process::exit(1);
     }
+}
+
+fn verify_fail(error: impl std::fmt::Display) -> ! {
+    eprintln!("{}: {error}", musutils::types::Status::Err.as_colored_str());
+    std::process::exit(1)
 }
 
 fn verify_stage_name(stage: rmlib::core::version::install::InstallStage) -> &'static str {

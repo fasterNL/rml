@@ -20,6 +20,10 @@ With `--repair`, `rml` prints the versions, libraries and assets directories it 
 then reports each repair stage and download progress to stderr. The final report shows
 whether all checked files were restored or lists paths that remain missing or corrupt.
 Progress stays on stderr when combined with `--json`, so stdout remains valid JSON.
+If the entire version directory or its JSON manifest is missing, repair resolves the
+version ID from Minecraft's version manifest and reinstalls its metadata, client JAR,
+libraries and assets before checking the result. This requires a version ID known to
+the official manifest.
 
 ```sh
 rml verify 1.21.1 --json

@@ -617,28 +617,33 @@ async fn do_launch(v: LaunchValues, just_command: bool, log_file: Option<PathBuf
         .join(&client_id)
         .join(format!("{client_id}.jar"));
 
-    eprintln!("Launching Minecraft {}", opts.version_id);
-    eprintln!("  version metadata: {}", metadata_path.display());
-    eprintln!("  client JAR:       {}", client_jar.display());
-    eprintln!("  game directory:   {}", opts.game_path);
-    eprintln!("  launch directory: {}", opts.spawn_dir());
-    eprintln!("  libraries:        {}", opts.libs_path);
-    eprintln!("  assets:           {}", opts.assets_path);
     eprintln!(
-        "  Java:             {}",
+        "{}: launching Minecraft {}",
+        Status::Task.as_colored_str(),
+        opts.version_id
+    );
+    let detail = Status::Inf.as_colored_str();
+    eprintln!("{detail}: version metadata: {}", metadata_path.display());
+    eprintln!("{detail}: client JAR: {}", client_jar.display());
+    eprintln!("{detail}: game directory: {}", opts.game_path);
+    eprintln!("{detail}: launch directory: {}", opts.spawn_dir());
+    eprintln!("{detail}: libraries: {}", opts.libs_path);
+    eprintln!("{detail}: assets: {}", opts.assets_path);
+    eprintln!(
+        "{detail}: Java: {}",
         opts.java_path
             .as_deref()
             .filter(|path| !path.is_empty())
             .unwrap_or("automatic (configured runtime, then system Java/PATH)")
     );
     if let Some(loader) = &opts.fabric_version {
-        eprintln!("  Fabric Loader:    {loader}");
+        eprintln!("{detail}: Fabric Loader: {loader}");
     }
     if let Some(loader) = &opts.neoforge_version {
-        eprintln!("  NeoForge:         {loader}");
+        eprintln!("{detail}: NeoForge: {loader}");
     }
     if let Some(path) = &log_file {
-        eprintln!("  game log:         {}", path.display());
+        eprintln!("{detail}: game log: {}", path.display());
     }
 
     if just_command {
@@ -652,7 +657,10 @@ async fn do_launch(v: LaunchValues, just_command: bool, log_file: Option<PathBuf
         return;
     }
 
-    eprintln!("Starting Java with the selected launch configuration...");
+    eprintln!(
+        "{}: starting Java with the selected launch configuration",
+        Status::Task.as_colored_str()
+    );
     let result = if let Some(path) = log_file {
         run_client_to_log(&opts, &path).await
     } else {
@@ -660,10 +668,16 @@ async fn do_launch(v: LaunchValues, just_command: bool, log_file: Option<PathBuf
     };
     match result {
         Ok(status) if !status.success() => {
-            eprintln!("Game process exited with status: {status}");
+            eprintln!(
+                "{}: game process exited with status: {status}",
+                Status::Err.as_colored_str()
+            );
             std::process::exit(status.code().unwrap_or(1))
         }
-        Ok(status) => eprintln!("Game process exited successfully: {status}"),
+        Ok(status) => eprintln!(
+            "{}: game process exited successfully: {status}",
+            Status::Ok.as_colored_str()
+        ),
         Err(e) => {
             eprintln!("{}: {}", Status::Err.as_colored_str(), e);
             std::process::exit(1);
