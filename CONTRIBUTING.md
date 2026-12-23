@@ -150,7 +150,7 @@ The CLI is a thin layer on top of `rmlib`. `rml` must not re-implement launcher 
     | Job | What it runs |
     |---|---|
     | `check` (Linux) | `make check` |
-    | `check-windows` | `rustup target add x86_64-pc-windows-gnu` + `apt-get install mingw-w64` + `make check-windows` |
+    | `check-windows` | `rustup target add x86_64-pc-windows-gnu` + `apt-get install mingw-w64` + `make check-windows` + `cargo test --all-features` |
     | `docs` | `pip install -r req.txt` + `mkdocs build --strict` |
 
     Each job checks out three repositories side by side: `rml` (this repo), `rmlib@dev`, `musutils@dev`. The `make` targets rely on the sibling layout, so the CI mirrors what you have locally (`../rmlib`, `../musutils` next to `rml`).
@@ -315,7 +315,7 @@ CLI — тонкий слой над `rmlib`. `rml` не должен занов
     | Джоба | Что запускает |
     |---|---|
     | `check` (Linux) | `make check` |
-    | `check-windows` | `rustup target add x86_64-pc-windows-gnu` + `apt-get install mingw-w64` + `make check-windows` |
+    | `check-windows` | `rustup target add x86_64-pc-windows-gnu` + `apt-get install mingw-w64` + `make check-windows` + `cargo test --all-features` |
     | `docs` | `pip install -r req.txt` + `mkdocs build --strict` |
 
     Каждая джоба чекаутит три репозитория рядом: `rml` (этот репо), `rmlib@dev`, `musutils@dev`. Цели `make` полагаются на такое соседство, поэтому CI повторяет вашу локальную раскладку (`../rmlib`, `../musutils` рядом с `rml`).
