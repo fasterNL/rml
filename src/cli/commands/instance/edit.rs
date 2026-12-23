@@ -14,6 +14,7 @@ pub enum Field {
     JvmArgs,
     GameArgs,
     Loader,
+    BackupWorlds,
 }
 
 #[derive(Args, Debug)]
@@ -87,6 +88,16 @@ pub struct EditArgs {
 
     #[arg(
         long,
+        value_name = "KEEP",
+        num_args = 0..=1,
+        default_missing_value = "5",
+        value_parser = clap::value_parser!(u32).range(1..),
+        help = "Back up changed worlds before every launch, keeping KEEP (5) of them"
+    )]
+    pub backup_worlds: Option<u32>,
+
+    #[arg(
+        long,
         value_name = "FIELD",
         value_delimiter = ',',
         help = "Remove settings, back to the default"
@@ -100,6 +111,11 @@ pub fn handle(args: EditArgs) {
         .get(&args.name)
         .unwrap_or_else(|e| crate::cli::fail(e));
     let before = instance.config.clone();
+    let kept = instances
+        .world_backup_keep(&args.name)
+        // A value that cannot be read can still be replaced or removed
+        .unwrap_or(Some(0));
+    let mut keep = kept;
     let config = &mut instance.config;
 
     for field in &args.unset {
@@ -112,6 +128,7 @@ pub fn handle(args: EditArgs) {
             Field::JvmArgs => config.jvm_args = None,
             Field::GameArgs => config.game_args = None,
             Field::Loader => (config.fabric, config.neoforge) = (None, None),
+            Field::BackupWorlds => keep = None,
         }
     }
 
@@ -167,11 +184,21 @@ pub fn handle(args: EditArgs) {
         config.game_args = Some(game_args);
     }
 
-    if *config == before {
+    if args.backup_worlds.is_some() {
+        keep = args.backup_worlds;
+    }
+    if *config == before && keep == kept {
         eprintln!("{}: nothing to change", Status::Inf.for_stderr());
         return;
     }
-    if let Err(e) = instances.save(&instance) {
+    if *config != before
+        && let Err(e) = instances.save(&instance)
+    {
+        crate::cli::fail(e);
+    }
+    if keep != kept
+        && let Err(e) = instances.set_world_backup_keep(&args.name, keep)
+    {
         crate::cli::fail(e);
     }
     println!(

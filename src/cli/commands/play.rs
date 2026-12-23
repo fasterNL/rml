@@ -6,7 +6,7 @@ use clap_complete::engine::ArgValueCompleter;
 use musutils::types::Status;
 use rmlib::core::run::{GameStream, build_command_with};
 use rmlib::core::version::install::InstallEvent;
-use rmlib::extra::instances::{LaunchOutput, PlayEvent, PlayOptions, launch};
+use rmlib::extra::instances::{InstanceError, LaunchOutput, PlayEvent, PlayOptions, launch};
 
 use super::launch_args::LaunchExtraArgs;
 
@@ -68,6 +68,20 @@ fn report(event: PlayEvent, show_progress: bool) {
     }
 }
 
+/// An instance name as one shell word.
+fn quoted(name: &str) -> String {
+    if name
+        .chars()
+        .all(|c| c.is_alphanumeric() || "-_.".contains(c))
+    {
+        name.to_string()
+    } else if cfg!(windows) {
+        format!("\"{name}\"")
+    } else {
+        format!("'{}'", name.replace('\'', r"'\''"))
+    }
+}
+
 pub async fn handler(args: PlayArgs) {
     let instances = super::instance::instances();
     let mut options = PlayOptions::default();
@@ -108,6 +122,21 @@ pub async fn handler(args: PlayArgs) {
             Status::Warn.for_stderr(),
             path.display()
         ),
+        LaunchOutput::WorldBackedUp(backup) => {
+            eprintln!(
+                "{}: world '{}' backed up as {}",
+                Status::Inf.for_stderr(),
+                backup.world,
+                backup.id
+            );
+            for path in &backup.skipped {
+                eprintln!(
+                    "{}: not in the backup (a link or special file): {}",
+                    Status::Warn.for_stderr(),
+                    path.display()
+                );
+            }
+        }
         _ => {}
     })
     .await;
@@ -123,6 +152,10 @@ pub async fn handler(args: PlayArgs) {
             "{}: game process exited successfully: {status}",
             Status::Ok.for_stderr()
         ),
+        Err(e @ InstanceError::WorldBackup(_)) => crate::cli::fail(format!(
+            "{e}; the game was not started (turn the backup off with `rml instance edit {} --unset backup-worlds`)",
+            quoted(&args.name)
+        )),
         Err(e) => crate::cli::fail(e),
     }
 }

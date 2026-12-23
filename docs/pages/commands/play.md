@@ -17,6 +17,8 @@ Installs what the [instance](instance.md) is missing (version, mod loader, Java)
 
 The game output is also saved to `<instance>/logs/rml-latest.log`, with the access token masked.
 
+An instance can [back up its worlds](world.md#before-every-launch) before every launch.
+
 If the instance names an account profile that does not exist, `play` stops; it does not switch to offline play.
 
 With Ely.by the `authlib-injector` patch must be installed (`rml login ely --patch`).

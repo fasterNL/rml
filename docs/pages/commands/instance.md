@@ -23,6 +23,7 @@ rml instance create <NAME> --version <VERSION> [OPTIONS]
 | `-u, --username <NAME>` | Offline nickname. Default `MusPlayer`. |
 | `-e, --ely` | Use Ely.by. |
 | `--jvm-args`, `--game-args` | Additional arguments, [quoted](run.md) as for `run`. |
+| `--backup-worlds [KEEP]` | [Back up worlds](world.md#before-every-launch) before every launch. |
 
 A name cannot contain `/ \ : < > " | ? *` or `..`, start with a dot, dash or space, end with a dot or space, or be reserved by Windows. `Fun` and `fun` are the same name.
 
@@ -41,7 +42,7 @@ rml instance show <NAME> [-j]
 rml instance edit <NAME> [OPTIONS]
 ```
 
-Takes the options of `create` (`--version` is optional) and `--unset <FIELD,...>`, where a field is one of `ram`, `java`, `profile`, `username`, `ely`, `jvm-args`, `game-args`, `loader`. Changing the version of a NeoForge instance selects the latest NeoForge for the new version.
+Takes the options of `create` (`--version` is optional) and `--unset <FIELD,...>`, where a field is one of `ram`, `java`, `profile`, `username`, `ely`, `jvm-args`, `game-args`, `loader`, `backup-worlds`. Changing the version of a NeoForge instance selects the latest NeoForge for the new version.
 
 ## clone, delete
 
