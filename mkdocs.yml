@@ -48,6 +48,7 @@ nav:
       - login:
           - ely: pages/commands/login/ely.md
           - ms: pages/commands/login/ms.md
+      - ely: pages/commands/ely.md
       - run: pages/commands/run.md
       - verify: pages/commands/verify.md
       - modrinth: pages/commands/modrinth.md

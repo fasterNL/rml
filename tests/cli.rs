@@ -8,6 +8,8 @@ fn run(root: &TempDir, args: &[&str], code: i32) -> Output {
         .env("USERPROFILE", root.path())
         .env("XDG_CONFIG_HOME", root.path().join("config"))
         .env("APPDATA", root.path().join("config"))
+        .env("LOCALAPPDATA", root.path().join("config"))
+        .env_remove("ELY_COOKIE")
         .args(args)
         .stdin(Stdio::null())
         .output()
@@ -205,6 +207,50 @@ fn conflicting_patch() {
         &["login", "ely", "--login", "Test", "--passwd-stdin"],
         1,
     );
+}
+#[cfg(feature = "ely")]
+#[test]
+fn ely_session_errors_never_print_the_key() {
+    let root = TempDir::new().unwrap();
+    let o = run(&root, &["ely", "whoami"], 1);
+    assert!(String::from_utf8_lossy(&o.stderr).contains("ELY_COOKIE"));
+    let o = run(&root, &["ely", "session", "set", "my secret"], 1);
+    assert!(!String::from_utf8_lossy(&o.stderr).contains("secret"));
+    run(&root, &["ely", "session", "set"], 2);
+    run(&root, &["ely", "session", "set", "key", "--stdin"], 2);
+    run(&root, &["ely", "session", "import"], 1);
+    run(&root, &["ely", "session", "import", "--profile", "x"], 1);
+
+    let dir = root.path().join("auth");
+    std::fs::create_dir(&dir).unwrap();
+    std::fs::write(dir.join("ely-site.json"), r#"{"identity":"k"}"#).unwrap();
+    for removed in [true, false] {
+        let args = ["ely", "session", "logout", "--json", "--auth-path", "auth"];
+        let o = run(&root, &args, 0);
+        let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
+        assert_eq!(v["removed"], removed);
+    }
+}
+#[cfg(feature = "ely")]
+#[test]
+fn ely_skins_arguments_and_upload_dry_run() {
+    let root = TempDir::new().unwrap();
+    run(&root, &["ely", "skins", "list", "--kind", "nope"], 2);
+    run(&root, &["ely", "skins", "list", "--page", "0"], 2);
+    run(&root, &["ely", "skins", "apply", "0"], 2);
+    // The category is accepted in any case, so this fails later, on the missing session.
+    run(&root, &["ely", "skins", "mine", "--kind", "fantasy"], 1);
+
+    let png = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR\0\0\0\x40\0\0\0\x40";
+    std::fs::write(root.path().join("a.png"), png).unwrap();
+    std::fs::write(root.path().join("b.png"), "text").unwrap();
+    // Needs neither a session nor the network.
+    let o = run(&root, &["ely", "skins", "upload", "a.png", "--json"], 0);
+    let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(v["dry_run"], true);
+    assert_eq!(v["data"]["size"], "64x64");
+    run(&root, &["ely", "skins", "upload", "b.png"], 1);
+    run(&root, &["ely", "skins", "upload", "a.png", "--yes"], 1);
 }
 #[cfg(feature = "modrinth")]
 #[test]

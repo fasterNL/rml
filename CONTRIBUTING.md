@@ -60,7 +60,7 @@ The CLI is a thin layer on top of `rmlib`. `rml` must not re-implement launcher 
 
    | Feature | CLI effect |
    |---|---|
-   | `ely` | `rml login ely …` subcommand; `-e, --ely` flag on `rml run` |
+   | `ely` | `rml login ely …` subcommand; `rml ely …` command; `-e, --ely` flag on `rml run` |
    | `fabric` | `rml modloaders fabric …` subcommands; `--fabric` flag on `rml run` |
    | `neoforge` | `rml modloaders neoforge …` subcommands; `--neoforge` flag on `rml run` |
 
@@ -226,7 +226,7 @@ CLI — тонкий слой над `rmlib`. `rml` не должен занов
 
    | Фича | Эффект в CLI |
    |---|---|
-   | `ely` | подкоманда `rml login ely …`; флаг `-e, --ely` у `rml run` |
+   | `ely` | подкоманда `rml login ely …`; команда `rml ely …`; флаг `-e, --ely` у `rml run` |
    | `fabric` | подкоманды `rml modloaders fabric …`; флаг `--fabric` у `rml run` |
    | `neoforge` | подкоманды `rml modloaders neoforge …`; флаг `--neoforge` у `rml run` |
 

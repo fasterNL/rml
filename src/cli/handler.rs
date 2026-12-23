@@ -215,6 +215,8 @@ pub async fn handle_cli() -> bool {
                     ShaderCommands::Toggle(a) => commands::resman::shaders::toggle::handle(a, None),
                 },
             },
+            #[cfg(feature = "ely")]
+            Commands::Ely(args) => commands::ely::handle(args).await,
             #[cfg(feature = "modrinth")]
             Commands::Modrinth(m) => {
                 let json = m.json;

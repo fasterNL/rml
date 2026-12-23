@@ -1,4 +1,6 @@
 pub mod config;
+#[cfg(feature = "ely")]
+pub mod ely;
 pub mod init;
 pub mod java;
 pub mod login;
@@ -83,6 +85,9 @@ pub enum Commands {
         #[command(subcommand)]
         subcommand: LoginCommands,
     },
+    #[cfg(feature = "ely")]
+    /// Manage Ely.by skins and the website session
+    Ely(ely::ElyArgs),
     #[cfg(feature = "modrinth")]
     /// Search and install projects from Modrinth
     Modrinth(ModrinthArgs),
