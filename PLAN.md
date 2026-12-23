@@ -18,10 +18,10 @@
 - [x] `--server`, `--world`, `--width/--height`
 
 ## Этап 2. Безопасность и диагностика
-- [ ] `rml instance snapshot|rollback`, автоматический снимок перед обновлением
-- [ ] `rml mods upgrade --all`: показ изменений, зависимости и конфликты, откат при сбое
-- [ ] `rml crash [имя]`: разбор лога и crash-report с подсказкой исправления
-- [ ] `rml world backup|restore|list`: ротация и опция «перед запуском»
+- [x] `rml instance snapshot|rollback`, автоматический снимок перед обновлением
+- [x] `rml mods upgrade --all`: показ изменений, зависимости и конфликты, откат при сбое
+- [x] `rml crash [имя]`: разбор лога и crash-report с подсказкой исправления
+- [x] `rml world backup|restore|list`: ротация и опция «перед запуском»
 
 ## Этап 3. Удобство
 - [ ] `rml tui`: сборки, моды, поиск Modrinth, логи (отдельная feature)
