@@ -39,7 +39,6 @@ nav:
       - Init: pages/getting-started/init.md
   - Commands:
       - Completions: pages/commands/completions.md
-      - test: pages/commands/test.md
       - versions: pages/commands/versions.md
       - java: pages/commands/java.md
       - modloaders:

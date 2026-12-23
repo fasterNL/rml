@@ -272,14 +272,86 @@ fn removal_preserves_original() {
     let args = ["resman", "mods", "remove", "--file", "demo.jar", "--json"];
     run(&root, &args, 0);
     assert!(!path.exists());
-    std::fs::write(&path, b"second").unwrap();
-    run(&root, &args, 1);
-    assert_eq!(
-        std::fs::read(root.path().join("demo.jar.removed")).unwrap(),
-        b"original"
-    );
-    assert_eq!(std::fs::read(path).unwrap(), b"second");
+    let backup = |name: &str| std::fs::read(root.path().join(name)).unwrap();
+    for (content, name) in [
+        (&b"second"[..], "demo.jar.removed.1"),
+        (b"third", "demo.jar.removed.2"),
+    ] {
+        std::fs::write(&path, content).unwrap();
+        let out = run(&root, &args, 0);
+        let out: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert!(out["backup"].as_str().unwrap().ends_with(name));
+        assert!(!path.exists());
+        assert_eq!(backup(name), content);
+    }
+    assert_eq!(backup("demo.jar.removed"), b"original");
 }
+
+#[cfg(feature = "resman-mods")]
+#[test]
+fn numbered_backups_are_not_mods() {
+    let root = TempDir::new().unwrap();
+    std::fs::create_dir(root.path().join("mods")).unwrap();
+    for name in [
+        "a.jar.removed",
+        "a.jar.removed.1",
+        "a.jar.disabled.removed.1",
+    ] {
+        std::fs::write(root.path().join("mods").join(name), b"x").unwrap();
+    }
+    let out = run(
+        &root,
+        &["resman", "mods", "list", "--game-path", ".", "--json"],
+        0,
+    );
+    let out: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(out, serde_json::json!([]), "{out}");
+}
+
+#[test]
+fn run_parses_quoted_arguments() {
+    let root = TempDir::new().unwrap();
+    std::fs::create_dir_all(root.path().join("versions/local")).unwrap();
+    std::fs::write(
+        root.path().join("versions/local/local.json"),
+        r#"{"id":"local","mainClass":"Main","libraries":[],"arguments":{"jvm":[],"game":[]}}"#,
+    )
+    .unwrap();
+    std::fs::write(root.path().join("versions/local/local.jar"), b"").unwrap();
+    let base = [
+        "run",
+        "local",
+        "--just-command",
+        "--java",
+        "java",
+        "--versions",
+        "versions",
+        "--assets",
+        "assets",
+        "--libs",
+        "libs",
+        "--game-path",
+        "game",
+    ];
+    let with = |extra: &[&'static str]| [&base[..], extra].concat();
+
+    let out = run(&root, &with(&["--game-args", r#"--title "My World""#]), 0);
+    let out = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        out.contains("My World") && !out.contains(r#"\"My"#),
+        "{out}"
+    );
+
+    for flag in ["--jvm-args", "--game-args"] {
+        let out = run(&root, &with(&[flag, "\"a"]), 1);
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            err.contains(&format!("invalid {flag}: unterminated double quote")),
+            "{err}"
+        );
+    }
+}
+
 #[test]
 fn local_install() {
     let root = TempDir::new().unwrap();

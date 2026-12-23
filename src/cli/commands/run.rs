@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use clap::Args;
 use musutils::types::Status;
 use rmlib::core::config;
-use rmlib::core::run::{LaunchOptions, build_command, run_client, run_client_to_log};
+use rmlib::core::run::{LaunchOptions, build_command, run_client, run_client_to_log, split_args};
 
 #[cfg(feature = "profiles")]
 use rmlib::extra::profiles::{
@@ -578,6 +578,8 @@ async fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
 }
 
 async fn do_launch(v: LaunchValues, just_command: bool, log_file: Option<PathBuf>) {
+    let custom_jvm_args = parse_args("--jvm-args", v.jvm_args.as_deref());
+    let custom_game_args = parse_args("--game-args", v.game_args.as_deref());
     let configured_runtime = config::Paths::load()
         .ok()
         .map(|paths| paths.runtime_pathbuf());
@@ -622,8 +624,8 @@ async fn do_launch(v: LaunchValues, just_command: bool, log_file: Option<PathBuf
         java_path,
         // A broken config only means no installed Java is looked for
         runtime_path: configured_runtime.map(|path| path.to_string_lossy().into_owned()),
-        custom_jvm_args: split_args(v.jvm_args.as_deref()),
-        custom_game_args: split_args(v.game_args.as_deref()),
+        custom_jvm_args,
+        custom_game_args,
     };
 
     if let Some(path) = &log_file {
@@ -673,9 +675,8 @@ async fn do_launch(v: LaunchValues, just_command: bool, log_file: Option<PathBuf
     }
 }
 
-fn split_args(args: Option<&str>) -> Vec<String> {
-    args.unwrap_or("")
-        .split_whitespace()
-        .map(str::to_string)
-        .collect()
+// The value may come from the flag or from rml.json
+fn parse_args(flag: &str, args: Option<&str>) -> Vec<String> {
+    split_args(args.unwrap_or(""))
+        .unwrap_or_else(|e| crate::cli::fail(format!("invalid {flag}: {e}")))
 }

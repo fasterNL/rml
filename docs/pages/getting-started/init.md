@@ -28,12 +28,12 @@ Then check your `~/.config` or `%AppData%` directory for rml configuration
 
 Before running any command, `rml` validates `paths.json` and prints a warning to stderr if it is invalid — the command still runs, so a stale config never blocks you.
 
-To check your config without side effects, run:
+To check your config without changing anything, run a command that only reads, for example:
 
 ```sh
-rml test
+rml java list
 ```
 
-`rml test` only prints an ASCII cat, so it is the safe way to trigger the validation. If nothing but the cat is printed, the config is valid.
+If no config warning is printed, the config is valid.
 
-**After updating `rml`, run `rml test` once.** New releases may add config fields (for example, `auth_path` appeared in `rmlib` 0.10); an older `paths.json` will then produce a warning. Run `rml init --force` to rewrite it with the current defaults — this discards any custom paths you set.
+**After updating `rml`, check the config once.** New releases may add config fields (for example, `auth_path` appeared in `rmlib` 0.10); an older `paths.json` will then produce a warning. Run `rml init --force` to rewrite it with the current defaults — this discards any custom paths you set.

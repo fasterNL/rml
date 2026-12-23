@@ -42,14 +42,19 @@ run Minecraft client
 | `--fabric <FABRIC_VERSION>` | **Optional.** Specify Fabric Loader version to run. Conflicts with `--neoforge`. | — |
 | `--neoforge <NEOFORGE_VERSION>` | **Optional.** Specify NeoForge version to run. Conflicts with `--fabric`. | — |
 
-### Profiles
+### Launch summary
 
-Before starting Java, `rml run` prints the resolved launch configuration: version
-metadata and client JAR, Java executable, selected profile, authentication source,
-nickname, UUID/XUID, Ely.by and Betacraft flags, memory, loaders, all launch
-directories, and custom JVM/game arguments. Access tokens are shortened to six
-leading and six trailing characters (for example, `eyJ0eX...Ky15mg`); short tokens
-are masked.
+Before starting Java, `rml run` prints the resolved launch configuration to stderr:
+version ID, version metadata and client JAR paths, profile, authentication source,
+nickname, UUID and XUID, Ely.by and Betacraft flags, memory, Java executable and
+runtime directory, launch directories, loaders, and custom JVM and game arguments
+(joined with spaces). Access tokens are shortened to six leading and six trailing
+characters (for example, `eyJ0eX...Ky15mg`); short tokens are masked. With
+`--log-file`, its path is printed too.
+
+`--just-command` prints only the launch command, without this summary.
+
+### Profiles
 
 With `--profile` / `-p`, `rml` loads account data from a saved profile before launching:
 
@@ -128,10 +133,6 @@ If `--spawn-path` is not specified, it defaults to the same path as `--game-path
 
 By default, `rml` launches the game with the Java that [`rml versions install`](versions.md#installation-components) installed for this version into `runtime_path`. If it is not installed, a Java of the same version already on the system is used (from `JAVA_HOME`, `PATH` or the usual install folders), else `java` from `PATH`.
 
-Before launch, `rml` prints the selected version metadata and client JAR paths,
-the game directory, launch working directory, libraries and assets directories,
-and the Java selection mode. If `--log-file` is set, its destination is printed too.
-
 Run `rml java list` to see rml-managed and system Java runtimes, their selector names,
 versions and executable paths. Use `--java <RUNTIME_OR_PATH>` to select one of those
 names, or pass an executable path such as `/usr/lib/jvm/temurin-21/bin/java`.
@@ -152,6 +153,31 @@ These options are mutually exclusive.
 `--jvm-args` allows you to provide additional arguments for the JVM.
 
 `--game-args` allows you to provide additional arguments for Minecraft.
+
+Each takes one string, which `rml` splits into arguments. The same rules apply to
+`jvm_args` and `game_args` in `rml.json`:
+
+- Whitespace separates arguments.
+- Single quotes keep their content exactly as written.
+- Double quotes keep spaces and single quotes; `\"` is a literal double quote.
+- Outside quotes, `\'` and `\"` are a literal quote.
+- Any other backslash stays as it is, also before a space, so `C:\foo`, `C:\dir\` and
+  `\\server\share` need no escaping. To keep a space inside an argument, use quotes.
+- `""` is an empty argument. Variables, globs and `~` are not expanded by `rml`.
+
+An unclosed quote is an error and the game is not started.
+
+A backslash directly before a quote escapes it, so `"C:\dir\"` is unclosed: write
+`'C:\dir\'` or `"C:\dir\\"`. An apostrophe in a word must be escaped (`O\'Brien`)
+or double-quoted (`"O'Brien"`).
+
+```sh
+rml run 26.2 --jvm-args '-Dorg.lwjgl.glfw.libname="/opt/my libs/libglfw.so"'
+rml run 26.2 --game-args '--title "My World"'
+```
+
+Your shell processes its own quotes first; the outer single quotes above are for the
+shell. In `rml.json`, JSON escaping also applies (`"C:\\foo"` means `C:\foo`).
 
 ### Exit code
 

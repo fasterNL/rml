@@ -15,7 +15,6 @@ Thanks for your interest in the project!
 - `src/cli/handler.rs` — top-level dispatch. `handle_cli()` matches `Commands` and calls the appropriate `commands::<area>::<action>::handle/handler`. No business logic here.
 - `src/cli/commands/` — one directory per command group, one file per action:
   - `init.rs`
-  - `test.rs`
   - `run.rs`
   - `login/` — `ely.rs`, `mod.rs` — gated behind `#[cfg(feature = "ely")]`
   - `versions/` — `fetch_list.rs`, `install.rs`, `mod.rs`
@@ -181,7 +180,6 @@ Questions and suggestions — in Issues.
 - `src/cli/handler.rs` — верхнеуровневая диспетчеризация. `handle_cli()` матчит `Commands` и вызывает нужный `commands::<area>::<action>::handle/handler`. Бизнес-логики здесь нет.
 - `src/cli/commands/` — каталог на группу команд, файл на действие:
   - `init.rs`
-  - `test.rs`
   - `run.rs`
   - `login/` — `ely.rs`, `mod.rs` — под `#[cfg(feature = "ely")]`
   - `versions/` — `fetch_list.rs`, `install.rs`, `mod.rs`
