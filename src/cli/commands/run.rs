@@ -139,7 +139,7 @@ pub struct RunArgs {
         long,
         value_name = "JVM_ARGS",
         allow_hyphen_values = true,
-        help = "Additional JVM arguments"
+        help = "Additional JVM arguments; quote an argument with spaces"
     )]
     pub jvm_args: Option<String>,
 
@@ -147,7 +147,7 @@ pub struct RunArgs {
         long,
         value_name = "GAME_ARGS",
         allow_hyphen_values = true,
-        help = "Additional game arguments"
+        help = "Additional game arguments; quote an argument with spaces"
     )]
     pub game_args: Option<String>,
 
@@ -176,7 +176,7 @@ pub struct RunArgs {
         short,
         long,
         value_name = "GAME_PATH",
-        help = "Path to the game directory (working directory for launch)"
+        help = "Path to the game directory (working directory for launch), created if missing"
     )]
     pub game_path: Option<PathBuf>,
 

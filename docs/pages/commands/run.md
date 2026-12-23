@@ -179,11 +179,18 @@ rml run 26.2 --game-args '--title "My World"'
 Your shell processes its own quotes first; the outer single quotes above are for the
 shell. In `rml.json`, JSON escaping also applies (`"C:\\foo"` means `C:\foo`).
 
+On Windows, use double quotes outside and single quotes inside: PowerShell 5.1 loses inner
+double quotes.
+
+```sh
+rml run 26.2 --jvm-args "'-Dpath=C:\My Folder' -Xss2M"
+```
+
 ### Exit code
 
 `rml run` exits with the exit code of the game.
 
-If no version is given, the launch command cannot be built or Java cannot be started, an error is printed and the exit code is `1`. The same applies to `--just-command` and to a failed `--instance-output`.
+If no version is given, a quote in the custom arguments is not closed, the game directory cannot be created, the launch command cannot be built or Java cannot be started, an error is printed and the exit code is `1`. The same applies to `--just-command` and to a failed `--instance-output`.
 
 ### Examples
 
@@ -239,6 +246,12 @@ Use custom Minecraft arguments:
 
 ```sh
 rml run 26.2 --game-args "--fullscreen"
+```
+
+Open a world with a space in its name (Minecraft 1.20 and newer):
+
+```sh
+rml run 26.2 --game-args "--quickPlaySingleplayer 'New World'"
 ```
 
 Use a custom game directory:
