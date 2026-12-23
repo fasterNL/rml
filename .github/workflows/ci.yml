@@ -84,6 +84,10 @@ jobs:
         shell: bash
         run: make check-windows
 
+      - name: Tests (Windows)
+        working-directory: rml
+        run: cargo test --all-features
+
   docs:
     name: Docs build
     runs-on: ubuntu-latest

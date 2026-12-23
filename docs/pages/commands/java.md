@@ -37,7 +37,7 @@ OpenJDK/Adoptium provider by default; use a runtime selector like `openjdk-27` w
 pass it explicitly:
 
 ```sh
-rml java install 21 --component java-runtime-gamma
+rml java install 17 --component java-runtime-beta
 ```
 
 Use `--provider adoptium` or `--provider openjdk` to install Eclipse Temurin, an
@@ -53,8 +53,8 @@ rml java install 27
 
 ## Verify and repair
 
-Check a runtime's install marker, executable and Java release metadata. Use `--repair`
-to reinstall a damaged rml-managed runtime:
+Check a runtime's install marker, executable and Java release metadata, and the files of
+a Mojang runtime. Use `--repair` to repair a damaged rml-managed runtime:
 
 ```sh
 rml java verify java-runtime-gamma
@@ -76,9 +76,9 @@ system's package manager for those.
 Remove an rml-managed runtime by its selector name:
 
 ```sh
-rml java remove java-runtime-gamma
+rml java remove java-runtime-delta
 rml java remove --version 21.0.5
-rml java remove java-runtime-gamma --version 21.0.5 -j
+rml java remove java-runtime-delta --version 21.0.5 -j
 ```
 
 `--version` matches the exact installed runtime version and may be used without a
@@ -92,7 +92,7 @@ and diagnostic messages go to stderr.
 Select a listed runtime by name:
 
 ```sh
-rml run 1.21.1 --java java-runtime-gamma
+rml run 1.21.1 --java java-runtime-delta
 rml run 1.21.1 --java system-java-21
 ```
 

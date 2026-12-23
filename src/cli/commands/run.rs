@@ -144,7 +144,7 @@ pub struct RunArgs {
         long,
         value_name = "JVM_ARGS",
         allow_hyphen_values = true,
-        help = "Additional JVM arguments"
+        help = "Additional JVM arguments; quote an argument with spaces"
     )]
     pub jvm_args: Option<String>,
 
@@ -152,7 +152,7 @@ pub struct RunArgs {
         long,
         value_name = "GAME_ARGS",
         allow_hyphen_values = true,
-        help = "Additional game arguments"
+        help = "Additional game arguments; quote an argument with spaces"
     )]
     pub game_args: Option<String>,
 
@@ -181,7 +181,7 @@ pub struct RunArgs {
         short,
         long,
         value_name = "GAME_PATH",
-        help = "Path to the game directory (working directory for launch)"
+        help = "Path to the game directory (working directory for launch), created if missing"
     )]
     pub game_path: Option<PathBuf>,
 
@@ -630,6 +630,15 @@ async fn do_launch(
             }
         }
         return;
+    }
+
+    // Java does not start from a missing directory
+    let game_dir = musutils::fs::expand(&opts.game_path);
+    if let Err(e) = std::fs::create_dir_all(&game_dir) {
+        crate::cli::fail(format!(
+            "could not create game directory {}: {e}",
+            game_dir.display()
+        ));
     }
 
     eprintln!(
