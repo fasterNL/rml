@@ -32,6 +32,7 @@ pub fn installed_versions(current: &OsStr) -> Vec<CompletionCandidate> {
     installed_versions_in(&paths.versions_pathbuf(), current)
 }
 
+#[cfg(feature = "modrinth")]
 /// Return the supported Modrinth loader tags matching the current shell word.
 pub fn modrinth_loaders(current: &OsStr) -> Vec<CompletionCandidate> {
     const LOADERS: &[&str] = &[
@@ -87,6 +88,7 @@ pub fn installed_shaders_in(dir: &Path, current: &OsStr) -> Vec<CompletionCandid
         .collect()
 }
 
+#[cfg(any(feature = "fabric", feature = "neoforge"))]
 /// Return installed versions of a modloader matching the current shell word.
 pub fn installed_modloader_versions_in(
     versions_dir: &Path,
@@ -135,6 +137,7 @@ pub fn installed_modloader_versions_in(
     versions.into_iter().map(CompletionCandidate::new).collect()
 }
 
+#[cfg(feature = "fabric")]
 pub fn installed_fabric_versions(current: &OsStr) -> Vec<CompletionCandidate> {
     let Ok(paths) = rmlib::core::config::Paths::load() else {
         return Vec::new();
@@ -142,6 +145,7 @@ pub fn installed_fabric_versions(current: &OsStr) -> Vec<CompletionCandidate> {
     installed_modloader_versions_in(&paths.versions_pathbuf(), "fabric", current)
 }
 
+#[cfg(feature = "neoforge")]
 pub fn installed_neoforge_versions(current: &OsStr) -> Vec<CompletionCandidate> {
     let Ok(paths) = rmlib::core::config::Paths::load() else {
         return Vec::new();
@@ -197,6 +201,7 @@ mod tests {
         assert_eq!(actual, ["1.20.1", "1.20.4"]);
     }
 
+    #[cfg(feature = "modrinth")]
     #[test]
     fn suggests_modrinth_loaders_matching_prefix() {
         let values = modrinth_loaders(OsStr::new("fa"))
