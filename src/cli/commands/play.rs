@@ -146,6 +146,11 @@ pub async fn handler(args: PlayArgs) {
                 "{}: game process exited with status: {status}",
                 Status::Err.for_stderr()
             );
+            eprintln!(
+                "{}: to find the cause run: rml crash {}",
+                Status::Inf.for_stderr(),
+                quoted(&args.name)
+            );
             std::process::exit(status.code().unwrap_or(1))
         }
         Ok(status) => eprintln!(

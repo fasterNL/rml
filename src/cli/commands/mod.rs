@@ -1,4 +1,6 @@
 pub mod config;
+#[cfg(feature = "instances")]
+pub mod crash;
 #[cfg(feature = "ely")]
 pub mod ely;
 pub mod init;
@@ -87,6 +89,9 @@ pub enum Commands {
     #[cfg(feature = "instances")]
     /// Install what an instance is missing and start it
     Play(play::PlayArgs),
+    #[cfg(feature = "instances")]
+    /// Find out why the game crashed
+    Crash(crash::CrashArgs),
     #[cfg(feature = "instances")]
     /// List, back up and restore worlds
     World {

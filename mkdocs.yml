@@ -52,6 +52,7 @@ nav:
       - run: pages/commands/run.md
       - instance: pages/commands/instance.md
       - play: pages/commands/play.md
+      - crash: pages/commands/crash.md
       - world: pages/commands/world.md
       - verify: pages/commands/verify.md
       - modrinth: pages/commands/modrinth.md
