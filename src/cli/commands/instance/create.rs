@@ -83,6 +83,22 @@ pub struct CreateArgs {
         help = "Back up changed worlds before every launch, keeping KEEP (5) of them"
     )]
     pub backup_worlds: Option<u32>,
+
+    #[arg(
+        long,
+        value_name = "COMMAND",
+        allow_hyphen_values = true,
+        help = "Command to start Java with, e.g. \"gamemoderun mangohud\""
+    )]
+    pub wrapper: Option<String>,
+
+    #[arg(
+        long,
+        value_name = "KEY=VALUE",
+        value_parser = crate::cli::commands::launch_args::parse_env,
+        help = "Set a variable for the game; may be repeated"
+    )]
+    pub env: Vec<(String, String)>,
 }
 
 pub fn handle(args: CreateArgs) {
@@ -113,7 +129,19 @@ pub fn handle(args: CreateArgs) {
         ..Default::default()
     };
     let instances = super::instances();
+    let settings = rmlib::extra::instances::LaunchSettings {
+        wrapper: args.wrapper.filter(|w| !w.trim().is_empty()),
+        env: args.env.into_iter().collect(),
+        ..Default::default()
+    };
+    // Checked before anything is created
+    settings
+        .apply(&mut Default::default())
+        .unwrap_or_else(|e| crate::cli::fail(e));
     let created = instances.create(&args.name, &config).and_then(|instance| {
+        if settings != Default::default() {
+            instances.set_launch_settings(&instance.name, &settings)?;
+        }
         if let Some(keep) = args.backup_worlds {
             instances.set_world_backup_keep(&instance.name, Some(keep))?;
         }

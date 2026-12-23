@@ -257,7 +257,28 @@ pub async fn handler(args: RunArgs) {
     let Some(v) = resolved else {
         return;
     };
-    do_launch(v, args.extras.extras(), args.just_command, args.log_file).await;
+    let extras = args.extras.extras();
+    #[cfg(feature = "instances")]
+    let extras = with_stored_settings(&args, extras);
+    do_launch(v, extras, args.just_command, args.log_file).await;
+}
+
+/// The wrapper, variables and window size of the file given with `--instance`.
+#[cfg(feature = "instances")]
+fn with_stored_settings(args: &RunArgs, mut extras: LaunchExtras) -> LaunchExtras {
+    let path = match (&args.instance, &args.instance_file) {
+        (Some(dir), _) => instance_default_path(dir),
+        (None, Some(path)) => path.clone(),
+        (None, None) => return extras,
+    };
+    // A file that cannot be loaded was already reported
+    if load_instance(&path).is_err() {
+        return extras;
+    }
+    rmlib::extra::instances::load_launch_settings(&path)
+        .and_then(|settings| settings.apply(&mut extras))
+        .unwrap_or_else(|e| crate::cli::fail(e));
+    extras
 }
 
 #[cfg(not(feature = "profiles"))]
@@ -423,6 +444,12 @@ async fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
     }
 
     if let Some(out) = &args.instance_output {
+        if args.extras.wrapper.is_some() || !args.extras.env.is_empty() {
+            eprintln!(
+                "{}: --wrapper and --env are not saved here; use `rml instance edit`",
+                Status::Warn.as_colored_str()
+            );
+        }
         let game_path = cfg
             .game_path
             .clone()

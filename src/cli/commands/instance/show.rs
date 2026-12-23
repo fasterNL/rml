@@ -19,6 +19,20 @@ pub fn handle(args: ShowArgs) {
     if let Ok(Some(keep)) = instances.world_backup_keep(&args.name) {
         json["config"]["backup_worlds"] = keep.into();
     }
+    match instances.launch_settings(&args.name) {
+        Ok(stored) => {
+            if let Some(wrapper) = stored.wrapper {
+                json["config"]["wrapper"] = wrapper.into();
+            }
+            if !stored.env.is_empty() {
+                json["config"]["env"] = serde_json::json!(stored.env);
+            }
+            if let Some(size) = stored.window {
+                json["config"]["window"] = format!("{}x{}", size.width, size.height).into();
+            }
+        }
+        Err(e) => eprintln!("warning: {e}"),
+    }
     if args.json {
         println!("{json}");
         return;
