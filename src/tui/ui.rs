@@ -6,7 +6,7 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Clear, List as ListWidget, ListItem, ListState, Paragraph, Wrap};
 
-use super::app::{App, CreateForm, LOADERS, List, Overlay, Page, Prompt, Screen};
+use super::app::{App, CreateForm, LOADERS, List, ModRow, Overlay, Page, Prompt, Screen};
 
 /// Below this nothing but a notice is drawn.
 pub const MIN_SIZE: (u16, u16) = (30, 8);
@@ -296,7 +296,16 @@ fn instances(frame: &mut Frame, app: &App, theme: Theme, area: Rect) {
 
 fn mods(frame: &mut Frame, app: &App, theme: Theme, area: Rect) {
     let inner = usize::from(area.width.saturating_sub(2));
-    let file = (inner / 2).max(12);
+    // The box says whether a mod is on: the suffix would only cost room
+    let shown = |m: &ModRow| m.file.trim_end_matches(".disabled").to_string();
+    let longest = app
+        .mods
+        .items
+        .iter()
+        .map(|m| Line::from(shown(m)).width())
+        .max()
+        .unwrap_or(0);
+    let file = longest.min(inner.saturating_sub(16)).max(12);
     let title = match app.selected() {
         Some(row) => format!("Mods of {} ({})", row.name, app.mods.items.len()),
         None => "Mods".into(),
@@ -312,7 +321,7 @@ fn mods(frame: &mut Frame, app: &App, theme: Theme, area: Rect) {
             let mark = if m.enabled { "[x]" } else { "[ ]" };
             let line = Line::from(format!(
                 "{mark} {} {} {}",
-                column(&m.file, file),
+                column(&shown(m), file),
                 column(&m.version, 10),
                 m.name
             ));
@@ -523,7 +532,11 @@ fn form(frame: &mut Frame, theme: Theme, area: Rect, form: &CreateForm) {
 fn overlay(frame: &mut Frame, app: &App, theme: Theme, area: Rect) {
     match &app.overlay {
         Overlay::None => {}
-        Overlay::Help(text) => popup(frame, area, text),
+        // The whole body: a narrower box would leave scraps of the screen
+        Overlay::Help(text) => {
+            frame.render_widget(Clear, area);
+            page(frame, area, text);
+        }
         Overlay::Confirm { lines, .. } => popup(frame, area, lines),
         Overlay::Create(state) => form(frame, theme, area, state),
         Overlay::Prompt { kind, input: text } => {

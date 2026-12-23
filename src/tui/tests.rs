@@ -472,3 +472,97 @@ async fn work_happens_on_tasks_and_answers() {
     assert_eq!(app.selected().unwrap().version, "1.21.1");
     assert!(app.job.is_none() && !app.status.error, "{:?}", app.status);
 }
+
+#[test]
+fn esc_cancels_a_search_and_drops_its_answer() {
+    let mut app = app();
+    press(&mut app, KeyCode::Char('3'));
+    typed(&mut app, "sodium");
+    let effects = press(&mut app, KeyCode::Enter);
+    let [Effect::Search { request, .. }] = effects[..] else {
+        panic!("{effects:?}");
+    };
+    assert!(matches!(
+        press(&mut app, KeyCode::Esc)[..],
+        [Effect::CancelSearch]
+    ));
+    assert_eq!(app.screen, Screen::Search);
+    assert!(!app.search.results.loading);
+    assert_eq!(app.status.text, "search cancelled");
+    app.on_reply(Reply::Search(request, Ok(vec![Hit::default()])));
+    assert!(app.search.results.items.is_empty());
+}
+
+#[test]
+fn a_slash_does_not_start_the_query() {
+    let mut app = app();
+    press(&mut app, KeyCode::Char('3'));
+    assert!(app.search.editing);
+    typed(&mut app, "/iris/x");
+    assert_eq!(app.search.query, "iris/x");
+}
+
+#[test]
+fn the_help_covers_the_whole_body() {
+    let mut app = app();
+    typed(&mut app, "?");
+    let (text, _) = screen(&app, 80, 24, true);
+    for line in text.lines().skip(1).take(21) {
+        let mut chars = line.chars();
+        assert!(matches!(chars.next(), Some('┌' | '│' | '└')), "{text}");
+        assert!(!matches!(chars.next(), Some('│' | 'l')), "{text}");
+        assert!(
+            matches!(line.chars().last(), Some('┐' | '│' | '┘')),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn a_long_name_of_a_disabled_mod_is_whole() {
+    let mut app = with_mods();
+    let name = "sodium-extra-fabric-mc1.21.1-0.6.13+build.42.jar";
+    app.mods.items[0].file = format!("{name}.disabled");
+    app.mods.items[0].enabled = false;
+    let (text, _) = screen(&app, 80, 24, true);
+    assert!(text.contains(&format!("[ ] {name} ")), "{text}");
+}
+
+#[tokio::test]
+async fn details_show_the_settings_and_the_time_played() {
+    let dir = tempfile::tempdir().unwrap();
+    let instances = Instances::at(dir.path());
+    let config = rmlib::extra::profiles::InstanceConfig {
+        version_id: Some("1.21.1".into()),
+        ..Default::default()
+    };
+    instances.create("fun", &config).unwrap();
+    let mut settings = instances.launch_settings("fun").unwrap();
+    settings.wrapper = Some("mangohud".into());
+    settings.env.insert("API_KEY".into(), "hunter2".into());
+    instances.set_launch_settings("fun", &settings).unwrap();
+    let played = dir.path().join("fun/rml-playtime");
+    std::fs::create_dir_all(&played).unwrap();
+    std::fs::write(
+        played.join("total.json"),
+        r#"{"launches":3,"total_seconds":3900,"last_session_seconds":60,"last_played":0}"#,
+    )
+    .unwrap();
+
+    let (sender, mut replies) = tokio::sync::mpsc::unbounded_channel();
+    let mut tasks = Tasks::new(instances, sender);
+    let mut app = App::default();
+    for effect in app.start() {
+        tasks.run(effect);
+    }
+    app.on_reply(replies.recv().await.unwrap());
+    let details = app.selected().unwrap().details.join("\n");
+    for wanted in [
+        "Playtime:  1h 5m (3 launches)",
+        "Wrapper:   mangohud",
+        "Env:       API_KEY",
+    ] {
+        assert!(details.contains(wanted), "{details}");
+    }
+    assert!(!details.contains("hunter2"));
+}

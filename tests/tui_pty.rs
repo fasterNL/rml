@@ -1,0 +1,433 @@
+//! `rml tui` on a real pseudo-terminal: closing it, signals and playing.
+//! Every run gets its own home directory; nothing starts a real game.
+#![cfg(all(target_os = "linux", feature = "tui"))]
+
+use std::fs::File;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpListener;
+use std::os::fd::{AsRawFd, FromRawFd};
+use std::os::unix::fs::PermissionsExt;
+use std::os::unix::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+use tempfile::TempDir;
+
+struct Home {
+    root: TempDir,
+    api: String,
+}
+
+impl Home {
+    fn new() -> Self {
+        Self {
+            root: TempDir::new().unwrap(),
+            api: "http://127.0.0.1:9".into(),
+        }
+    }
+
+    fn path(&self, relative: &str) -> PathBuf {
+        self.root.path().join(relative)
+    }
+
+    fn write(&self, relative: &str, content: &str) -> PathBuf {
+        let path = self.path(relative);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, content).unwrap();
+        path
+    }
+
+    fn script(&self, relative: &str, body: &str) -> String {
+        let file = self.write(relative, &format!("#!/bin/sh\n{body}\n"));
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+        file.to_str().unwrap().to_string()
+    }
+
+    fn command(&self, args: &[&str]) -> Command {
+        let root = self.root.path();
+        let mut command = Command::new(env!("CARGO_BIN_EXE_rml"));
+        command
+            .current_dir(root)
+            .env("HOME", root)
+            .env("XDG_CONFIG_HOME", root.join("config"))
+            .env("XDG_DATA_HOME", root.join("data"))
+            .env("TERM", "xterm")
+            // Nothing may reach the real service
+            .env("RML_MODRINTH_API", &self.api)
+            .args(args);
+        command
+    }
+
+    fn run(&self, args: &[&str]) -> Vec<u8> {
+        let output = self.command(args).stdin(Stdio::null()).output().unwrap();
+        assert!(output.status.success(), "{args:?} {output:?}");
+        output.stdout
+    }
+
+    /// An instance `fun` of an installed version, whose "Java" runs `game`.
+    fn playable(&self, game: &str, extra: &[&str]) {
+        self.write("rml/assets/indexes/test.json", r#"{"objects":{}}"#);
+        self.write(
+            "rml/versions/test/test.json",
+            r#"{"id":"test","mainClass":"Main","assetIndex":{"id":"test"},
+                "libraries":[],
+                "downloads":{"client":{"url":"http://127.0.0.1:9/client"}},
+                "javaVersion":{"component":"java-runtime-test","majorVersion":99}}"#,
+        );
+        self.write("rml/versions/test/test.jar", "client");
+        let java = self.script("java", game);
+        let mut args = vec![
+            "instance",
+            "create",
+            "fun",
+            "--version",
+            "test",
+            "--java",
+            &java,
+        ];
+        args.extend(extra);
+        self.run(&args);
+    }
+
+    /// A game that says where it runs and ends only when told to.
+    fn endless_game(&self) {
+        self.playable(
+            "trap 'echo asked > \"$HOME/asked\"; exit 143' TERM\n\
+             echo $$ > \"$HOME/pid\"\n\
+             while :; do sleep 0.1; done",
+            &[],
+        );
+    }
+
+    fn game_pid(&self) -> i32 {
+        std::fs::read_to_string(self.path("pid"))
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap()
+    }
+}
+
+/// A game a failed test left behind must not run for ever.
+impl Drop for Home {
+    fn drop(&mut self) {
+        let pid = std::fs::read_to_string(self.path("pid"));
+        if let Some(pid) = pid.ok().and_then(|p| p.trim().parse::<i32>().ok())
+            && alive(pid)
+        {
+            // SAFETY: no memory is involved
+            unsafe { libc::kill(pid, libc::SIGKILL) };
+        }
+    }
+}
+
+struct Tui {
+    master: Option<File>,
+    child: Child,
+    seen: Vec<u8>,
+}
+
+impl Tui {
+    /// Without a controlling terminal no `SIGHUP` tells of a closed one.
+    fn start(home: &Home, controlling: bool) -> Self {
+        let (mut master, mut slave) = (0, 0);
+        let size = libc::winsize {
+            ws_row: 24,
+            ws_col: 80,
+            ws_xpixel: 0,
+            ws_ypixel: 0,
+        };
+        // SAFETY: two descriptors to fill and a valid size
+        let made = unsafe {
+            libc::openpty(
+                &mut master,
+                &mut slave,
+                std::ptr::null_mut(),
+                std::ptr::null(),
+                &size,
+            )
+        };
+        assert_eq!(made, 0);
+        // SAFETY: both were just opened and are owned from here on
+        let (master, slave) = unsafe {
+            libc::fcntl(master, libc::F_SETFD, libc::FD_CLOEXEC);
+            libc::fcntl(slave, libc::F_SETFD, libc::FD_CLOEXEC);
+            (File::from_raw_fd(master), File::from_raw_fd(slave))
+        };
+        let mut command = home.command(&["tui"]);
+        command
+            .stdin(slave.try_clone().unwrap())
+            .stdout(slave.try_clone().unwrap())
+            .stderr(slave);
+        // SAFETY: only async-signal-safe calls between fork and exec
+        unsafe {
+            command.pre_exec(move || {
+                libc::setsid();
+                if controlling {
+                    libc::ioctl(0, libc::TIOCSCTTY, 0);
+                }
+                Ok(())
+            });
+        }
+        let child = command.spawn().unwrap();
+        let mut tui = Self {
+            master: Some(master),
+            child,
+            seen: Vec::new(),
+        };
+        tui.wait_for("Instances");
+        tui
+    }
+
+    fn pump(&mut self) {
+        let Some(master) = &mut self.master else {
+            return;
+        };
+        let mut fd = libc::pollfd {
+            fd: master.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        // SAFETY: one valid entry
+        if unsafe { libc::poll(&mut fd, 1, 30) } > 0 {
+            let mut buffer = [0; 4096];
+            match master.read(&mut buffer) {
+                Ok(n) => self.seen.extend(&buffer[..n]),
+                Err(_) => std::thread::sleep(Duration::from_millis(30)),
+            }
+        }
+    }
+
+    fn until(&mut self, what: &str, mut done: impl FnMut(&[u8]) -> bool) {
+        let start = Instant::now();
+        while !done(&self.seen) {
+            assert!(
+                start.elapsed() < Duration::from_secs(20),
+                "no {what} in {}",
+                String::from_utf8_lossy(&self.seen)
+            );
+            self.pump();
+        }
+    }
+
+    fn wait_for(&mut self, text: &str) {
+        self.until(text, |seen| {
+            seen.windows(text.len()).any(|w| w == text.as_bytes())
+        });
+    }
+
+    fn send(&mut self, keys: &str) {
+        let master = self.master.as_mut().unwrap();
+        master.write_all(keys.as_bytes()).unwrap();
+        self.seen.clear();
+    }
+
+    fn close(&mut self) {
+        self.master = None;
+    }
+
+    fn signal(&self, signal: i32) {
+        // SAFETY: the child is not reaped yet
+        unsafe { libc::kill(self.child.id() as i32, signal) };
+    }
+
+    fn exit(&mut self, limit: Duration) -> ExitStatus {
+        let start = Instant::now();
+        loop {
+            if let Some(status) = self.child.try_wait().unwrap() {
+                return status;
+            }
+            assert!(start.elapsed() < limit, "rml tui did not exit");
+            self.pump();
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+}
+
+impl Drop for Tui {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn wait_until(what: &str, mut done: impl FnMut() -> bool) {
+    let start = Instant::now();
+    while !done() {
+        assert!(start.elapsed() < Duration::from_secs(20), "{what}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+fn alive(pid: i32) -> bool {
+    // A zombie has ended already
+    std::fs::read_to_string(Path::new("/proc").join(pid.to_string()).join("stat"))
+        .is_ok_and(|stat| !stat.contains(") Z "))
+}
+
+const SOON: Duration = Duration::from_secs(5);
+
+#[test]
+fn a_closed_terminal_ends_it() {
+    for controlling in [false, true] {
+        let home = Home::new();
+        let mut tui = Tui::start(&home, controlling);
+        tui.close();
+        assert_eq!(tui.exit(SOON).code(), Some(129), "{controlling}");
+    }
+}
+
+/// A Modrinth with one mod whose download never ends; the flag tells it began.
+fn stalling_modrinth() -> (String, Arc<AtomicBool>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let downloading = Arc::new(AtomicBool::new(false));
+    let (url, flag) = (base.clone(), Arc::clone(&downloading));
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let (url, flag) = (url.clone(), Arc::clone(&flag));
+            std::thread::spawn(move || {
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut request = String::new();
+                reader.read_line(&mut request).unwrap();
+                let mut length = 0;
+                loop {
+                    let mut line = String::new();
+                    if reader.read_line(&mut line).unwrap() <= 2 {
+                        break;
+                    }
+                    let line = line.to_ascii_lowercase();
+                    if let Some(value) = line.strip_prefix("content-length:") {
+                        length = value.trim().parse().unwrap();
+                    }
+                }
+                reader.read_exact(&mut vec![0; length]).unwrap();
+                let body = if request.contains(" /search") {
+                    r#"{"offset":0,"limit":50,"total_hits":1,"hits":[{"project_id":"AAA",
+                    "project_type":"mod","slug":"cool","author":"a","title":"Coolmod",
+                    "description":"d","categories":[],"versions":[],"downloads":1,
+                    "follows":1,"date_created":"x","date_modified":"x"}]}"#
+                        .to_string()
+                } else if request.contains(" /project/AAA/version") {
+                    format!(
+                        r#"[{{"id":"v","project_id":"AAA","version_number":"1",
+                        "version_type":"release","date_published":"2024",
+                        "game_versions":["1.21.1"],"loaders":["fabric"],"files":[
+                        {{"filename":"cool.jar","primary":true,"url":"{url}/files/cool.jar",
+                        "hashes":{{"sha1":"00","sha512":"00"}}}}]}}]"#
+                    )
+                } else if request.contains(" /files/") {
+                    flag.store(true, Ordering::SeqCst);
+                    std::thread::sleep(Duration::from_secs(600));
+                    return;
+                } else {
+                    "{}".to_string()
+                };
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+            });
+        }
+    });
+    (base, downloading)
+}
+
+#[test]
+fn a_closed_terminal_ends_it_during_a_change() {
+    let mut home = Home::new();
+    let (api, downloading) = stalling_modrinth();
+    home.api = api;
+    home.run(&[
+        "instance",
+        "create",
+        "fun",
+        "--version",
+        "1.21.1",
+        "--fabric",
+        "0.16.0",
+    ]);
+    let mut tui = Tui::start(&home, false);
+    tui.send("3");
+    tui.wait_for("Results");
+    tui.send("cool\r");
+    tui.wait_for("Coolmod");
+    tui.send("i");
+    tui.wait_for("cool.jar");
+    tui.send("y");
+    wait_until("no download", || downloading.load(Ordering::SeqCst));
+    tui.close();
+    assert_eq!(tui.exit(SOON).code(), Some(129));
+}
+
+#[test]
+fn a_closed_terminal_ends_it_and_the_game() {
+    let home = Home::new();
+    home.endless_game();
+    let mut tui = Tui::start(&home, false);
+    tui.wait_for("[fun]");
+    tui.send("P");
+    wait_until("no game", || home.path("pid").is_file());
+    std::thread::sleep(Duration::from_millis(200));
+    let game = home.game_pid();
+    tui.close();
+    assert_eq!(tui.exit(Duration::from_secs(10)).code(), Some(129));
+    wait_until("the game still runs", || !alive(game));
+}
+
+#[test]
+fn termination_is_passed_to_the_game_and_the_time_is_kept() {
+    let home = Home::new();
+    home.endless_game();
+    let mut tui = Tui::start(&home, true);
+    tui.wait_for("[fun]");
+    tui.send("P");
+    wait_until("no game", || home.path("pid").is_file());
+    std::thread::sleep(Duration::from_millis(1200));
+    let game = home.game_pid();
+    tui.signal(libc::SIGTERM);
+    assert_eq!(tui.exit(Duration::from_secs(10)).code(), Some(143));
+    assert!(!alive(game));
+    assert!(
+        home.path("asked").is_file(),
+        "the game was not asked to end"
+    );
+    let played = home.run(&["instance", "playtime", "fun", "-j"]);
+    let played: serde_json::Value = serde_json::from_slice(&played).unwrap();
+    assert_eq!(played["launches"], 1);
+    assert!(played["total_seconds"].as_u64() >= Some(1), "{played}");
+}
+
+#[test]
+fn playing_uses_the_settings_and_counts_the_time() {
+    let home = Home::new();
+    let wrapper = home.script(
+        "wrapper",
+        "echo \"wrapped $GREETING\" > \"$HOME/ran\"; exec \"$@\"",
+    );
+    home.playable(
+        "exit 3",
+        &["--wrapper", &wrapper, "--env", "GREETING=hello"],
+    );
+    let mut tui = Tui::start(&home, true);
+    tui.wait_for("[fun]");
+    tui.send("P");
+    tui.wait_for("Press Enter");
+    let seen = String::from_utf8_lossy(&tui.seen).into_owned();
+    assert!(
+        seen.contains("game process exited with status: 3"),
+        "{seen}"
+    );
+    tui.send("\r");
+    tui.wait_for("launches");
+    tui.send("q");
+    assert!(tui.exit(SOON).success());
+    assert_eq!(
+        std::fs::read_to_string(home.path("ran")).unwrap(),
+        "wrapped hello\n"
+    );
+}

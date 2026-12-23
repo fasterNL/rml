@@ -5,6 +5,7 @@
 //! so that whatever the installers and the game print cannot damage the interface.
 
 mod app;
+mod process;
 mod tasks;
 mod terminal;
 #[cfg(test)]

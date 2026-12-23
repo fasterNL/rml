@@ -15,9 +15,12 @@ use rmlib::extra::resman::mods as rm;
 use tokio::sync::mpsc::UnboundedSender;
 use tokio::task::{AbortHandle, JoinHandle};
 
+use crate::cli::commands::instance::playtime::duration;
+
 use super::app::{
     Effect, Hit, InstanceRow, LogSource, ModRow, Outcome, Page, PlanView, Reply, SnapshotRow, Stamp,
 };
+use super::process::Running;
 use super::text::{clean, clean_lines, sanitize};
 
 /// How much of the end of a log is shown.
@@ -70,7 +73,11 @@ impl Tasks {
 
     fn job(&mut self, work: impl FnOnce(&Instances) -> Outcome<String> + Send + 'static) {
         let instances = self.instances.clone();
-        let work = tokio::task::spawn_blocking(move || Reply::JobDone(work(&instances)));
+        let running = Running::start();
+        let work = tokio::task::spawn_blocking(move || {
+            let _running = running;
+            Reply::JobDone(work(&instances))
+        });
         self.job = Some(self.send(work, |e| Reply::JobDone(Err(e))));
     }
 
@@ -93,6 +100,11 @@ impl Tasks {
                     task.abort();
                 }
             }
+            Effect::CancelSearch => {
+                if let Some(task) = self.search.take() {
+                    task.abort();
+                }
+            }
             Effect::LoadInstances(n) => self.blocking(
                 move |i| Reply::Instances(n, instance_rows(i)),
                 move |e| Reply::Instances(n, Err(e)),
@@ -104,7 +116,8 @@ impl Tasks {
             Effect::Toggle(path) => self.job(move |_| {
                 let (path, enabled) = rm::toggle(&path).map_err(error)?;
                 let state = if enabled { "enabled" } else { "disabled" };
-                Ok(format!("{state} {}", file_name(&path)))
+                let name = file_name(&path);
+                Ok(format!("{state} {}", name.trim_end_matches(".disabled")))
             }),
             Effect::Remove(path) => self.job(move |_| remove_mod(&path)),
             Effect::Create {
@@ -204,7 +217,9 @@ impl Tasks {
                 let Some(plan) = plan else { return };
                 let instances = self.instances.clone();
                 let replies = self.replies.clone();
+                let running = Running::start();
                 let work = tokio::spawn(async move {
+                    let _running = running;
                     let progress = replies.clone();
                     let done = instances
                         .apply_upgrade(&plan, false, move |event| {
@@ -323,7 +338,7 @@ fn loader_id(instance: &Instance) -> Option<&'static str> {
     })
 }
 
-fn instance_row(instance: &Instance) -> InstanceRow {
+fn instance_row(instances: &Instances, instance: &Instance) -> InstanceRow {
     let config = &instance.config;
     let version = config.version_id.clone().unwrap_or_default();
     let pack = instance
@@ -360,6 +375,40 @@ fn instance_row(instance: &Instance) -> InstanceRow {
             details.push(format!("{label}{value}"));
         }
     }
+    match instances.launch_settings(&instance.name) {
+        Ok(settings) => {
+            if let Some(wrapper) = &settings.wrapper {
+                details.push(format!("Wrapper:   {wrapper}"));
+            }
+            // Names only: a value may be a secret
+            if !settings.env.is_empty() {
+                let names: Vec<&str> = settings.env.keys().map(String::as_str).collect();
+                details.push(format!("Env:       {}", names.join(", ")));
+            }
+            if let Some(size) = settings.window {
+                details.push(format!("Window:    {}x{}", size.width, size.height));
+            }
+        }
+        Err(e) => details.push(e.to_string()),
+    }
+    match instances.playtime(&instance.name) {
+        Ok(played) if played.launches > 0 => {
+            details.push(format!(
+                "Playtime:  {} ({} launches)",
+                duration(played.total_seconds),
+                played.launches
+            ));
+            details.push(format!(
+                "Last:      {}",
+                duration(played.last_session_seconds)
+            ));
+            if let Some(at) = played.last_played {
+                details.push(format!("Played:    {} UTC", date(at)));
+            }
+        }
+        Ok(_) => details.push("Playtime:  never played".into()),
+        Err(e) => details.push(format!("Playtime:  {e}")),
+    }
     details.push(format!("Folder:    {}", instance.dir.display()));
     InstanceRow {
         name: instance.name.clone(),
@@ -375,7 +424,7 @@ fn instance_rows(instances: &Instances) -> Outcome<Vec<InstanceRow>> {
     Ok(names
         .into_iter()
         .map(|name| match instances.get(&name) {
-            Ok(instance) => instance_row(&instance),
+            Ok(instance) => instance_row(instances, &instance),
             // Listed all the same, so it can be seen and deleted
             Err(e) => InstanceRow {
                 version: "broken".into(),

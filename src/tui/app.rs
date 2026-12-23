@@ -271,6 +271,7 @@ pub enum Effect {
     Details(u64, String),
     /// Drop the plan, search or details still being fetched.
     CancelFetch,
+    CancelSearch,
     Play {
         name: String,
         offline: bool,
@@ -590,6 +591,13 @@ impl App {
         if !matches!(self.overlay, Overlay::None) {
             return self.overlay_key(key);
         }
+        if key.code == KeyCode::Esc && self.screen == Screen::Search && self.search.results.loading
+        {
+            self.requests.search = self.next();
+            self.search.results.loading = false;
+            self.info("search cancelled");
+            return vec![Effect::CancelSearch];
+        }
         if self.screen == Screen::Search && self.search.editing {
             return self.query_key(key);
         }
@@ -732,6 +740,8 @@ impl App {
             KeyCode::Tab => return self.show(Screen::Logs),
             KeyCode::BackTab => return self.show(Screen::Mods),
             KeyCode::Enter => return self.run_search(),
+            // The key that starts editing, pressed out of habit
+            KeyCode::Char('/') if self.search.query.is_empty() => {}
             _ => edit(&mut self.search.query, key),
         }
         Vec::new()
@@ -751,7 +761,7 @@ impl App {
         self.search.editing = false;
         self.search.results.loading = true;
         self.requests.search = self.next();
-        self.info("searching Modrinth");
+        self.info("searching Modrinth (Esc cancels)");
         vec![Effect::Search {
             request: self.requests.search,
             query: self.search.query.clone(),

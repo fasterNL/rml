@@ -1972,6 +1972,7 @@ version = "0.17.0"
 dependencies = [
  "clap",
  "clap_complete",
+ "libc",
  "musutils",
  "ratatui",
  "rmlib",
