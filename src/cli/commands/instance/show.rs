@@ -33,6 +33,10 @@ pub fn handle(args: ShowArgs) {
         }
         Err(e) => eprintln!("warning: {e}"),
     }
+    let played = instances.playtime(&args.name);
+    if let Ok(played) = &played {
+        json["playtime"] = super::playtime::json(played);
+    }
     if args.json {
         println!("{json}");
         return;
@@ -47,5 +51,20 @@ pub fn handle(args: ShowArgs) {
             Some(text) => println!("{key}: {text}"),
             None => println!("{key}: {value}"),
         }
+    }
+    match played {
+        Ok(played) if played.launches > 0 => {
+            if let Some(last) = played.last_played {
+                println!("last played: {} UTC", super::snapshot::date(last));
+            }
+            println!(
+                "playtime: {} (last session {}, launches: {})",
+                super::playtime::duration(played.total_seconds),
+                super::playtime::duration(played.last_session_seconds),
+                played.launches
+            );
+        }
+        Ok(_) => {}
+        Err(e) => eprintln!("warning: playtime: {e}"),
     }
 }

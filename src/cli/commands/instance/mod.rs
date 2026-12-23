@@ -8,6 +8,7 @@ pub mod import;
 #[cfg(feature = "modrinth")]
 pub mod install;
 pub mod list;
+pub mod playtime;
 pub mod shortcut;
 pub mod show;
 pub mod snapshot;
@@ -50,6 +51,8 @@ pub enum InstanceCommands {
     Import(import::ImportArgs),
     /// Add an instance to the application menu (Linux and BSD)
     Shortcut(shortcut::ShortcutArgs),
+    /// Show how long instances were played
+    Playtime(playtime::PlaytimeArgs),
 }
 
 pub async fn handle(command: InstanceCommands) {
@@ -70,6 +73,7 @@ pub async fn handle(command: InstanceCommands) {
         InstanceCommands::Export(args) => export::handle(args).await,
         InstanceCommands::Import(args) => import::handle(args),
         InstanceCommands::Shortcut(args) => shortcut::handle(args),
+        InstanceCommands::Playtime(args) => playtime::handle(args),
     }
 }
 
