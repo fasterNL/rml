@@ -2,12 +2,17 @@ pub mod config;
 #[cfg(feature = "ely")]
 pub mod ely;
 pub mod init;
+#[cfg(feature = "instances")]
+pub mod instance;
 pub mod java;
+pub mod launch_args;
 pub mod login;
 #[cfg(any(feature = "fabric", feature = "neoforge"))]
 pub mod modloaders;
 #[cfg(feature = "modrinth")]
 pub mod modrinth;
+#[cfg(feature = "instances")]
+pub mod play;
 #[cfg(feature = "profiles")]
 pub mod profiles;
 #[cfg(any(
@@ -71,6 +76,15 @@ pub enum Commands {
     },
     /// Launch an installed version or save an instance
     Run(RunArgs),
+    #[cfg(feature = "instances")]
+    /// Manage instances: game directories with their own settings
+    Instance {
+        #[command(subcommand)]
+        command: instance::InstanceCommands,
+    },
+    #[cfg(feature = "instances")]
+    /// Install what an instance is missing and start it
+    Play(play::PlayArgs),
     /// Diagnose and optionally repair installed Minecraft files
     Verify(VerifyArgs),
     #[cfg(any(

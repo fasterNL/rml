@@ -1,0 +1,33 @@
+use clap::Args;
+use clap_complete::engine::ArgValueCompleter;
+
+#[derive(Args, Debug)]
+pub struct ShowArgs {
+    #[arg(add = ArgValueCompleter::new(crate::cli::completion::instance_names))]
+    pub name: String,
+
+    #[arg(short, long, help = "Print machine-readable JSON output")]
+    pub json: bool,
+}
+
+pub fn handle(args: ShowArgs) {
+    let instance = super::instances()
+        .get(&args.name)
+        .unwrap_or_else(|e| crate::cli::fail(e));
+    let json = super::json(&instance);
+    if args.json {
+        println!("{json}");
+        return;
+    }
+    println!("name: {}", instance.name);
+    println!("path: {}", instance.dir.display());
+    if let Some(pack) = &instance.pack {
+        println!("pack: {} {}", pack.name, pack.version);
+    }
+    for (key, value) in json["config"].as_object().into_iter().flatten() {
+        match value.as_str() {
+            Some(text) => println!("{key}: {text}"),
+            None => println!("{key}: {value}"),
+        }
+    }
+}

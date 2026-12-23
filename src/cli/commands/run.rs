@@ -3,12 +3,17 @@ use std::path::PathBuf;
 use clap::Args;
 use musutils::types::Status;
 use rmlib::core::config;
-use rmlib::core::run::{LaunchOptions, build_command, run_client, run_client_to_log, split_args};
+use rmlib::core::run::{
+    LaunchExtras, LaunchOptions, build_command_with, run_client_to_log_with, run_client_with,
+    split_args,
+};
+
+use super::launch_args::LaunchExtraArgs;
 
 #[cfg(feature = "profiles")]
 use rmlib::extra::profiles::{
-    InstanceConfig, ProfileKind, instance_default_path, load_instance, load_profile_at,
-    refresh_ms_profile_at, save_instance,
+    Account, DEFAULT_USERNAME, InstanceConfig, ProfileKind, find_profile, instance_default_path,
+    load_instance, save_instance,
 };
 
 #[derive(Args, Debug)]
@@ -215,6 +220,9 @@ pub struct RunArgs {
         add = clap_complete::engine::ArgValueCompleter::new(crate::cli::completion::installed_neoforge_versions)
     )]
     pub neoforge: Option<String>,
+
+    #[command(flatten)]
+    pub extras: LaunchExtraArgs,
 }
 
 #[allow(dead_code)]
@@ -249,7 +257,7 @@ pub async fn handler(args: RunArgs) {
     let Some(v) = resolved else {
         return;
     };
-    do_launch(v, args.just_command, args.log_file).await;
+    do_launch(v, args.extras.extras(), args.just_command, args.log_file).await;
 }
 
 #[cfg(not(feature = "profiles"))]
@@ -456,41 +464,20 @@ async fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
         let lookup_username = cfg
             .username
             .clone()
-            .unwrap_or_else(|| "MusPlayer".to_string());
+            .unwrap_or_else(|| DEFAULT_USERNAME.to_string());
         let kind = if profile_ely {
             ProfileKind::Ely
         } else {
             ProfileKind::Ms
         };
-        let loaded = match load_profile_at(cfg.auth_path.as_deref(), kind, &lookup_username) {
-            Ok(p) => p,
-            Err(e) => {
-                eprintln!(
-                    "{}: failed to load profile for {}: {}",
-                    Status::Warn.as_colored_str(),
-                    lookup_username,
-                    e
-                );
-                None
-            }
-        };
-        match loaded {
-            Some(saved) if kind == ProfileKind::Ms => {
-                match refresh_ms_profile_at(cfg.auth_path.as_deref(), &lookup_username).await {
-                    Ok(fresh) => Some(fresh),
-                    Err(e) => {
-                        eprintln!(
-                            "{}: failed to refresh profile for {}: {}; using the saved token",
-                            Status::Warn.as_colored_str(),
-                            lookup_username,
-                            e
-                        );
-                        Some(saved)
-                    }
-                }
-            }
-            other => other,
-        }
+        find_profile(
+            cfg.auth_path.as_deref(),
+            kind,
+            &lookup_username,
+            true,
+            |warning| eprintln!("{}: {warning}", Status::Warn.as_colored_str()),
+        )
+        .await
     } else {
         None
     };
@@ -501,26 +488,19 @@ async fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
         );
     }
 
-    let username = cfg
-        .username
-        .clone()
-        .or_else(|| profile.as_ref().map(|p| p.username.clone()))
-        .unwrap_or_else(|| "MusPlayer".to_string());
-    let uuid = args
-        .uuid
-        .clone()
-        .or_else(|| profile.as_ref().and_then(|p| p.uuid.clone()))
-        .unwrap_or_else(|| "00000000-0000-0000-0000-000000000000".to_string());
-    let token = args
-        .token
-        .clone()
-        .or_else(|| profile.as_ref().map(|p| p.access_token.clone()))
-        .unwrap_or_else(|| "null".to_string());
-    let xuid = args
-        .xuid
-        .clone()
-        .or_else(|| profile.as_ref().and_then(|p| p.xuid.clone()))
-        .unwrap_or_else(|| "noxuid".to_string());
+    let Account {
+        username,
+        uuid,
+        token,
+        xuid,
+        profile_name,
+    } = Account::resolve(
+        cfg.username.clone(),
+        args.uuid.clone(),
+        args.token.clone(),
+        args.xuid.clone(),
+        profile.as_ref(),
+    );
 
     #[cfg(feature = "ely")]
     let ely_flag = cfg.ely.unwrap_or(false);
@@ -557,7 +537,7 @@ async fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
     Some(LaunchValues {
         version_id,
         ram: cfg.ram.clone().unwrap_or_else(|| "4G".to_string()),
-        profile_name: (profile_enabled && profile.is_some()).then(|| username.clone()),
+        profile_name,
         username,
         uuid,
         token,
@@ -577,7 +557,12 @@ async fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
     })
 }
 
-async fn do_launch(v: LaunchValues, just_command: bool, log_file: Option<PathBuf>) {
+async fn do_launch(
+    v: LaunchValues,
+    extras: LaunchExtras,
+    just_command: bool,
+    log_file: Option<PathBuf>,
+) {
     let custom_jvm_args = parse_args("--jvm-args", v.jvm_args.as_deref());
     let custom_game_args = parse_args("--game-args", v.game_args.as_deref());
     let configured_runtime = config::Paths::load()
@@ -637,7 +622,7 @@ async fn do_launch(v: LaunchValues, just_command: bool, log_file: Option<PathBuf
     }
 
     if just_command {
-        match build_command(&opts, just_command) {
+        match build_command_with(&opts, &extras, just_command) {
             Ok(command) => println!("{command}"),
             Err(e) => {
                 eprintln!("{}: {}", Status::Err.as_colored_str(), e);
@@ -652,9 +637,9 @@ async fn do_launch(v: LaunchValues, just_command: bool, log_file: Option<PathBuf
         Status::Task.as_colored_str()
     );
     let result = if let Some(path) = log_file {
-        run_client_to_log(&opts, &path).await
+        run_client_to_log_with(&opts, &extras, &path).await
     } else {
-        run_client(&opts).await
+        run_client_with(&opts, &extras).await
     };
     match result {
         Ok(status) if !status.success() => {

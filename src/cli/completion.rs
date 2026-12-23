@@ -153,6 +153,18 @@ pub fn installed_neoforge_versions(current: &OsStr) -> Vec<CompletionCandidate> 
     installed_modloader_versions_in(&paths.versions_pathbuf(), "neoforge", current)
 }
 
+#[cfg(feature = "instances")]
+pub fn instance_names(current: &OsStr) -> Vec<CompletionCandidate> {
+    let prefix = current.to_string_lossy();
+    rmlib::extra::instances::Instances::load()
+        .and_then(|instances| instances.names())
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|name| name.starts_with(prefix.as_ref()))
+        .map(CompletionCandidate::new)
+        .collect()
+}
+
 pub fn java_runtimes(current: &OsStr) -> Vec<CompletionCandidate> {
     let prefix = current.to_string_lossy();
     let Ok(paths) = rmlib::core::config::Paths::load() else {

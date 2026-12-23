@@ -16,6 +16,7 @@ Thanks for your interest in the project!
 - `src/cli/commands/` — one directory per command group, one file per action:
   - `init.rs`
   - `run.rs`
+  - `play.rs`, `launch_args.rs`, `instance/` — gated behind `#[cfg(feature = "instances")]` (`launch_args.rs` is shared with `run`)
   - `login/` — `ely.rs`, `mod.rs` — gated behind `#[cfg(feature = "ely")]`
   - `versions/` — `fetch_list.rs`, `install.rs`, `mod.rs`
   - `modloaders/` — gated behind `#[cfg(any(feature = "fabric", feature = "neoforge"))]`
@@ -62,6 +63,7 @@ The CLI is a thin layer on top of `rmlib`. `rml` must not re-implement launcher 
    | `ely` | `rml login ely …` subcommand; `rml ely …` command; `-e, --ely` flag on `rml run` |
    | `fabric` | `rml modloaders fabric …` subcommands; `--fabric` flag on `rml run` |
    | `neoforge` | `rml modloaders neoforge …` subcommands; `--neoforge` flag on `rml run` |
+   | `instances` | `rml instance …` and `rml play` (on by default; implies `profiles`) |
 
    Without a feature, the corresponding command / flag is **absent** from `rml --help`, and the underlying `rmlib` module is not compiled into the binary. `rml --no-default-features` is a minimal launcher: vanilla only, no `login`, no `modloaders`.
 
@@ -181,6 +183,7 @@ Questions and suggestions — in Issues.
 - `src/cli/commands/` — каталог на группу команд, файл на действие:
   - `init.rs`
   - `run.rs`
+  - `play.rs`, `launch_args.rs`, `instance/` — под `#[cfg(feature = "instances")]` (`launch_args.rs` общий с `run`)
   - `login/` — `ely.rs`, `mod.rs` — под `#[cfg(feature = "ely")]`
   - `versions/` — `fetch_list.rs`, `install.rs`, `mod.rs`
   - `modloaders/` — под `#[cfg(any(feature = "fabric", feature = "neoforge"))]`

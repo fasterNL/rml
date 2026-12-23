@@ -436,3 +436,402 @@ fn modrinth_deps_mc_alias_completes_installed_game_versions() {
     assert!(output.status.success());
     assert_eq!(String::from_utf8(output.stdout).unwrap().trim(), "1.21.1");
 }
+
+/// An installed version under the default paths of the temporary home.
+#[cfg(feature = "instances")]
+fn fake_version(root: &TempDir) {
+    let dir = root.path().join("rml/versions/local");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("local.json"),
+        r#"{"id":"local","mainClass":"Main","libraries":[],"arguments":{"jvm":[],"game":[
+            "--gameDir","${game_directory}","--user","${auth_player_name}",
+            "--accessToken","${auth_access_token}"]}}"#,
+    )
+    .unwrap();
+    std::fs::write(dir.join("local.jar"), b"").unwrap();
+}
+
+#[cfg(feature = "instances")]
+#[test]
+fn instance_commands() {
+    let root = TempDir::new().unwrap();
+    let text = |o: Output| String::from_utf8(o.stdout).unwrap();
+    let json = |o: Output| serde_json::from_slice::<serde_json::Value>(&o.stdout).unwrap();
+    let instances = root.path().join("rml/instances");
+
+    assert_eq!(
+        json(run(&root, &["instance", "list", "-j"], 0)),
+        serde_json::json!([])
+    );
+    run(&root, &["instance", "create", "fun"], 2);
+    run(
+        &root,
+        &["instance", "create", "../fun", "--version", "local"],
+        1,
+    );
+    run(
+        &root,
+        &[
+            "instance",
+            "create",
+            "fun",
+            "--version",
+            "local",
+            "--ram",
+            "3G",
+            "-u",
+            "Alex",
+            "--jvm-args",
+            "-Xss2m",
+        ],
+        0,
+    );
+    run(
+        &root,
+        &["instance", "create", "FUN", "--version", "local"],
+        1,
+    );
+    let shown = json(run(&root, &["instance", "show", "fun", "--json"], 0));
+    assert_eq!(shown["config"]["ram"], "3G");
+    assert_eq!(shown["config"]["username"], "Alex");
+    assert!(text(run(&root, &["instance", "show", "fun"], 0)).contains("version_id: local"));
+
+    run(
+        &root,
+        &[
+            "instance",
+            "edit",
+            "fun",
+            "--unset",
+            "ram,jvm-args",
+            "-u",
+            "Steve",
+        ],
+        0,
+    );
+    let shown = json(run(&root, &["instance", "show", "fun", "-j"], 0));
+    assert_eq!(
+        shown["config"],
+        serde_json::json!({"version_id":"local","username":"Steve"})
+    );
+
+    run(&root, &["instance", "clone", "fun", "copy"], 0);
+    let listed = text(run(&root, &["instance", "list"], 0));
+    assert!(
+        listed.contains("copy\t") && listed.contains("fun\t"),
+        "{listed}"
+    );
+
+    // Not a terminal: a confirmation cannot be asked
+    run(&root, &["instance", "delete", "copy"], 1);
+    assert!(instances.join("copy").is_dir());
+    run(&root, &["instance", "delete", "copy", "--yes"], 0);
+    assert!(!instances.join("copy").exists());
+    std::fs::create_dir(instances.join("other")).unwrap();
+    run(&root, &["instance", "delete", "other", "--yes"], 1);
+    assert!(instances.join("other").is_dir());
+}
+
+#[cfg(all(feature = "instances", feature = "fabric"))]
+#[test]
+fn instance_loader_flags() {
+    let root = TempDir::new().unwrap();
+    run(
+        &root,
+        &["instance", "create", "fab", "--version", "1.21", "--fabric"],
+        0,
+    );
+    let shown = run(&root, &["instance", "show", "fab", "-j"], 0);
+    let shown: serde_json::Value = serde_json::from_slice(&shown.stdout).unwrap();
+    assert_eq!(shown["config"]["fabric"], "latest");
+    // Offline there is no release to choose
+    run(&root, &["play", "fab", "--offline"], 1);
+}
+
+#[cfg(feature = "instances")]
+#[test]
+fn play_just_command() {
+    let root = TempDir::new().unwrap();
+    fake_version(&root);
+    run(
+        &root,
+        &[
+            "instance",
+            "create",
+            "fun",
+            "--version",
+            "local",
+            "--java",
+            "java",
+        ],
+        0,
+    );
+    let out = run(&root, &["play", "fun", "--just-command"], 0);
+    let command = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(command.lines().count(), 1, "{command}");
+    let dir = root.path().join("rml/instances/fun");
+    assert!(command.starts_with("java -Xmx4G"), "{command}");
+    assert!(command.contains(&*dir.to_string_lossy()), "{command}");
+    assert!(command.contains("--user MusPlayer"), "{command}");
+
+    let out = run(
+        &root,
+        &[
+            "play",
+            "fun",
+            "--just-command",
+            "--server",
+            "example.org:1234",
+            "--width",
+            "800",
+            "--height",
+            "600",
+        ],
+        0,
+    );
+    let command = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        command.contains("--width 800 --height 600 --server example.org --port 1234"),
+        "{command}"
+    );
+    run(&root, &["play", "fun", "--just-command", "--world", "w"], 1);
+    run(&root, &["play", "fun", "--width", "800"], 2);
+    run(&root, &["play", "fun", "--server", "a", "--world", "b"], 2);
+    run(&root, &["play", "fun", "--server", "a:b"], 2);
+    run(&root, &["play", "none"], 1);
+
+    // A missing account never turns into offline play
+    run(
+        &root,
+        &["instance", "edit", "fun", "--profile", "Nobody"],
+        0,
+    );
+    let out = run(&root, &["play", "fun", "--just-command"], 1);
+    assert!(out.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("Nobody"));
+}
+
+#[test]
+fn run_accepts_quick_play_and_window_size() {
+    let root = TempDir::new().unwrap();
+    std::fs::create_dir_all(root.path().join("rml/versions/local")).unwrap();
+    std::fs::write(
+        root.path().join("rml/versions/local/local.json"),
+        r#"{"id":"local","mainClass":"Main","libraries":[],"minecraftArguments":"--demo"}"#,
+    )
+    .unwrap();
+    let out = run(
+        &root,
+        &[
+            "run",
+            "local",
+            "--just-command",
+            "--java",
+            "java",
+            "--server",
+            "host",
+            "--width",
+            "10",
+            "--height",
+            "20",
+        ],
+        0,
+    );
+    let out = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        out.contains("--width 10 --height 20 --server host --port 25565"),
+        "{out}"
+    );
+    run(&root, &["run", "local", "--width", "10"], 2);
+}
+
+#[cfg(all(unix, feature = "instances"))]
+#[test]
+fn play_runs_java_and_keeps_the_log() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = TempDir::new().unwrap();
+    fake_version(&root);
+    let java = root.path().join("fake-java");
+    std::fs::write(
+        &java,
+        "#!/bin/sh\necho hello\necho oops >&2\nexit $(cat code)\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&java, std::fs::Permissions::from_mode(0o755)).unwrap();
+    run(
+        &root,
+        &[
+            "instance",
+            "create",
+            "fun",
+            "--version",
+            "local",
+            "--java",
+            "./fake-java",
+        ],
+        0,
+    );
+    let dir = root.path().join("rml/instances/fun");
+    std::fs::write(dir.join("code"), "0").unwrap();
+    let out = run(&root, &["play", "fun"], 0);
+    assert!(String::from_utf8_lossy(&out.stdout).contains("hello"));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("oops"));
+    let log = std::fs::read_to_string(dir.join("logs/rml-latest.log")).unwrap();
+    assert!(
+        log.contains("[stdout] hello") && log.contains("[stderr] oops"),
+        "{log}"
+    );
+
+    std::fs::write(dir.join("code"), "7").unwrap();
+    let out = run(&root, &["play", "fun", "--log-file", "game.log"], 7);
+    assert!(out.stdout.is_empty());
+    let log = std::fs::read_to_string(root.path().join("game.log")).unwrap();
+    assert!(log.contains("[stdout] hello"), "{log}");
+}
+
+#[cfg(all(feature = "instances", feature = "modrinth"))]
+#[test]
+fn instance_install_refuses_a_bad_archive() {
+    let root = TempDir::new().unwrap();
+    std::fs::write(root.path().join("bad.mrpack"), "not a zip").unwrap();
+    run(&root, &["instance", "install", "bad.mrpack"], 1);
+    run(&root, &["instance", "install", "missing.mrpack"], 1);
+    assert!(!root.path().join("rml/instances/bad").exists());
+}
+
+#[cfg(feature = "instances")]
+#[test]
+fn instance_names_complete() {
+    let root = TempDir::new().unwrap();
+    run(&root, &["instance", "create", "fun", "--version", "1"], 0);
+    let output = Command::new(env!("CARGO_BIN_EXE_rml"))
+        .current_dir(root.path())
+        .env("HOME", root.path())
+        .env("XDG_CONFIG_HOME", root.path().join("config"))
+        .env("COMPLETE", "bash")
+        .env("_CLAP_COMPLETE_INDEX", "2")
+        .env("_CLAP_COMPLETE_COMP_TYPE", "0")
+        .env("_CLAP_COMPLETE_SPACE", "true")
+        .args(["--", "rml", "play", "f"])
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8(output.stdout).unwrap().trim(), "fun");
+}
+
+/// A loader profile that needs no libraries, under the default paths.
+#[cfg(all(feature = "instances", any(feature = "fabric", feature = "neoforge")))]
+fn fake_loader(root: &TempDir, profile: &str) {
+    let path = root.path().join("rml/versions/modloaders").join(profile);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, r#"{"libraries":[]}"#).unwrap();
+}
+
+/// `--just-command` prints the command and nothing else; a launch prints the game only.
+#[cfg(all(feature = "instances", any(feature = "fabric", feature = "neoforge")))]
+fn assert_stdout_is_clean(root: &TempDir, flag: &str) {
+    run(
+        root,
+        &[
+            "instance",
+            "create",
+            "mod",
+            "--version",
+            "local",
+            flag,
+            "1",
+            "--java",
+            "java",
+        ],
+        0,
+    );
+    let out = run(root, &["play", "mod", "--just-command"], 0);
+    let out = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(out.lines().count(), 1, "{out}");
+    assert!(out.starts_with("java "), "{out}");
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let java = root.path().join("fake-java");
+        std::fs::write(&java, "#!/bin/sh\necho game\n").unwrap();
+        std::fs::set_permissions(&java, std::fs::Permissions::from_mode(0o755)).unwrap();
+        run(
+            root,
+            &["instance", "edit", "mod", "--java", "./fake-java"],
+            0,
+        );
+        let out = run(root, &["play", "mod"], 0);
+        assert_eq!(String::from_utf8(out.stdout).unwrap(), "game\n");
+    }
+}
+
+#[cfg(all(feature = "instances", feature = "fabric"))]
+#[test]
+fn play_with_fabric_keeps_stdout_clean() {
+    let root = TempDir::new().unwrap();
+    fake_version(&root);
+    fake_loader(&root, "fabric/local/1.json");
+    assert_stdout_is_clean(&root, "--fabric");
+}
+
+#[cfg(all(feature = "instances", feature = "neoforge"))]
+#[test]
+fn play_with_neoforge_keeps_stdout_clean() {
+    let root = TempDir::new().unwrap();
+    fake_version(&root);
+    fake_loader(&root, "neoforge/local/1/1.json");
+    assert_stdout_is_clean(&root, "--neoforge");
+}
+
+#[cfg(feature = "instances")]
+#[test]
+fn play_first_install_prints_only_the_command() {
+    use std::io::{BufRead, BufReader, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/client.jar", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut line = String::new();
+            while reader.read_line(&mut line).unwrap() > 2 {
+                line.clear();
+            }
+            let _ = stream.write_all(
+                b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\nConnection: close\r\n\r\nclient",
+            );
+        }
+    });
+    let root = TempDir::new().unwrap();
+    fake_version(&root);
+    let dir = root.path().join("rml/versions/local");
+    std::fs::remove_file(dir.join("local.jar")).unwrap();
+    std::fs::write(
+        dir.join("local.json"),
+        format!(
+            r#"{{"id":"local","mainClass":"Main","libraries":[],"downloads":{{"client":
+                {{"url":"{url}","sha1":"d2a04d71301a8915217dd5faf81d12cffd6cd958"}}}}}}"#
+        ),
+    )
+    .unwrap();
+    run(
+        &root,
+        &[
+            "instance",
+            "create",
+            "new",
+            "--version",
+            "local",
+            "--java",
+            "java",
+        ],
+        0,
+    );
+    let out = run(&root, &["play", "new", "--just-command"], 0);
+    assert!(String::from_utf8_lossy(&out.stderr).contains("installing Minecraft local"));
+    let out = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(out.lines().count(), 1, "{out}");
+    assert!(out.starts_with("java "), "{out}");
+    assert_eq!(std::fs::read(dir.join("local.jar")).unwrap(), b"client");
+}

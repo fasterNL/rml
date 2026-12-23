@@ -1,0 +1,63 @@
+# instance
+
+```sh
+rml instance <create|list|show|edit|clone|delete|install>
+```
+
+Instances live in `instances_path` (default `~/rml/instances/<NAME>`). The directory is the game directory: worlds, mods and `rml.json` with the settings are inside. Versions, assets, libraries and Java are shared.
+
+## create
+
+```sh
+rml instance create <NAME> --version <VERSION> [OPTIONS]
+```
+
+| Option | Description |
+| --- | --- |
+| `--version <VERSION>` | Minecraft version (required). |
+| `--fabric [LOADER]` | Use Fabric. Without a value, the latest loader at the first launch. |
+| `--neoforge [VERSION]` | Use NeoForge. Without a value, the latest release at the first launch. |
+| `-r, --ram <RAM>` | Memory for the JVM. Default `4G`. |
+| `--java <RUNTIME_OR_PATH>` | Java to use instead of the one matching the version. |
+| `-p, --profile <NAME>` | Play with a saved account profile (conflicts with `-u`). |
+| `-u, --username <NAME>` | Offline nickname. Default `MusPlayer`. |
+| `-e, --ely` | Use Ely.by. |
+| `--jvm-args`, `--game-args` | Additional arguments, [quoted](run.md) as for `run`. |
+
+A name cannot contain `/ \ : < > " | ? *` or `..`, start with a dot, dash or space, end with a dot or space, or be reserved by Windows. `Fun` and `fun` are the same name.
+
+## list, show
+
+```sh
+rml instance list [-j]
+rml instance show <NAME> [-j]
+```
+
+`-j, --json` prints JSON.
+
+## edit
+
+```sh
+rml instance edit <NAME> [OPTIONS]
+```
+
+Takes the options of `create` (`--version` is optional) and `--unset <FIELD,...>`, where a field is one of `ram`, `java`, `profile`, `username`, `ely`, `jvm-args`, `game-args`, `loader`. Changing the version of a NeoForge instance selects the latest NeoForge for the new version.
+
+## clone, delete
+
+```sh
+rml instance clone <SRC> <DST>
+rml instance delete <NAME> [-y]
+```
+
+`clone` copies everything, worlds included; symbolic links stay links. `delete` asks for confirmation; without a terminal pass `-y, --yes`. Links inside the instance are removed, their targets are not touched, and a directory without `rml.json` is never deleted.
+
+## install
+
+```sh
+rml instance install <FILE.mrpack> [--name <NAME>]
+```
+
+Creates an instance from a Modrinth modpack: its Minecraft version and loader, its mods, then `overrides` and `client-overrides`. The name defaults to the pack name. A pack that needs Forge or Quilt is refused before anything is downloaded, and a failed installation leaves no instance behind. An `rml.json` inside the pack is ignored.
+
+A modpack can contain any mod: install packs only from sources you trust.

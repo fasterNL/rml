@@ -29,6 +29,9 @@ run Minecraft client
 | `--instance-output [<PATH>]` | Save the launch settings to a JSON file and exit. Without a value → `<game_path>/rml.json`. | — |
 | `-b, --betafix` | Apply Betacraft/ely.by fix for pre-1.6 versions. | — |
 | `--no-betafix` | Disable the Betacraft fix for this launch (conflicts with `-b`). | — |
+| `--server <HOST[:PORT]>` | Join a server on start (conflicts with `--world`). | — |
+| `--world <NAME>` | Open a world from `saves` on start; Minecraft 1.20 or newer. | — |
+| `--width <W>`, `--height <H>` | Window size; both are required together. | — |
 | `--just-command` | Print the launch command instead of starting the game. | — |
 | `--log-file <PATH>` | Capture game stdout and stderr in this file while the game runs. | — |
 | `--jvm-args <JVM_ARGS>` | **Optional.** Additional JVM arguments. | — |

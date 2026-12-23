@@ -37,6 +37,7 @@ nav:
   - Getting Started:
       - Installation: pages/getting-started/installation.md
       - Init: pages/getting-started/init.md
+      - Quick start: pages/getting-started/quick-start.md
   - Commands:
       - Completions: pages/commands/completions.md
       - versions: pages/commands/versions.md
@@ -49,6 +50,8 @@ nav:
           - ms: pages/commands/login/ms.md
       - ely: pages/commands/ely.md
       - run: pages/commands/run.md
+      - instance: pages/commands/instance.md
+      - play: pages/commands/play.md
       - verify: pages/commands/verify.md
       - modrinth: pages/commands/modrinth.md
       - resman:

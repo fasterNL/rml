@@ -1,0 +1,183 @@
+use std::path::PathBuf;
+
+use clap::{Args, ValueEnum};
+use clap_complete::engine::ArgValueCompleter;
+use musutils::types::Status;
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
+pub enum Field {
+    Ram,
+    Java,
+    Profile,
+    Username,
+    Ely,
+    JvmArgs,
+    GameArgs,
+    Loader,
+}
+
+#[derive(Args, Debug)]
+pub struct EditArgs {
+    #[arg(add = ArgValueCompleter::new(crate::cli::completion::instance_names))]
+    pub name: String,
+
+    #[arg(
+        long = "version",
+        value_name = "VERSION",
+        help = "Minecraft version ID",
+        add = ArgValueCompleter::new(crate::cli::completion::installed_versions)
+    )]
+    pub version_id: Option<String>,
+
+    #[cfg(feature = "fabric")]
+    #[cfg_attr(feature = "neoforge", arg(conflicts_with = "neoforge"))]
+    #[arg(
+        long,
+        value_name = "LOADER",
+        num_args = 0..=1,
+        default_missing_value = "latest",
+        help = "Use Fabric; without a value the latest loader",
+        add = ArgValueCompleter::new(crate::cli::completion::installed_fabric_versions)
+    )]
+    pub fabric: Option<String>,
+
+    #[cfg(feature = "neoforge")]
+    #[arg(
+        long,
+        value_name = "VERSION",
+        num_args = 0..=1,
+        default_missing_value = "latest",
+        help = "Use NeoForge; without a value the latest release",
+        add = ArgValueCompleter::new(crate::cli::completion::installed_neoforge_versions)
+    )]
+    pub neoforge: Option<String>,
+
+    #[arg(short, long, help = "Memory for the JVM (e.g., 4G)")]
+    pub ram: Option<String>,
+
+    #[arg(
+        long,
+        value_name = "RUNTIME_OR_PATH",
+        help = "Java runtime name, executable path, or command on PATH",
+        add = ArgValueCompleter::new(crate::cli::completion::java_runtimes)
+    )]
+    pub java: Option<PathBuf>,
+
+    #[arg(
+        short,
+        long,
+        value_name = "NAME",
+        conflicts_with = "username",
+        help = "Play with this saved account profile"
+    )]
+    pub profile: Option<String>,
+
+    #[arg(short, long, help = "Offline player nickname")]
+    pub username: Option<String>,
+
+    #[cfg(feature = "ely")]
+    #[arg(short, long, help = "Use Ely.by; turn off with --unset ely")]
+    pub ely: bool,
+
+    #[arg(long, allow_hyphen_values = true, help = "Additional JVM arguments")]
+    pub jvm_args: Option<String>,
+
+    #[arg(long, allow_hyphen_values = true, help = "Additional game arguments")]
+    pub game_args: Option<String>,
+
+    #[arg(
+        long,
+        value_name = "FIELD",
+        value_delimiter = ',',
+        help = "Remove settings, back to the default"
+    )]
+    pub unset: Vec<Field>,
+}
+
+pub fn handle(args: EditArgs) {
+    let instances = super::instances();
+    let mut instance = instances
+        .get(&args.name)
+        .unwrap_or_else(|e| crate::cli::fail(e));
+    let before = instance.config.clone();
+    let config = &mut instance.config;
+
+    for field in &args.unset {
+        match field {
+            Field::Ram => config.ram = None,
+            Field::Java => config.java = None,
+            Field::Profile => config.profile = None,
+            Field::Username => (config.username, config.profile) = (None, None),
+            Field::Ely => config.ely = None,
+            Field::JvmArgs => config.jvm_args = None,
+            Field::GameArgs => config.game_args = None,
+            Field::Loader => (config.fabric, config.neoforge) = (None, None),
+        }
+    }
+
+    #[cfg(feature = "fabric")]
+    let fabric = args.fabric;
+    #[cfg(not(feature = "fabric"))]
+    let fabric: Option<String> = None;
+    #[cfg(feature = "neoforge")]
+    let neoforge = args.neoforge;
+    #[cfg(not(feature = "neoforge"))]
+    let neoforge: Option<String> = None;
+
+    if let Some(version) = args.version_id {
+        // NeoForge releases belong to one game version
+        if config.version_id.as_ref() != Some(&version)
+            && config.neoforge.is_some()
+            && neoforge.is_none()
+        {
+            config.neoforge = Some("latest".into());
+            eprintln!(
+                "{}: the latest NeoForge for {version} will be used",
+                Status::Inf.for_stderr()
+            );
+        }
+        config.version_id = Some(version);
+    }
+    if let Some(release) = fabric {
+        (config.fabric, config.neoforge) = (Some(release), None);
+    }
+    if let Some(release) = neoforge {
+        (config.fabric, config.neoforge) = (None, Some(release));
+    }
+    if let Some(ram) = args.ram {
+        config.ram = Some(ram);
+    }
+    if let Some(java) = args.java {
+        config.java = Some(super::java_setting(java));
+    }
+    if let Some(profile) = args.profile {
+        (config.username, config.profile) = (Some(profile), Some(true));
+    }
+    if let Some(username) = args.username {
+        (config.username, config.profile) = (Some(username), None);
+    }
+    #[cfg(feature = "ely")]
+    if args.ely {
+        config.ely = Some(true);
+    }
+    if let Some(jvm_args) = args.jvm_args {
+        config.jvm_args = Some(jvm_args);
+    }
+    if let Some(game_args) = args.game_args {
+        config.game_args = Some(game_args);
+    }
+
+    if *config == before {
+        eprintln!("{}: nothing to change", Status::Inf.for_stderr());
+        return;
+    }
+    if let Err(e) = instances.save(&instance) {
+        crate::cli::fail(e);
+    }
+    println!(
+        "{}: updated '{}' ({})",
+        Status::Ok.as_colored_str(),
+        instance.name,
+        super::summary(&instance)
+    );
+}
