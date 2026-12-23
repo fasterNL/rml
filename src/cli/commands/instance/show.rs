@@ -19,6 +19,24 @@ pub fn handle(args: ShowArgs) {
     if let Ok(Some(keep)) = instances.world_backup_keep(&args.name) {
         json["config"]["backup_worlds"] = keep.into();
     }
+    match instances.launch_settings(&args.name) {
+        Ok(stored) => {
+            if let Some(wrapper) = stored.wrapper {
+                json["config"]["wrapper"] = wrapper.into();
+            }
+            if !stored.env.is_empty() {
+                json["config"]["env"] = serde_json::json!(stored.env);
+            }
+            if let Some(size) = stored.window {
+                json["config"]["window"] = format!("{}x{}", size.width, size.height).into();
+            }
+        }
+        Err(e) => eprintln!("warning: {e}"),
+    }
+    let played = instances.playtime(&args.name);
+    if let Ok(played) = &played {
+        json["playtime"] = super::playtime::json(played);
+    }
     if args.json {
         println!("{json}");
         return;
@@ -33,5 +51,20 @@ pub fn handle(args: ShowArgs) {
             Some(text) => println!("{key}: {text}"),
             None => println!("{key}: {value}"),
         }
+    }
+    match played {
+        Ok(played) if played.launches > 0 => {
+            if let Some(last) = played.last_played {
+                println!("last played: {} UTC", super::snapshot::date(last));
+            }
+            println!(
+                "playtime: {} (last session {}, launches: {})",
+                super::playtime::duration(played.total_seconds),
+                super::playtime::duration(played.last_session_seconds),
+                played.launches
+            );
+        }
+        Ok(_) => {}
+        Err(e) => eprintln!("warning: playtime: {e}"),
     }
 }

@@ -1,7 +1,7 @@
 # instance
 
 ```sh
-rml instance <create|list|show|edit|clone|delete|install|snapshot|snapshots|snapshot-delete|rollback>
+rml instance <create|list|show|edit|clone|delete|install|import|export|shortcut|playtime|snapshot|snapshots|snapshot-delete|rollback>
 ```
 
 Instances live in `instances_path` (default `~/rml/instances/<NAME>`). The directory is the game directory: worlds, mods and `rml.json` with the settings are inside. Versions, assets, libraries and Java are shared.
@@ -24,6 +24,8 @@ rml instance create <NAME> --version <VERSION> [OPTIONS]
 | `-e, --ely` | Use Ely.by. |
 | `--jvm-args`, `--game-args` | Additional arguments, [quoted](run.md) as for `run`. |
 | `--backup-worlds [KEEP]` | [Back up worlds](world.md#before-every-launch) before every launch. |
+| `--wrapper <COMMAND>` | [Command to start Java with](play.md#wrapper-and-environment). |
+| `--env <KEY=VALUE>` | Variable for the game; may be repeated. |
 
 A name cannot contain `/ \ : < > " | ? *` or `..`, start with a dot, dash or space, end with a dot or space, or be reserved by Windows. `Fun` and `fun` are the same name.
 
@@ -34,7 +36,7 @@ rml instance list [-j]
 rml instance show <NAME> [-j]
 ```
 
-`-j, --json` prints JSON.
+`-j, --json` prints JSON. Played instances also show their [playtime](shortcuts.md#playtime).
 
 ## edit
 
@@ -42,7 +44,7 @@ rml instance show <NAME> [-j]
 rml instance edit <NAME> [OPTIONS]
 ```
 
-Takes the options of `create` (`--version` is optional) and `--unset <FIELD,...>`, where a field is one of `ram`, `java`, `profile`, `username`, `ely`, `jvm-args`, `game-args`, `loader`, `backup-worlds`. Changing the version of a NeoForge instance selects the latest NeoForge for the new version.
+Takes the options of `create` (`--version` is optional) and `--unset <FIELD,...>`, where a field is one of `ram`, `java`, `profile`, `username`, `ely`, `jvm-args`, `game-args`, `loader`, `backup-worlds`, `wrapper`, `env`, `window` (the size taken from an [imported instance](modpacks.md#import)). `--env` adds to the stored variables, and `--wrapper ""` removes the wrapper. Changing the version of a NeoForge instance selects the latest NeoForge for the new version.
 
 ## clone, delete
 
@@ -62,6 +64,10 @@ rml instance install <FILE.mrpack> [--name <NAME>]
 Creates an instance from a Modrinth modpack: its Minecraft version and loader, its mods, then `overrides` and `client-overrides`. The name defaults to the pack name. A pack that needs Forge or Quilt is refused before anything is downloaded, and a failed installation leaves no instance behind. An `rml.json` inside the pack is ignored.
 
 A modpack can contain any mod: install packs only from sources you trust.
+
+## import, export, shortcut, playtime
+
+See [export and import](modpacks.md) and [shortcuts and playtime](shortcuts.md).
 
 ## snapshot, rollback
 

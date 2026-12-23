@@ -334,3 +334,7 @@ My full launch command _(with wayland fix for linux)_:
 rml run --jvm-args "-Dorg.lwjgl.glfw.libname=/usr/lib/libglfw.so" -u Musek -e -p -r 6G 1.21.10 --fabric 0.19.3 -g ./minicraftjennymodfurryfemboys
 ```
 > **UPD**: minecraft 26.3 works great without this fix, but I'll leave it here just in case
+
+## Wrapper and environment
+
+`--wrapper <COMMAND>` and `--env <KEY=VALUE>` work as for [`play`](play.md#wrapper-and-environment). With `--instance` or `--instance-file` the stored `wrapper`, `env` and `window` are used. `--instance-output` does not save them.

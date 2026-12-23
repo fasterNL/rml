@@ -15,6 +15,9 @@ pub enum Field {
     GameArgs,
     Loader,
     BackupWorlds,
+    Wrapper,
+    Env,
+    Window,
 }
 
 #[derive(Args, Debug)]
@@ -98,6 +101,22 @@ pub struct EditArgs {
 
     #[arg(
         long,
+        value_name = "COMMAND",
+        allow_hyphen_values = true,
+        help = "Command to start Java with, e.g. \"gamemoderun mangohud\""
+    )]
+    pub wrapper: Option<String>,
+
+    #[arg(
+        long,
+        value_name = "KEY=VALUE",
+        value_parser = crate::cli::commands::launch_args::parse_env,
+        help = "Set a variable for the game; may be repeated"
+    )]
+    pub env: Vec<(String, String)>,
+
+    #[arg(
+        long,
         value_name = "FIELD",
         value_delimiter = ',',
         help = "Remove settings, back to the default"
@@ -116,6 +135,11 @@ pub fn handle(args: EditArgs) {
         // A value that cannot be read can still be replaced or removed
         .unwrap_or(Some(0));
     let mut keep = kept;
+    // Broken stored settings can still be replaced or removed
+    let stored = instances.launch_settings(&args.name);
+    let readable = stored.is_ok();
+    let stored = stored.unwrap_or_default();
+    let mut settings = stored.clone();
     let config = &mut instance.config;
 
     for field in &args.unset {
@@ -129,6 +153,9 @@ pub fn handle(args: EditArgs) {
             Field::GameArgs => config.game_args = None,
             Field::Loader => (config.fabric, config.neoforge) = (None, None),
             Field::BackupWorlds => keep = None,
+            Field::Wrapper => settings.wrapper = None,
+            Field::Env => settings.env.clear(),
+            Field::Window => settings.window = None,
         }
     }
 
@@ -187,13 +214,31 @@ pub fn handle(args: EditArgs) {
     if args.backup_worlds.is_some() {
         keep = args.backup_worlds;
     }
-    if *config == before && keep == kept {
+    if let Some(wrapper) = args.wrapper {
+        settings.wrapper = Some(wrapper).filter(|w| !w.trim().is_empty());
+    }
+    settings.env.extend(args.env);
+    let changed = settings != stored
+        || (!readable
+            && args
+                .unset
+                .iter()
+                .any(|f| matches!(f, Field::Wrapper | Field::Env | Field::Window)));
+    if changed {
+        settings
+            .apply(&mut Default::default())
+            .unwrap_or_else(|e| crate::cli::fail(e));
+    }
+    if *config == before && keep == kept && !changed {
         eprintln!("{}: nothing to change", Status::Inf.for_stderr());
         return;
     }
     if *config != before
         && let Err(e) = instances.save(&instance)
     {
+        crate::cli::fail(e);
+    }
+    if changed && let Err(e) = instances.set_launch_settings(&args.name, &settings) {
         crate::cli::fail(e);
     }
     if keep != kept

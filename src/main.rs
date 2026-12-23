@@ -3,11 +3,16 @@
 
 mod cli;
 
+fn main() {
+    cli::pipe::guard(run);
+}
+
 #[tokio::main]
-async fn main() {
+async fn run() {
     use clap::CommandFactory;
     clap_complete::CompleteEnv::with_factory(cli::Cli::command).complete();
     if !cli::handle_cli().await {
-        cli::Cli::command().print_help().unwrap();
+        // Fails only if the output is gone
+        let _ = cli::Cli::command().print_help();
     }
 }

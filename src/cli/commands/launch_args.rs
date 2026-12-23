@@ -1,7 +1,9 @@
 //! Options shared by `rml run` and `rml play`.
 
 use clap::Args;
-use rmlib::core::run::{LaunchExtras, QuickPlay, Resolution, ServerAddress};
+use rmlib::core::run::{
+    LaunchExtras, QuickPlay, Resolution, ServerAddress, is_env_name, split_args,
+};
 
 #[derive(Args, Debug)]
 pub struct LaunchExtraArgs {
@@ -35,6 +37,34 @@ pub struct LaunchExtraArgs {
         help = "Window height in pixels"
     )]
     pub height: Option<u32>,
+
+    #[arg(
+        long,
+        value_name = "COMMAND",
+        allow_hyphen_values = true,
+        help = "Command to start Java with, e.g. \"gamemoderun mangohud\"; \"\" for none"
+    )]
+    pub wrapper: Option<String>,
+
+    #[arg(
+        long,
+        value_name = "KEY=VALUE",
+        value_parser = parse_env,
+        help = "Set a variable for the game; may be repeated"
+    )]
+    pub env: Vec<(String, String)>,
+}
+
+pub fn parse_env(text: &str) -> Result<(String, String), String> {
+    let (name, value) = text
+        .split_once('=')
+        .ok_or_else(|| format!("expected KEY=VALUE, got {text:?}"))?;
+    if !is_env_name(name) {
+        return Err(format!(
+            "invalid variable name {name:?}: use letters, digits and '_'"
+        ));
+    }
+    Ok((name.to_string(), value.to_string()))
 }
 
 impl LaunchExtraArgs {
@@ -49,6 +79,11 @@ impl LaunchExtraArgs {
             .width
             .zip(self.height)
             .map(|(width, height)| Resolution { width, height });
+        extras.wrapper = self.wrapper.as_deref().map(|wrapper| {
+            split_args(wrapper)
+                .unwrap_or_else(|e| crate::cli::fail(format!("invalid --wrapper: {e}")))
+        });
+        extras.env = self.env.clone();
         extras
     }
 }

@@ -13,7 +13,13 @@ pub fn handle(args: ListArgs) {
     if args.json {
         let out: Vec<_> = all
             .map(|(name, found)| match found {
-                Ok(instance) => super::json(&instance),
+                Ok(instance) => {
+                    let mut json = super::json(&instance);
+                    if let Ok(played) = instances.playtime(name) {
+                        json["playtime"] = super::playtime::json(&played);
+                    }
+                    json
+                }
                 Err(e) => serde_json::json!({"name": name, "error": e.to_string()}),
             })
             .collect();
@@ -25,7 +31,21 @@ pub fn handle(args: ListArgs) {
     }
     for (name, found) in all {
         match found {
-            Ok(instance) => println!("{name}\t{}", super::summary(&instance)),
+            Ok(instance) => {
+                // A column only for what was played
+                let played = instances
+                    .playtime(name)
+                    .ok()
+                    .filter(|played| played.launches > 0)
+                    .map(|played| {
+                        format!(
+                            "\tplayed {}",
+                            super::playtime::duration(played.total_seconds)
+                        )
+                    })
+                    .unwrap_or_default();
+                println!("{name}\t{}{played}", super::summary(&instance));
+            }
             Err(e) => println!("{name}\tbroken: {e}"),
         }
     }

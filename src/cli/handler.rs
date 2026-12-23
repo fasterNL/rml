@@ -131,6 +131,8 @@ pub async fn handle_cli() -> bool {
             Commands::Crash(args) => commands::crash::handle(args),
             #[cfg(feature = "instances")]
             Commands::World { command } => commands::world::handle(command),
+            #[cfg(feature = "instances")]
+            Commands::Clean(args) => commands::clean::handle(args),
             Commands::Verify(args) => commands::verify::handler(args).await,
             Commands::Login { subcommand } => match subcommand {
                 #[cfg(feature = "ely")]

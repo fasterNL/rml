@@ -1,3 +1,5 @@
+#[cfg(feature = "instances")]
+pub mod clean;
 pub mod config;
 #[cfg(feature = "instances")]
 pub mod crash;
@@ -100,6 +102,9 @@ pub enum Commands {
         #[command(subcommand)]
         command: world::WorldCommands,
     },
+    #[cfg(feature = "instances")]
+    /// Remove shared files that no version or instance needs
+    Clean(clean::CleanArgs),
     /// Diagnose and optionally repair installed Minecraft files
     Verify(VerifyArgs),
     #[cfg(any(
