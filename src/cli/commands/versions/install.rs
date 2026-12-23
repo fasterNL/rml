@@ -141,7 +141,7 @@ pub async fn handle(args: InstallArgs) {
                             }
                             InstallStage::Libraries => format!("libraries → {}", libs.display()),
                             InstallStage::Natives => {
-                                format!("native files → {}/{}/natives", libs.display(), id)
+                                format!("native files → {}/natives/{}", libs.display(), id)
                             }
                             InstallStage::Assets => format!("assets → {}", assets.display()),
                             InstallStage::Java => runtime_path
