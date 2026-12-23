@@ -3,6 +3,9 @@ pub mod create;
 pub mod delete;
 pub mod edit;
 #[cfg(feature = "modrinth")]
+pub mod export;
+pub mod import;
+#[cfg(feature = "modrinth")]
 pub mod install;
 pub mod list;
 pub mod show;
@@ -39,6 +42,11 @@ pub enum InstanceCommands {
     SnapshotDelete(snapshot::DeleteSnapshotArgs),
     /// Restore an instance to a snapshot
     Rollback(snapshot::RollbackArgs),
+    #[cfg(feature = "modrinth")]
+    /// Write an instance as a Modrinth .mrpack file
+    Export(export::ExportArgs),
+    /// Create an instance from a Prism Launcher or MultiMC one
+    Import(import::ImportArgs),
 }
 
 pub async fn handle(command: InstanceCommands) {
@@ -55,6 +63,9 @@ pub async fn handle(command: InstanceCommands) {
         InstanceCommands::Snapshots(args) => snapshot::list(args),
         InstanceCommands::SnapshotDelete(args) => snapshot::delete(args),
         InstanceCommands::Rollback(args) => snapshot::rollback(args),
+        #[cfg(feature = "modrinth")]
+        InstanceCommands::Export(args) => export::handle(args).await,
+        InstanceCommands::Import(args) => import::handle(args),
     }
 }
 

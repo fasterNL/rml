@@ -1,0 +1,38 @@
+use std::path::PathBuf;
+
+use clap::{Args, ValueHint};
+use musutils::types::Status;
+
+#[derive(Args, Debug)]
+pub struct ImportArgs {
+    #[arg(
+        value_name = "PATH",
+        value_hint = ValueHint::AnyPath,
+        help = "Instance directory or exported zip of Prism Launcher or MultiMC"
+    )]
+    pub source: PathBuf,
+
+    #[arg(long, help = "Instance name (default: the name in the source)")]
+    pub name: Option<String>,
+}
+
+pub fn handle(args: ImportArgs) {
+    match super::instances().import_prism(&args.source, args.name.as_deref()) {
+        Ok(done) => {
+            for skipped in &done.skipped {
+                eprintln!("{}: not imported: {skipped}", Status::Warn.for_stderr());
+            }
+            if let Some(args) = &done.instance.config.jvm_args {
+                eprintln!("{}: JVM arguments: {args}", Status::Inf.for_stderr());
+            }
+            println!(
+                "{}: created '{}' ({}) with {} files; start it with `rml play`",
+                Status::Ok.as_colored_str(),
+                done.instance.name,
+                super::summary(&done.instance),
+                done.files
+            );
+        }
+        Err(e) => crate::cli::fail(format_args!("import failed: {e}")),
+    }
+}
