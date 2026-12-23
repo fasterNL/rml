@@ -122,6 +122,7 @@ pub async fn handler(args: PlayArgs) {
             Status::Warn.for_stderr(),
             path.display()
         ),
+        LaunchOutput::WorldsRecovered(recovery) => super::world::report_recovery(recovery),
         LaunchOutput::WorldBackedUp(backup) => {
             eprintln!(
                 "{}: world '{}' backed up as {}",

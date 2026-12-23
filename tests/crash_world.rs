@@ -273,3 +273,24 @@ fn play_backs_up_worlds_and_points_to_crash() {
     assert!(err(&o).contains("the game was not started"), "{o:?}");
     assert!(!err(&o).contains("rml crash"), "{o:?}");
 }
+
+#[test]
+fn a_killed_restore_is_cleaned_up_by_the_next_command() {
+    let root = TempDir::new().unwrap();
+    let dir = instance(&root);
+    let aside = dir.join("saves/.rml-old-abc123/w/level.dat");
+    write(&aside, "only copy");
+    write(
+        &dir.join("saves/.rml-restore-abc123/world/level.dat"),
+        "new",
+    );
+    let o = run(&root, &["world", "list", "fun", "-j"], 0);
+    assert_eq!(json(&o)[0]["name"], "w");
+    assert!(err(&o).contains("world 'w' away: it is back"), "{o:?}");
+    assert_eq!(
+        std::fs::read_to_string(dir.join("saves/w/level.dat")).unwrap(),
+        "only copy"
+    );
+    assert!(!dir.join("saves/.rml-restore-abc123").exists());
+    assert!(err(&run(&root, &["world", "list", "fun"], 0)).is_empty());
+}

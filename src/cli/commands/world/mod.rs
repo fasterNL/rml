@@ -4,8 +4,9 @@ pub mod list;
 pub mod restore;
 
 use clap::Subcommand;
+use musutils::types::Status;
 use rmlib::extra::instances::Instance;
-use rmlib::extra::instances::worlds::{BackupInfo, Worlds};
+use rmlib::extra::instances::worlds::{BackupInfo, Recovery, Worlds};
 
 #[derive(Subcommand)]
 pub enum WorldCommands {
@@ -33,7 +34,32 @@ fn open(name: &str) -> (Instance, Worlds) {
         .get(name)
         .unwrap_or_else(|e| crate::cli::fail(e));
     let worlds = Worlds::of(&instance);
+    report_recovery(&worlds.recover());
     (instance, worlds)
+}
+
+/// What was done about a backup or restore that had been killed.
+pub fn report_recovery(recovery: &Recovery) {
+    for name in &recovery.restored {
+        eprintln!(
+            "{}: an interrupted restore had moved world '{name}' away: it is back",
+            Status::Warn.for_stderr()
+        );
+    }
+    for path in &recovery.kept {
+        eprintln!(
+            "{}: an interrupted restore left a world without a backup in {}: move it back or delete it yourself",
+            Status::Warn.for_stderr(),
+            path.display()
+        );
+    }
+    if !recovery.removed.is_empty() {
+        eprintln!(
+            "{}: removed {} leftovers of interrupted world operations",
+            Status::Inf.for_stderr(),
+            recovery.removed.len()
+        );
+    }
 }
 
 fn size(bytes: u64) -> String {

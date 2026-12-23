@@ -39,7 +39,13 @@ Restores a backup, by default the newest one not made by a restore. `--as NAME` 
 
 Replacing an existing world needs `-y, --yes` or an answer at the terminal. The world is backed up first (reason `restore`), so a restore can be undone by restoring that id. The archive is checked and unpacked next to the world before anything is touched, then swapped in; if something fails, the old world stays. A world folder that is a link is not replaced.
 
-If the computer loses power exactly during the swap, the old world is in a hidden `saves/.rml-old-*` folder.
+## Interrupted operations
+
+A killed backup or restore can leave a partial archive in `rml-backups`, or a hidden `saves/.rml-restore-*` or `saves/.rml-old-*` folder. The next `world` command or `play` cleans them up, unless an operation is still running. If the process died in the middle of the swap, the old world is moved back to its name and this is reported. A replaced world that no backup holds is never deleted: its path is printed.
+
+## Linked `saves`
+
+`saves` may be a symbolic link, for example to keep worlds on another disk. Backups read and restores write through it. Backups stay in the instance.
 
 ## Before every launch
 
