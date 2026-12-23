@@ -6,6 +6,7 @@ pub mod edit;
 pub mod install;
 pub mod list;
 pub mod show;
+pub mod snapshot;
 
 use std::path::PathBuf;
 
@@ -30,6 +31,14 @@ pub enum InstanceCommands {
     #[cfg(feature = "modrinth")]
     /// Create an instance from a Modrinth .mrpack file
     Install(install::InstallArgs),
+    /// Save the mods, settings and packs of an instance
+    Snapshot(snapshot::SnapshotArgs),
+    /// List the snapshots of an instance
+    Snapshots(snapshot::SnapshotsArgs),
+    /// Delete a snapshot
+    SnapshotDelete(snapshot::DeleteSnapshotArgs),
+    /// Restore an instance to a snapshot
+    Rollback(snapshot::RollbackArgs),
 }
 
 pub async fn handle(command: InstanceCommands) {
@@ -42,6 +51,10 @@ pub async fn handle(command: InstanceCommands) {
         InstanceCommands::Delete(args) => delete::handle(args),
         #[cfg(feature = "modrinth")]
         InstanceCommands::Install(args) => install::handle(args).await,
+        InstanceCommands::Snapshot(args) => snapshot::create(args),
+        InstanceCommands::Snapshots(args) => snapshot::list(args),
+        InstanceCommands::SnapshotDelete(args) => snapshot::delete(args),
+        InstanceCommands::Rollback(args) => snapshot::rollback(args),
     }
 }
 
