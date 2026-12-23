@@ -86,3 +86,112 @@ fn snapshot_list_rollback_and_delete() {
     home.run(&["instance", "snapshot", "missing"], 1);
     home.run(&["instance", "rollback", "fun", "x"], 2);
 }
+
+#[cfg(all(feature = "modrinth", feature = "resman-mods", feature = "fabric"))]
+mod upgrade {
+    use super::*;
+    use rmlib::extra::modrinth::hash;
+    use serde_json::{Value, json};
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::net::TcpListener;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    fn version(base: &str, id: &str, day: u32, jar: &str) -> Value {
+        json!({
+            "id": id, "project_id": "A", "version_number": id, "version_type": "release",
+            "date_published": format!("2024-01-{day:02}T00:00:00Z"),
+            "game_versions": ["1.21.1"], "loaders": ["fabric"], "dependencies": [],
+            "files": [{
+                "filename": jar, "primary": true, "url": format!("{base}/{jar}"),
+                "hashes": {
+                    "sha1": hash::sha1_bytes(jar.as_bytes()),
+                    "sha512": hash::sha512_bytes(jar.as_bytes()),
+                },
+            }],
+        })
+    }
+
+    /// Knows one mod with a newer release; `broken` corrupts the download.
+    fn serve(broken: Arc<AtomicBool>) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let url = base.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut request = String::new();
+                reader.read_line(&mut request).unwrap();
+                let mut length = 0;
+                loop {
+                    let mut line = String::new();
+                    if reader.read_line(&mut line).unwrap() <= 2 {
+                        break;
+                    }
+                    if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                        length = value.trim().parse().unwrap();
+                    }
+                }
+                reader.read_exact(&mut vec![0; length]).unwrap();
+                let path = request.split(' ').nth(1).unwrap_or_default();
+                let old = hash::sha1_bytes(b"a-1.jar");
+                let body = match path {
+                    "/version_files" => json!({ old: version(&url, "a1", 1, "a-1.jar") })
+                        .to_string()
+                        .into_bytes(),
+                    "/version_files/update" => json!({ old: version(&url, "a2", 2, "a-2.jar") })
+                        .to_string()
+                        .into_bytes(),
+                    "/a-2.jar" if broken.load(Ordering::SeqCst) => b"broken".to_vec(),
+                    _ => b"a-2.jar".to_vec(),
+                };
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = stream.write_all(head.as_bytes());
+                let _ = stream.write_all(&body);
+            }
+        });
+        base
+    }
+
+    #[test]
+    fn check_confirm_fail_and_apply() {
+        let mut home = Home::new();
+        let broken = Arc::new(AtomicBool::new(true));
+        home.api = Some(serve(Arc::clone(&broken)));
+        home.run(&["instance", "edit", "fun", "--fabric", "0.16.0"], 0);
+        let mods = home.instance().join("mods");
+        std::fs::create_dir_all(&mods).unwrap();
+        std::fs::write(mods.join("a-1.jar"), "a-1.jar").unwrap();
+        std::fs::write(mods.join("own.jar"), "own").unwrap();
+
+        // Which mods to upgrade has to be said
+        home.run(&["mods", "upgrade", "fun"], 2);
+        home.run(&["mods", "upgrade", "fun", "a-1.jar", "--all"], 2);
+        let plan = home.json(&["mods", "upgrade", "fun", "--check", "-j"], 0);
+        assert_eq!(plan["upgrades"][0]["new_file"], "a-2.jar");
+        assert_eq!(plan["unknown"], json!(["own.jar"]));
+        assert_eq!(plan["applied"], false);
+        let shown = text(&home.run(&["mods", "upgrade", "fun", "--check"], 0).stdout);
+        assert!(shown.contains("a-1.jar (a1) -> a-2.jar (a2)"), "{shown}");
+
+        let refused = home.run(&["mods", "upgrade", "fun", "--all"], 1);
+        assert!(text(&refused.stderr).contains("--yes"));
+        home.run(&["mods", "upgrade", "fun", "--all", "--yes"], 1);
+        assert_eq!(std::fs::read(mods.join("a-1.jar")).unwrap(), b"a-1.jar");
+        assert!(!mods.join("a-2.jar").exists());
+
+        broken.store(false, Ordering::SeqCst);
+        let done = home.json(&["mods", "upgrade", "fun", "a-1.jar", "--yes", "-j"], 0);
+        assert_eq!(done["applied"], true);
+        assert!(!mods.join("a-1.jar").exists());
+        assert_eq!(std::fs::read(mods.join("a-2.jar")).unwrap(), b"a-2.jar");
+
+        let id = done["snapshot"].to_string();
+        home.run(&["instance", "rollback", "fun", &id, "--yes"], 0);
+        assert!(mods.join("a-1.jar").is_file() && !mods.join("a-2.jar").exists());
+    }
+}

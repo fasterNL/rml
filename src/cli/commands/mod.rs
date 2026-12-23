@@ -11,6 +11,8 @@ pub mod login;
 pub mod modloaders;
 #[cfg(feature = "modrinth")]
 pub mod modrinth;
+#[cfg(all(feature = "instances", feature = "modrinth", feature = "resman-mods"))]
+pub mod mods;
 #[cfg(feature = "instances")]
 pub mod play;
 #[cfg(feature = "profiles")]
@@ -94,6 +96,12 @@ pub enum Commands {
     ))]
     /// Inspect and manage local mods and resource packs
     Resman(ResmanArgs),
+    #[cfg(all(feature = "instances", feature = "modrinth", feature = "resman-mods"))]
+    /// Upgrade the mods of instances
+    Mods {
+        #[command(subcommand)]
+        command: mods::ModsCommands,
+    },
     /// Authenticate with an account provider
     Login {
         #[command(subcommand)]
