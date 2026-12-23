@@ -1,6 +1,6 @@
 use clap::Parser;
 
-mod commands;
+pub(crate) mod commands;
 pub mod completion;
 mod handler;
 pub mod pipe;

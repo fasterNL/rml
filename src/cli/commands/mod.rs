@@ -105,6 +105,9 @@ pub enum Commands {
     #[cfg(feature = "instances")]
     /// Remove shared files that no version or instance needs
     Clean(clean::CleanArgs),
+    #[cfg(feature = "tui")]
+    /// Manage instances, mods and logs in a full-screen interface
+    Tui,
     /// Diagnose and optionally repair installed Minecraft files
     Verify(VerifyArgs),
     #[cfg(any(

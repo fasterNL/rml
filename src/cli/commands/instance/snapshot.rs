@@ -85,7 +85,7 @@ fn open(name: &str) -> Snapshots {
 }
 
 /// `YYYY-MM-DD HH:MM` in UTC.
-pub(super) fn date(seconds: u64) -> String {
+pub(crate) fn date(seconds: u64) -> String {
     let (days, rest) = (seconds / 86_400, seconds % 86_400);
     // Civil date from a day number, in eras of 400 years starting in March
     let z = days + 719_468;

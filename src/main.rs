@@ -2,6 +2,8 @@
 // See LICENSE file for full license text.
 
 mod cli;
+#[cfg(feature = "tui")]
+mod tui;
 
 fn main() {
     cli::pipe::guard(run);

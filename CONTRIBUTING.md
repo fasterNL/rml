@@ -10,7 +10,7 @@ Thanks for your interest in the project!
 
 `rml` is a CLI application built on top of `rmlib` (launcher logic) and `musutils` (shared helpers). Both are used as local path dependencies during development.
 
-- `src/main.rs` — entry point: parses CLI, dispatches to command handlers or falls back to the TUI stub.
+- `src/main.rs` — entry point: parses CLI, dispatches to command handlers, or prints help when no subcommand is given.
 - `src/cli/mod.rs` — `clap` `Cli` struct (top-level arguments: subcommand, `--version`).
 - `src/cli/handler.rs` — top-level dispatch. `handle_cli()` matches `Commands` and calls the appropriate `commands::<area>::<action>::handle/handler`. No business logic here.
 - `src/cli/commands/` — one directory per command group, one file per action:
@@ -26,7 +26,13 @@ Thanks for your interest in the project!
     - `neoforge/` (`fetch_list.rs`, `install.rs`, `mod.rs`) — `#[cfg(feature = "neoforge")]`
     - `mod.rs`
   - `mod.rs` — the `Commands` enum (clap `Subcommand`) and re-exports of nested `Commands` enums.
-- `src/tui/mod.rs` — TUI entry point. Currently a stub, launched when no CLI subcommand is given.
+- `src/tui/` — `rml tui`, gated behind the `tui` feature:
+  - `app.rs` — state and how keys and results change it; no input or output
+  - `ui.rs` — drawing
+  - `tasks.rs` — calls into `rmlib` on background tasks
+  - `terminal.rs` — terminal setup and restore, signals, the event loop, running the game
+  - `text.rs` — removing escape sequences and secrets from shown text
+  - `tests.rs` — tests of the state, the drawing and the tasks
 - `docs/` — MkDocs documentation (see `mkdocs.yml`).
 - `Makefile` — convenience targets for checks, builds and dist packaging.
 - `.github/workflows/ci.yml` — CI: Rust checks (Linux + Windows target) and docs build.
@@ -66,6 +72,7 @@ The CLI is a thin layer on top of `rmlib`. `rml` must not re-implement launcher 
    | `fabric` | `rml modloaders fabric …` subcommands; `--fabric` flag on `rml run` |
    | `neoforge` | `rml modloaders neoforge …` subcommands; `--neoforge` flag on `rml run` |
    | `instances` | `rml instance …`, `rml play`, `rml crash`, `rml clean` and `rml world …` (on by default; implies `profiles`) |
+   | `tui` | `rml tui` (on by default; implies `instances`, `modrinth` and `resman-mods`) |
 
    Without a feature, the corresponding command / flag is **absent** from `rml --help`, and the underlying `rmlib` module is not compiled into the binary. `rml --no-default-features` is a minimal launcher: vanilla only, no `login`, no `modloaders`.
 
@@ -82,7 +89,7 @@ The CLI is a thin layer on top of `rmlib`. `rml` must not re-implement launcher 
 
 9. **Do not add new direct dependencies on `musutils` internals or `rmlib` internals.** Use the public API of each library. If something is missing, propose adding it to the library first.
 
-10. **No unnecessary dependencies.** Prefer `std`. `clap`, `tokio`, `serde_json`, `rpassword`, `crossterm` are already in use. Add new crates only when genuinely useful.
+10. **No unnecessary dependencies.** Prefer `std`. `clap`, `tokio`, `serde_json`, `rpassword`, `ratatui` (with `crossterm`, only for `tui`) are already in use. Add new crates only when genuinely useful.
 
 11. **Keep user-facing behavior stable.** Command names, arguments, defaults and output format must not change without a documented reason. If a breaking CLI change is unavoidable, note it in the PR description and (if present) release notes.
 
@@ -147,7 +154,7 @@ The CLI is a thin layer on top of `rmlib`. `rml` must not re-implement launcher 
 
     `mkdocs build` / `mkdocs build --strict` / `mkdocs serve` should then be run from the `.venv`-activated shell.
 
-14. **No tests in `rml`.** The CLI is a thin wrapper over `rmlib`; the launcher logic (and its tests) live in `rmlib`. `rml` only validates compilation: `cargo check` / `clippy` / `fmt`. If you add actual business logic to `rml` (which you generally should not — see rule 5), it must come with tests.
+14. **No tests in `rml`.** The CLI is a thin wrapper over `rmlib`; the launcher logic (and its tests) live in `rmlib`. `rml` only validates compilation: `cargo check` / `clippy` / `fmt`. If you add actual business logic to `rml` (which you generally should not — see rule 5), it must come with tests. The interface logic of `src/tui/` is tested in `src/tui/tests.rs` (`cargo test tui`); keep state changes in `app.rs` so that they can be.
 
 15. **CI runs the same checks.** On every Pull Request against `dev` or `main`, `.github/workflows/ci.yml` runs three jobs:
 
@@ -179,7 +186,7 @@ Questions and suggestions — in Issues.
 
 `rml` — CLI-приложение поверх `rmlib` (логика лаунчера) и `musutils` (общие хелперы). Обе библиотеки подключаются локальными путями во время разработки.
 
-- `src/main.rs` — точка входа: разбор CLI, диспетчеризация в обработчики команд либо fallback в TUI-заглушку.
+- `src/main.rs` — точка входа: разбор CLI, диспетчеризация в обработчики команд; без подкоманды печатается справка.
 - `src/cli/mod.rs` — структура `Cli` (`clap`) с верхнеуровневыми аргументами (подкоманда, `--version`).
 - `src/cli/handler.rs` — верхнеуровневая диспетчеризация. `handle_cli()` матчит `Commands` и вызывает нужный `commands::<area>::<action>::handle/handler`. Бизнес-логики здесь нет.
 - `src/cli/commands/` — каталог на группу команд, файл на действие:
@@ -195,7 +202,13 @@ Questions and suggestions — in Issues.
     - `neoforge/` (`fetch_list.rs`, `install.rs`, `mod.rs`) — `#[cfg(feature = "neoforge")]`
     - `mod.rs`
   - `mod.rs` — enum `Commands` (clap `Subcommand`) и реэкспорт вложенных enum-ов.
-- `src/tui/mod.rs` — вход в TUI. Сейчас заглушка, запускается когда CLI-подкоманда не задана.
+- `src/tui/` — `rml tui`, под фичей `tui`:
+  - `app.rs` — состояние и то, как его меняют клавиши и результаты; без ввода-вывода
+  - `ui.rs` — отрисовка
+  - `tasks.rs` — вызовы `rmlib` в фоновых задачах
+  - `terminal.rs` — настройка и восстановление терминала, сигналы, цикл событий, запуск игры
+  - `text.rs` — удаление escape-последовательностей и секретов из показываемого текста
+  - `tests.rs` — тесты состояния, отрисовки и задач
 - `docs/` — документация MkDocs (см. `mkdocs.yml`).
 - `Makefile` — цели для проверок, сборки и упаковки.
 - `.github/workflows/ci.yml` — CI: проверки Rust (Linux + Windows-таргет) и сборка документации.
@@ -250,7 +263,7 @@ CLI — тонкий слой над `rmlib`. `rml` не должен занов
 
 9. **Не добавляйте прямых зависимостей от внутренностей `musutils`/`rmlib`.** Используйте публичный API каждой библиотеки. Если чего-то не хватает — предложите сначала добавить это в библиотеку.
 
-10. **Никаких лишних зависимостей.** Предпочитайте `std`. `clap`, `tokio`, `serde_json`, `rpassword`, `crossterm` уже используются. Новые крейты добавляйте только при реальной пользе.
+10. **Никаких лишних зависимостей.** Предпочитайте `std`. `clap`, `tokio`, `serde_json`, `rpassword`, `ratatui` (с `crossterm`, только для `tui`) уже используются. Новые крейты добавляйте только при реальной пользе.
 
 11. **Пользовательское поведение стабильно.** Имена команд, аргументы, дефолты и формат вывода не должны меняться без документированной причины. Если ломающее изменение CLI неизбежно — отразите это в описании PR и (если есть) в release notes.
 
@@ -315,7 +328,7 @@ CLI — тонкий слой над `rmlib`. `rml` не должен занов
 
     После этого `mkdocs build` / `mkdocs build --strict` / `mkdocs serve` запускаются из активированного `.venv`.
 
-14. **В `rml` нет тестов.** CLI — тонкая обёртка над `rmlib`; логика лаунчера (и её тесты) живёт в `rmlib`. `rml` проверяет только сборку: `cargo check` / `clippy` / `fmt`. Если вы добавляете в `rml` реальную бизнес-логику (чего вообще-то делать не стоит — см. правило 5), она должна идти с тестами.
+14. **В `rml` нет тестов.** CLI — тонкая обёртка над `rmlib`; логика лаунчера (и её тесты) живёт в `rmlib`. `rml` проверяет только сборку: `cargo check` / `clippy` / `fmt`. Если вы добавляете в `rml` реальную бизнес-логику (чего вообще-то делать не стоит — см. правило 5), она должна идти с тестами. Логика интерфейса `src/tui/` тестируется в `src/tui/tests.rs` (`cargo test tui`); изменения состояния держите в `app.rs`, чтобы их можно было проверить.
 
 15. **CI гоняет те же проверки.** На каждый Pull Request против `dev` или `main` файл `.github/workflows/ci.yml` запускает три джобы:
 
