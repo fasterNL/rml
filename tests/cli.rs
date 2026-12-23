@@ -599,7 +599,12 @@ fn play_just_command() {
     assert_eq!(command.lines().count(), 1, "{command}");
     let dir = root.path().join("rml/instances/fun");
     assert!(command.starts_with("java -Xmx4G"), "{command}");
-    assert!(command.contains(&*dir.to_string_lossy()), "{command}");
+    // Windows: the command doubles backslashes, and `dir` mixes both separators
+    let slashed = |text: &str| text.replace("\\\\", "/").replace('\\', "/");
+    assert!(
+        slashed(&command).contains(&slashed(&dir.to_string_lossy())),
+        "{command}"
+    );
     assert!(command.contains("--user MusPlayer"), "{command}");
 
     let out = run(
@@ -735,7 +740,9 @@ fn instance_names_complete() {
     let output = Command::new(env!("CARGO_BIN_EXE_rml"))
         .current_dir(root.path())
         .env("HOME", root.path())
+        .env("USERPROFILE", root.path())
         .env("XDG_CONFIG_HOME", root.path().join("config"))
+        .env("APPDATA", root.path().join("config"))
         .env("COMPLETE", "bash")
         .env("_CLAP_COMPLETE_INDEX", "2")
         .env("_CLAP_COMPLETE_COMP_TYPE", "0")
