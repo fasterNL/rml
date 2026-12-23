@@ -3,6 +3,7 @@ use clap::Parser;
 mod commands;
 pub mod completion;
 mod handler;
+pub mod pipe;
 mod preflight;
 
 pub use handler::handle_cli;
