@@ -100,6 +100,9 @@ pub enum Commands {
         #[command(subcommand)]
         command: world::WorldCommands,
     },
+    #[cfg(feature = "tui")]
+    /// Manage instances, mods and logs in a full-screen interface
+    Tui,
     /// Diagnose and optionally repair installed Minecraft files
     Verify(VerifyArgs),
     #[cfg(any(

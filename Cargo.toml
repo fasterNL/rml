@@ -8,7 +8,7 @@ license = "MIT"
 repository = "https://github.com/musdev13/rml"
 
 [features]
-default = ["ely", "fabric", "neoforge", "profiles", "modrinth", "instances", "resman", "resman-mods", "resman-resourcepacks", "resman-shaders"]
+default = ["ely", "fabric", "neoforge", "profiles", "modrinth", "instances", "resman", "resman-mods", "resman-resourcepacks", "resman-shaders", "tui"]
 ely = ["rmlib/ely", "dep:rpassword", "dep:serde"]
 fabric = ["rmlib/fabric"]
 neoforge = ["rmlib/neoforge"]
@@ -19,6 +19,7 @@ resman = ["rmlib/resman"]
 resman-mods = ["rmlib/resman-mods"]
 resman-resourcepacks = ["rmlib/resman-resourcepacks"]
 resman-shaders = ["rmlib/resman-shaders"]
+tui = ["instances", "modrinth", "resman-mods", "dep:ratatui"]
 
 [dependencies]
 musutils = { path = "../musutils", features = ["vec", "types", "color"] }
@@ -30,3 +31,4 @@ serde = { version = "1.0", optional = true }
 serde_json = "1.0.154"
 rpassword = { version = "7.5.4", optional = true }
 tempfile = "3"
+ratatui = { version = "0.30", default-features = false, features = ["crossterm"], optional = true }

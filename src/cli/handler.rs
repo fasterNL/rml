@@ -123,6 +123,8 @@ pub async fn handle_cli() -> bool {
             }
             #[cfg(feature = "instances")]
             Commands::Instance { command } => commands::instance::handle(command).await,
+            #[cfg(feature = "tui")]
+            Commands::Tui => crate::tui::run().await,
             #[cfg(feature = "instances")]
             Commands::Play(args) => commands::play::handler(args).await,
             #[cfg(all(feature = "instances", feature = "modrinth", feature = "resman-mods"))]
