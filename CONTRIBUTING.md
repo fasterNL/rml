@@ -18,6 +18,7 @@ Thanks for your interest in the project!
   - `run.rs`
   - `play.rs`, `launch_args.rs`, `instance/` — gated behind `#[cfg(feature = "instances")]` (`launch_args.rs` is shared with `run`)
   - `mods/` — `rml mods upgrade`, gated behind `instances`, `modrinth` and `resman-mods`
+  - `crash.rs`, `world/` — gated behind `#[cfg(feature = "instances")]`
   - `login/` — `ely.rs`, `mod.rs` — gated behind `#[cfg(feature = "ely")]`
   - `versions/` — `fetch_list.rs`, `install.rs`, `mod.rs`
   - `modloaders/` — gated behind `#[cfg(any(feature = "fabric", feature = "neoforge"))]`
@@ -64,7 +65,7 @@ The CLI is a thin layer on top of `rmlib`. `rml` must not re-implement launcher 
    | `ely` | `rml login ely …` subcommand; `rml ely …` command; `-e, --ely` flag on `rml run` |
    | `fabric` | `rml modloaders fabric …` subcommands; `--fabric` flag on `rml run` |
    | `neoforge` | `rml modloaders neoforge …` subcommands; `--neoforge` flag on `rml run` |
-   | `instances` | `rml instance …` and `rml play` (on by default; implies `profiles`) |
+   | `instances` | `rml instance …`, `rml play`, `rml crash` and `rml world …` (on by default; implies `profiles`) |
 
    Without a feature, the corresponding command / flag is **absent** from `rml --help`, and the underlying `rmlib` module is not compiled into the binary. `rml --no-default-features` is a minimal launcher: vanilla only, no `login`, no `modloaders`.
 
@@ -186,6 +187,7 @@ Questions and suggestions — in Issues.
   - `run.rs`
   - `play.rs`, `launch_args.rs`, `instance/` — под `#[cfg(feature = "instances")]` (`launch_args.rs` общий с `run`)
   - `mods/` — `rml mods upgrade`, под `instances`, `modrinth` и `resman-mods`
+  - `crash.rs`, `world/` — под `#[cfg(feature = "instances")]`
   - `login/` — `ely.rs`, `mod.rs` — под `#[cfg(feature = "ely")]`
   - `versions/` — `fetch_list.rs`, `install.rs`, `mod.rs`
   - `modloaders/` — под `#[cfg(any(feature = "fabric", feature = "neoforge"))]`

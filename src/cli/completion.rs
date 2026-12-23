@@ -165,6 +165,81 @@ pub fn instance_names(current: &OsStr) -> Vec<CompletionCandidate> {
         .collect()
 }
 
+/// The words typed after `rml world <command>`, without options.
+#[cfg(feature = "instances")]
+fn world_words() -> Vec<String> {
+    let words: Vec<String> = std::env::args_os()
+        .filter_map(|w| w.into_string().ok())
+        .collect();
+    let Some(at) = words.iter().position(|w| w == "world") else {
+        return Vec::new();
+    };
+    let mut found = Vec::new();
+    let mut rest = words.into_iter().skip(at + 2);
+    while let Some(word) = rest.next() {
+        match word.as_str() {
+            "--as" | "--keep" => {
+                rest.next();
+            }
+            _ if word.starts_with('-') => {}
+            _ => found.push(word),
+        }
+    }
+    found
+}
+
+#[cfg(feature = "instances")]
+fn worlds_of(instance: &str) -> Option<rmlib::extra::instances::worlds::Worlds> {
+    let instance = rmlib::extra::instances::Instances::load()
+        .ok()?
+        .get(instance)
+        .ok()?;
+    Some(rmlib::extra::instances::worlds::Worlds::of(&instance))
+}
+
+/// Worlds in `saves` and worlds that only have backups.
+#[cfg(feature = "instances")]
+pub fn world_names_in(
+    worlds: &rmlib::extra::instances::worlds::Worlds,
+    current: &OsStr,
+) -> Vec<CompletionCandidate> {
+    let prefix = current.to_string_lossy();
+    let mut names = worlds.names().unwrap_or_default();
+    names.extend(worlds.backed_up_names().unwrap_or_default());
+    names.sort();
+    names.dedup();
+    names
+        .into_iter()
+        .filter(|name| name.starts_with(prefix.as_ref()))
+        .map(CompletionCandidate::new)
+        .collect()
+}
+
+#[cfg(feature = "instances")]
+pub fn world_names(current: &OsStr) -> Vec<CompletionCandidate> {
+    world_words()
+        .first()
+        .and_then(|instance| worlds_of(instance))
+        .map(|worlds| world_names_in(&worlds, current))
+        .unwrap_or_default()
+}
+
+#[cfg(feature = "instances")]
+pub fn backup_ids(current: &OsStr) -> Vec<CompletionCandidate> {
+    let words = world_words();
+    let [instance, world, ..] = words.as_slice() else {
+        return Vec::new();
+    };
+    let prefix = current.to_string_lossy();
+    worlds_of(instance)
+        .and_then(|worlds| worlds.backups(world).ok())
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|backup| backup.id.starts_with(prefix.as_ref()))
+        .map(|backup| CompletionCandidate::new(backup.id))
+        .collect()
+}
+
 pub fn java_runtimes(current: &OsStr) -> Vec<CompletionCandidate> {
     let prefix = current.to_string_lossy();
     let Ok(paths) = rmlib::core::config::Paths::load() else {

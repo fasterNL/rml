@@ -11,10 +11,14 @@ pub struct ShowArgs {
 }
 
 pub fn handle(args: ShowArgs) {
-    let instance = super::instances()
+    let instances = super::instances();
+    let instance = instances
         .get(&args.name)
         .unwrap_or_else(|e| crate::cli::fail(e));
-    let json = super::json(&instance);
+    let mut json = super::json(&instance);
+    if let Ok(Some(keep)) = instances.world_backup_keep(&args.name) {
+        json["config"]["backup_worlds"] = keep.into();
+    }
     if args.json {
         println!("{json}");
         return;

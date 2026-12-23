@@ -127,6 +127,10 @@ pub async fn handle_cli() -> bool {
             Commands::Play(args) => commands::play::handler(args).await,
             #[cfg(all(feature = "instances", feature = "modrinth", feature = "resman-mods"))]
             Commands::Mods { command } => commands::mods::handle(command).await,
+            #[cfg(feature = "instances")]
+            Commands::Crash(args) => commands::crash::handle(args),
+            #[cfg(feature = "instances")]
+            Commands::World { command } => commands::world::handle(command),
             Commands::Verify(args) => commands::verify::handler(args).await,
             Commands::Login { subcommand } => match subcommand {
                 #[cfg(feature = "ely")]

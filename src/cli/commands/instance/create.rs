@@ -73,6 +73,16 @@ pub struct CreateArgs {
 
     #[arg(long, allow_hyphen_values = true, help = "Additional game arguments")]
     pub game_args: Option<String>,
+
+    #[arg(
+        long,
+        value_name = "KEEP",
+        num_args = 0..=1,
+        default_missing_value = "5",
+        value_parser = clap::value_parser!(u32).range(1..),
+        help = "Back up changed worlds before every launch, keeping KEEP (5) of them"
+    )]
+    pub backup_worlds: Option<u32>,
 }
 
 pub fn handle(args: CreateArgs) {
@@ -102,7 +112,14 @@ pub fn handle(args: CreateArgs) {
         game_args: args.game_args,
         ..Default::default()
     };
-    match super::instances().create(&args.name, &config) {
+    let instances = super::instances();
+    let created = instances.create(&args.name, &config).and_then(|instance| {
+        if let Some(keep) = args.backup_worlds {
+            instances.set_world_backup_keep(&instance.name, Some(keep))?;
+        }
+        Ok(instance)
+    });
+    match created {
         Ok(instance) => println!(
             "{}: created '{}' ({}) in {}",
             Status::Ok.as_colored_str(),

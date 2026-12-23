@@ -54,6 +54,8 @@ nav:
       - Snapshots and rollback: pages/commands/snapshots.md
       - mods upgrade: pages/commands/mods.md
       - play: pages/commands/play.md
+      - crash: pages/commands/crash.md
+      - world: pages/commands/world.md
       - verify: pages/commands/verify.md
       - modrinth: pages/commands/modrinth.md
       - resman:
