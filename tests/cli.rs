@@ -34,6 +34,30 @@ fn help_init_and_errors() {
 }
 
 #[test]
+fn run_creates_the_game_directory() {
+    let root = TempDir::new().unwrap();
+    let version = root.path().join("rml/versions/test");
+    std::fs::create_dir_all(&version).unwrap();
+    std::fs::write(
+        version.join("test.json"),
+        r#"{"id":"test","mainClass":"Main","libraries":[],"assetIndex":{"id":"test"}}"#,
+    )
+    .unwrap();
+    std::fs::write(version.join("test.jar"), "").unwrap();
+    let game = root.path().join(".minecraft");
+
+    run(&root, &["run", "test", "--just-command"], 0);
+    assert!(!game.exists());
+    let java = root.path().join("missing/java");
+    run(&root, &["run", "test", "--java", java.to_str().unwrap()], 1);
+    assert!(game.is_dir());
+
+    std::fs::write(root.path().join("file"), "").unwrap();
+    let output = run(&root, &["run", "test", "--game-path", "file/game"], 1);
+    assert!(String::from_utf8_lossy(&output.stderr).contains("could not create game directory"));
+}
+
+#[test]
 fn java_commands_support_short_json_output() {
     let root = TempDir::new().unwrap();
     let listed = run(&root, &["java", "list", "-j"], 0);

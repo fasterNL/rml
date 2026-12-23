@@ -647,6 +647,15 @@ async fn do_launch(v: LaunchValues, just_command: bool, log_file: Option<PathBuf
         return;
     }
 
+    // Java does not start from a missing directory
+    let game_dir = musutils::fs::expand(&opts.game_path);
+    if let Err(e) = std::fs::create_dir_all(&game_dir) {
+        crate::cli::fail(format!(
+            "could not create game directory {}: {e}",
+            game_dir.display()
+        ));
+    }
+
     eprintln!(
         "{}: starting Java with the selected launch configuration",
         Status::Task.as_colored_str()

@@ -36,7 +36,7 @@ run Minecraft client
 | `--versions <VERSIONS_PATH>` | **Optional.** Path to the versions directory where JSON and client JAR are stored. | Config |
 | `--assets <ASSETS_PATH>` | **Optional.** Path to the assets directory. | Config |
 | `--libs <LIBS_PATH>` | **Optional.** Path to the libraries directory. | Config |
-| `-g, --game-path <GAME_PATH>` | **Optional.** Path to the game directory (working directory for launch). | `~/.minecraft` |
+| `-g, --game-path <GAME_PATH>` | **Optional.** Path to the game directory (working directory for launch). Created if it does not exist. | `~/.minecraft` |
 | `-s, --spawn-path <SPAWN_PATH>` | **Optional.** Path to the directory from which the game is launched. | `GAME_PATH` |
 | `--java <RUNTIME_OR_PATH>` | **Optional.** Runtime name from `rml java list`, executable path, or command on `PATH`. | Installed Java, else a fitting Java on the system, else `java` from `PATH` |
 | `--fabric <FABRIC_VERSION>` | **Optional.** Specify Fabric Loader version to run. Conflicts with `--neoforge`. | — |
