@@ -1,7 +1,7 @@
 # instance
 
 ```sh
-rml instance <create|list|show|edit|clone|delete|install>
+rml instance <create|list|show|edit|clone|delete|install|snapshot|snapshots|snapshot-delete|rollback>
 ```
 
 Instances live in `instances_path` (default `~/rml/instances/<NAME>`). The directory is the game directory: worlds, mods and `rml.json` with the settings are inside. Versions, assets, libraries and Java are shared.
@@ -61,3 +61,7 @@ rml instance install <FILE.mrpack> [--name <NAME>]
 Creates an instance from a Modrinth modpack: its Minecraft version and loader, its mods, then `overrides` and `client-overrides`. The name defaults to the pack name. A pack that needs Forge or Quilt is refused before anything is downloaded, and a failed installation leaves no instance behind. An `rml.json` inside the pack is ignored.
 
 A modpack can contain any mod: install packs only from sources you trust.
+
+## snapshot, rollback
+
+See [snapshots and rollback](snapshots.md) and [mods upgrade](mods.md).

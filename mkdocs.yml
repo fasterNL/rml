@@ -51,6 +51,8 @@ nav:
       - ely: pages/commands/ely.md
       - run: pages/commands/run.md
       - instance: pages/commands/instance.md
+      - Snapshots and rollback: pages/commands/snapshots.md
+      - mods upgrade: pages/commands/mods.md
       - play: pages/commands/play.md
       - verify: pages/commands/verify.md
       - modrinth: pages/commands/modrinth.md

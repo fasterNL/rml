@@ -17,6 +17,7 @@ Thanks for your interest in the project!
   - `init.rs`
   - `run.rs`
   - `play.rs`, `launch_args.rs`, `instance/` — gated behind `#[cfg(feature = "instances")]` (`launch_args.rs` is shared with `run`)
+  - `mods/` — `rml mods upgrade`, gated behind `instances`, `modrinth` and `resman-mods`
   - `login/` — `ely.rs`, `mod.rs` — gated behind `#[cfg(feature = "ely")]`
   - `versions/` — `fetch_list.rs`, `install.rs`, `mod.rs`
   - `modloaders/` — gated behind `#[cfg(any(feature = "fabric", feature = "neoforge"))]`
@@ -184,6 +185,7 @@ Questions and suggestions — in Issues.
   - `init.rs`
   - `run.rs`
   - `play.rs`, `launch_args.rs`, `instance/` — под `#[cfg(feature = "instances")]` (`launch_args.rs` общий с `run`)
+  - `mods/` — `rml mods upgrade`, под `instances`, `modrinth` и `resman-mods`
   - `login/` — `ely.rs`, `mod.rs` — под `#[cfg(feature = "ely")]`
   - `versions/` — `fetch_list.rs`, `install.rs`, `mod.rs`
   - `modloaders/` — под `#[cfg(any(feature = "fabric", feature = "neoforge"))]`
