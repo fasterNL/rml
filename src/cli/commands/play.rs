@@ -143,8 +143,13 @@ pub async fn handler(args: PlayArgs) {
     .await;
     match result {
         Ok(status) if !status.success() => {
+            // A status prints as "exit status: 3": not to be introduced twice
+            let how = match status.code() {
+                Some(code) => format!("status: {code}"),
+                None => status.to_string(),
+            };
             eprintln!(
-                "{}: game process exited with status: {status}",
+                "{}: game process exited with {how}",
                 Status::Err.for_stderr()
             );
             eprintln!(

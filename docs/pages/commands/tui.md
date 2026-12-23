@@ -23,7 +23,11 @@ Changes run in the background, one at a time. Quitting while one runs waits for 
 
 ## Playing
 
-`p` leaves the interface and runs [`rml play`](play.md) on the normal screen, so installation progress and game output look and scroll as they do there, and nothing can draw over the interface. `Ctrl+C` stops the game as usual. When it ends, `Enter` returns to the interface. `P` plays offline.
+`p` leaves the interface and runs [`rml play`](play.md) on the normal screen, so installation progress and game output look and scroll as they do there, and nothing can draw over the interface. `Ctrl+C` stops the game as usual. When it ends, `Enter` returns to the interface. `P` plays offline. The instance's wrapper, environment variables and window size apply, and the time counts towards its playtime, which the details show.
+
+## Closing and signals
+
+Closing the terminal ends the interface, with status 129. `SIGTERM` and `SIGHUP` are passed on to a running game, which is given a few seconds before it is killed; the status is then 128 plus the signal (143 for `SIGTERM`). A change still running gets a few seconds to finish.
 
 ## Keys
 
@@ -33,7 +37,7 @@ Changes run in the background, one at a time. Quitting while one runs waits for 
 | | `j`/`k`, arrows | Move |
 | | `PgUp`/`PgDn` | Move a page |
 | | `g`/`G`, `Home`/`End` | First, last |
-| | `Esc` | Close, cancel, back |
+| | `Esc` | Close, cancel (also a running search), back |
 | | `?` | Help |
 | | `Ctrl+L` | Redraw |
 | | `q`, `Ctrl+C` | Quit |
@@ -65,7 +69,7 @@ In a text field `Ctrl+U` clears it. In the new instance form `Tab` moves between
 
 ## Notes
 
-- Logs show their last 1 MiB. Escape sequences and control characters are removed from logs and from text received from Modrinth, and access tokens are hidden.
+- Logs show their last 1 MiB. Escape sequences and control characters are removed from logs and from text received from Modrinth, and access tokens are hidden, including values after `token=`, `token:`, `session token` and `Bearer`.
 - With `NO_COLOR` set, no colours are used.
 - The terminal has to be at least 30×8; the layout is made for 80×24 and larger.
 - `tui` is a build feature, on by default. It enables `instances`, `modrinth` and `resman-mods`.

@@ -31,6 +31,7 @@ Thanks for your interest in the project!
   - `ui.rs` — drawing
   - `tasks.rs` — calls into `rmlib` on background tasks
   - `terminal.rs` — terminal setup and restore, signals, the event loop, running the game
+  - `process.rs` — noticing a closed terminal and ending a running game; tested on a real pseudo-terminal in `tests/tui_pty.rs`
   - `text.rs` — removing escape sequences and secrets from shown text
   - `tests.rs` — tests of the state, the drawing and the tasks
 - `docs/` — MkDocs documentation (see `mkdocs.yml`).
@@ -207,6 +208,7 @@ Questions and suggestions — in Issues.
   - `ui.rs` — отрисовка
   - `tasks.rs` — вызовы `rmlib` в фоновых задачах
   - `terminal.rs` — настройка и восстановление терминала, сигналы, цикл событий, запуск игры
+  - `process.rs` — обнаружение закрытого терминала и завершение запущенной игры; проверяется на настоящем псевдотерминале в `tests/tui_pty.rs`
   - `text.rs` — удаление escape-последовательностей и секретов из показываемого текста
   - `tests.rs` — тесты состояния, отрисовки и задач
 - `docs/` — документация MkDocs (см. `mkdocs.yml`).
