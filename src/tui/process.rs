@@ -74,7 +74,7 @@ pub fn watch_terminal(stop: std::sync::Arc<std::sync::atomic::AtomicI32>) {
             let changing =
                 RUNNING.load(Ordering::SeqCst) > 0 && gone.elapsed() < Duration::from_secs(2);
             let stuck = last.1.elapsed() > Duration::from_millis(500) && !changing;
-            if stuck || gone.elapsed() > Duration::from_secs(8) {
+            if stuck || gone.elapsed() > Duration::from_secs(15) {
                 std::process::exit(128 + libc::SIGHUP);
             }
         }
@@ -134,36 +134,34 @@ async fn gone(child: &mut tokio::process::Child, others: &[i32], limit: Duration
     }
 }
 
-/// Ends the `rml play` that runs the game. The game is asked first, so that the
-/// launcher sees it end and records the time played; what does not end is killed.
+/// Ends the `rml play` that runs the game. It is asked, and then ends the game
+/// itself and records the time played. Asked again it kills the game; what still
+/// does not end is killed here.
 #[cfg(unix)]
 pub async fn terminate(child: &mut tokio::process::Child) {
     let Some(launcher) = child.id().and_then(|pid| i32::try_from(pid).ok()) else {
         return;
     };
-    let mut game = descendants(launcher);
-    if game.is_empty() {
+    // While installing it dies at once and leaves the installer behind
+    let mut others = descendants(launcher);
+    signal(launcher, libc::SIGTERM);
+    if !gone(child, &[], Duration::from_secs(5)).await {
+        others.extend(descendants(launcher));
         signal(launcher, libc::SIGTERM);
+        if !gone(child, &[], Duration::from_secs(2)).await {
+            others.extend(descendants(launcher));
+            let _ = child.start_kill();
+        }
     }
-    for &pid in &game {
+    for &pid in &others {
         signal(pid, libc::SIGTERM);
     }
-    if gone(child, &game, Duration::from_secs(3)).await {
-        return;
+    if !gone(child, &others, Duration::from_secs(1)).await {
+        for &pid in &others {
+            signal(pid, libc::SIGKILL);
+        }
+        gone(child, &others, Duration::from_secs(1)).await;
     }
-    // It may have gone on to start something else
-    if matches!(child.try_wait(), Ok(None)) {
-        game.extend(descendants(launcher));
-        signal(launcher, libc::SIGTERM);
-    }
-    if gone(child, &game, Duration::from_secs(1)).await {
-        return;
-    }
-    for &pid in &game {
-        signal(pid, libc::SIGKILL);
-    }
-    let _ = child.start_kill();
-    gone(child, &game, Duration::from_secs(1)).await;
 }
 
 #[cfg(not(unix))]

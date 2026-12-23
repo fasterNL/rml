@@ -433,7 +433,7 @@ fn shows_the_state_at_80x24() {
         assert!(text.contains(wanted), "{wanted}\n{text}");
     }
     assert!(colored);
-    assert!(screen(&with_mods(), 80, 24, true).0.contains("[x] a.jar"));
+    assert!(screen(&with_mods(), 80, 24, true).0.contains("[on]  a.jar"));
     let (small, _) = screen(&app(), 20, 5, true);
     assert!(small.contains("Terminal"));
     let mut help = app();
@@ -525,7 +525,17 @@ fn a_long_name_of_a_disabled_mod_is_whole() {
     app.mods.items[0].file = format!("{name}.disabled");
     app.mods.items[0].enabled = false;
     let (text, _) = screen(&app, 80, 24, true);
-    assert!(text.contains(&format!("[ ] {name} ")), "{text}");
+    assert!(text.contains(&format!("[off] {name} ")), "{text}");
+
+    // However long the name and small the screen, the state stays and a cut shows
+    app.mods.items[0].file = format!("{}.jar.disabled", "sodium-fabric-".repeat(9));
+    for (width, height) in [(30, 8), (80, 24), (120, 30)] {
+        app.size = (width, height);
+        let (text, _) = screen(&app, width, height, false);
+        let row = text.lines().find(|l| l.contains("sodium")).unwrap();
+        assert!(row.contains("[off] sodium"), "{text}");
+        assert!(row.contains('…'), "{text}");
+    }
 }
 
 #[tokio::test]

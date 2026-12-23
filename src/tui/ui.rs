@@ -237,17 +237,26 @@ fn list<T>(
     frame.render_stateful_widget(widget, area, &mut state);
 }
 
-/// `text` cut or padded to `width` columns.
+/// `text` cut or padded to `width` columns; what is cut ends with `…`.
 fn column(text: &str, width: usize) -> String {
     let mut out = String::new();
     let mut used = 0;
+    let room = if Line::from(text).width() > width {
+        width.saturating_sub(1)
+    } else {
+        width
+    };
     for c in text.chars() {
         let wide = Span::raw(c.to_string()).width();
-        if used + wide > width {
+        if used + wide > room {
             break;
         }
         out.push(c);
         used += wide;
+    }
+    if room < width {
+        out.push('…');
+        used += 1;
     }
     out.extend(std::iter::repeat_n(' ', width - used));
     out
@@ -296,7 +305,7 @@ fn instances(frame: &mut Frame, app: &App, theme: Theme, area: Rect) {
 
 fn mods(frame: &mut Frame, app: &App, theme: Theme, area: Rect) {
     let inner = usize::from(area.width.saturating_sub(2));
-    // The box says whether a mod is on: the suffix would only cost room
+    // The mark says whether a mod is on: the suffix would only cost room
     let shown = |m: &ModRow| m.file.trim_end_matches(".disabled").to_string();
     let longest = app
         .mods
@@ -305,7 +314,9 @@ fn mods(frame: &mut Frame, app: &App, theme: Theme, area: Rect) {
         .map(|m| Line::from(shown(m)).width())
         .max()
         .unwrap_or(0);
-    let file = longest.min(inner.saturating_sub(16)).max(12);
+    // Mark and version come first: the name takes what they leave
+    let file = longest.min(inner.saturating_sub(17)).max(8);
+    let rest = inner.saturating_sub(6 + file + 1 + 10 + 1);
     let title = match app.selected() {
         Some(row) => format!("Mods of {} ({})", row.name, app.mods.items.len()),
         None => "Mods".into(),
@@ -318,12 +329,12 @@ fn mods(frame: &mut Frame, app: &App, theme: Theme, area: Rect) {
         &app.mods,
         "No mods. Search (3) installs them.",
         |m| {
-            let mark = if m.enabled { "[x]" } else { "[ ]" };
+            let mark = if m.enabled { "[on] " } else { "[off]" };
             let line = Line::from(format!(
                 "{mark} {} {} {}",
                 column(&shown(m), file),
                 column(&m.version, 10),
-                m.name
+                column(&m.name, rest)
             ));
             if m.enabled {
                 line

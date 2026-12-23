@@ -11,7 +11,7 @@ A full-screen interface for instances, their mods, Modrinth and logs. It needs a
 | Screen | What it does |
 | --- | --- |
 | Instances (`1`) | List and details; play, create, copy, delete, snapshot and roll back. |
-| Mods (`2`) | Mods of the selected instance: enable, disable, remove, check and apply upgrades. |
+| Mods (`2`) | Mods of the selected instance, marked `[on]` or `[off]`: enable, disable, remove, check and apply upgrades. |
 | Search (`3`) | Modrinth mods for the instance's Minecraft version and loader; details, install with required dependencies. |
 | Logs (`4`) | `rml-latest.log` and `latest.log`: scroll, follow, search, and the [crash analysis](crash.md) of the last run. |
 
@@ -23,11 +23,11 @@ Changes run in the background, one at a time. Quitting while one runs waits for 
 
 ## Playing
 
-`p` leaves the interface and runs [`rml play`](play.md) on the normal screen, so installation progress and game output look and scroll as they do there, and nothing can draw over the interface. `Ctrl+C` stops the game as usual. When it ends, `Enter` returns to the interface. `P` plays offline. The instance's wrapper, environment variables and window size apply, and the time counts towards its playtime, which the details show.
+`p` leaves the interface and runs [`rml play`](play.md) on the normal screen, so installation progress and game output look and scroll as they do there, and nothing can draw over the interface. `Ctrl+C` stops the game as usual; pressed again, it kills a game that does not end. When it ends, `Enter` returns to the interface. `P` plays offline. The instance's wrapper, environment variables and window size apply, and the time counts towards its playtime, which the details show.
 
 ## Closing and signals
 
-Closing the terminal ends the interface, with status 129. `SIGTERM` and `SIGHUP` are passed on to a running game, which is given a few seconds before it is killed; the status is then 128 plus the signal (143 for `SIGTERM`). A change still running gets a few seconds to finish.
+Closing the terminal ends the interface, with status 129. `SIGTERM` and `SIGHUP` are passed on to a running game, which is given a few seconds before it is killed, and the time played is recorded; the status is then 128 plus the signal (143 for `SIGTERM`). A change still running gets a few seconds to finish.
 
 ## Keys
 

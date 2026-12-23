@@ -181,6 +181,8 @@ async fn play(name: &str, offline: bool, signals: &Signals) -> (Outcome<String>,
             if let Ok(done) = tokio::time::timeout(POLL, child.wait()).await {
                 break match done {
                     Ok(status) if status.success() => Ok(format!("{name} exited")),
+                    // 128 + SIGINT: stopped with Ctrl+C
+                    Ok(status) if status.code() == Some(130) => Ok(format!("{name} stopped")),
                     Ok(status) => Err(format!("{name}: {status}; see the logs (4), c")),
                     Err(e) => Err(e.to_string()),
                 };

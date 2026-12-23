@@ -15,6 +15,20 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use tempfile::TempDir;
 
+/// A shell that runs the tests in the background has `SIGINT` ignored, and `rml`
+/// leaves an ignored signal alone.
+fn default_signals(command: &mut Command) {
+    // SAFETY: only async-signal-safe calls between fork and exec
+    unsafe {
+        command.pre_exec(|| {
+            for signal in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP] {
+                libc::signal(signal, libc::SIG_DFL);
+            }
+            Ok(())
+        });
+    }
+}
+
 struct Home {
     root: TempDir,
     api: String,
@@ -57,6 +71,7 @@ impl Home {
             // Nothing may reach the real service
             .env("RML_MODRINTH_API", &self.api)
             .args(args);
+        default_signals(&mut command);
         command
     }
 
@@ -132,6 +147,13 @@ struct Tui {
 impl Tui {
     /// Without a controlling terminal no `SIGHUP` tells of a closed one.
     fn start(home: &Home, controlling: bool) -> Self {
+        let mut tui = Self::spawn(home, &["tui"], controlling);
+        tui.wait_for("Instances");
+        tui
+    }
+
+    /// `rml` with `args` on a new pseudo-terminal.
+    fn spawn(home: &Home, args: &[&str], controlling: bool) -> Self {
         let (mut master, mut slave) = (0, 0);
         let size = libc::winsize {
             ws_row: 24,
@@ -156,7 +178,7 @@ impl Tui {
             libc::fcntl(slave, libc::F_SETFD, libc::FD_CLOEXEC);
             (File::from_raw_fd(master), File::from_raw_fd(slave))
         };
-        let mut command = home.command(&["tui"]);
+        let mut command = home.command(args);
         command
             .stdin(slave.try_clone().unwrap())
             .stdout(slave.try_clone().unwrap())
@@ -172,13 +194,11 @@ impl Tui {
             });
         }
         let child = command.spawn().unwrap();
-        let mut tui = Self {
+        Self {
             master: Some(master),
             child,
             seen: Vec::new(),
-        };
-        tui.wait_for("Instances");
-        tui
+        }
     }
 
     fn pump(&mut self) {
@@ -342,15 +362,11 @@ fn a_closed_terminal_ends_it_during_a_change() {
     let mut home = Home::new();
     let (api, downloading) = stalling_modrinth();
     home.api = api;
-    home.run(&[
-        "instance",
-        "create",
-        "fun",
-        "--version",
-        "1.21.1",
-        "--fabric",
-        "0.16.0",
-    ]);
+    // Written, not created: `--fabric` is not in every build
+    home.write(
+        "rml/instances/fun/rml.json",
+        r#"{"version_id":"1.21.1","fabric":"0.16.0"}"#,
+    );
     let mut tui = Tui::start(&home, false);
     tui.send("3");
     tui.wait_for("Results");
@@ -400,6 +416,78 @@ fn termination_is_passed_to_the_game_and_the_time_is_kept() {
     let played: serde_json::Value = serde_json::from_slice(&played).unwrap();
     assert_eq!(played["launches"], 1);
     assert!(played["total_seconds"].as_u64() >= Some(1), "{played}");
+}
+
+fn playtime(home: &Home) -> (u64, u64) {
+    let played = home.run(&["instance", "playtime", "fun", "-j"]);
+    let played: serde_json::Value = serde_json::from_slice(&played).unwrap();
+    (
+        played["launches"].as_u64().unwrap(),
+        played["total_seconds"].as_u64().unwrap(),
+    )
+}
+
+/// Starts the game from `args` and lets it run for over a second.
+fn start_game(home: &Home, args: &[&str], controlling: bool) -> (Tui, i32) {
+    let mut tui = Tui::spawn(home, args, controlling);
+    if args == ["tui"] {
+        tui.wait_for("[fun]");
+        tui.send("P");
+    }
+    wait_until("no game", || home.path("pid").is_file());
+    std::thread::sleep(Duration::from_millis(1200));
+    (tui, home.game_pid())
+}
+
+#[test]
+fn closing_the_terminal_keeps_the_time_played() {
+    for args in [&["tui"][..], &["play", "fun", "--offline"]] {
+        for controlling in [false, true] {
+            // Without a controlling terminal nothing tells `play` of it
+            if args != ["tui"] && !controlling {
+                continue;
+            }
+            let home = Home::new();
+            home.endless_game();
+            let (mut tui, game) = start_game(&home, args, controlling);
+            tui.close();
+            assert_eq!(
+                tui.exit(Duration::from_secs(10)).code(),
+                Some(129),
+                "{args:?}"
+            );
+            wait_until("the game still runs", || !alive(game));
+            let (launches, seconds) = playtime(&home);
+            assert_eq!(launches, 1);
+            assert!(seconds >= 1, "{args:?} {controlling}");
+        }
+    }
+}
+
+#[test]
+fn ctrl_c_during_the_game_keeps_the_time_played() {
+    let home = Home::new();
+    home.endless_game();
+    let (mut tui, game) = start_game(&home, &["tui"], true);
+    tui.send("\x03");
+    tui.wait_for("Press Enter");
+    assert!(!alive(game));
+    let (launches, seconds) = playtime(&home);
+    assert_eq!(launches, 1);
+    assert!(seconds >= 1);
+    tui.send("\r");
+    tui.wait_for("stopped");
+    tui.send("q");
+    assert!(tui.exit(SOON).success());
+
+    std::fs::remove_file(home.path("pid")).unwrap();
+    let (mut tui, game) = start_game(&home, &["play", "fun", "--offline"], true);
+    tui.send("\x03");
+    assert_eq!(tui.exit(SOON).code(), Some(130));
+    assert!(!alive(game));
+    let (launches, total) = playtime(&home);
+    assert_eq!(launches, 2);
+    assert!(total > seconds, "{total}");
 }
 
 #[test]

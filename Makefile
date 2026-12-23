@@ -36,6 +36,7 @@ check-all: check-default check-no-default check-ely check-fabric check-neoforge
 	for feature in profiles instances instances,fabric instances,neoforge instances,modrinth modrinth resman resman-mods resman-resourcepacks resman-shaders tui tui,fabric tui,neoforge tui,ely; do cargo check --all-targets --no-default-features --features "$$feature" || exit 1; done
 	cargo test --all-features
 	cargo test --no-default-features
+	cargo test --no-default-features --features tui
 
 check: fmt-check clippy clippy-no-default check-all
 

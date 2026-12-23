@@ -18,6 +18,10 @@ Installs what the [instance](instance.md) is missing (version, mod loader, Java)
 
 The game output is also saved to `<instance>/logs/rml-latest.log`, with the access token masked.
 
+## Signals
+
+On `SIGINT` (`Ctrl+C`), `SIGHUP` (the terminal is closed) and `SIGTERM`, `play` asks the game to end, waits for it, records the time played and exits with 128 plus the signal (130, 129, 143). The same signal again kills the game at once. After `SIGHUP` or `SIGTERM` a game still running 30 seconds later is killed; after one `Ctrl+C` it is waited for, so it can finish saving. A signal ignored when `play` starts, as under `nohup`, stays ignored.
+
 When the game exits with a failure, `play` suggests [`rml crash`](crash.md). The exit code is the game's.
 
 An instance can [back up its worlds](world.md#before-every-launch) before every launch.
