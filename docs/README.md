@@ -15,6 +15,7 @@ Development is ongoing, with a focus on expanding its functionality, providing m
 <br>
 
 <a href="https://musdev13.github.io/rml/"><strong style="font-size:24px">get started -></strong></a><br>
+<a href="https://apponela.github.io/rml-landing/">launcher website</a><br>
 <a href="https://github.com/musdev13/rml/blob/dev/CONTRIBUTING.md">or contribute and make me happy</a>
 <br>:3
 <br><br>

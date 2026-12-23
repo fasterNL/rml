@@ -16,6 +16,7 @@ Development is ongoing, with a focus on expanding its functionality, providing m
 <br>
 
 <a href="pages/getting-started/installation/"><strong style="font-size:24px">get started -></strong></a><br>:3
+<a href="https://apponela.github.io/rml-landing/">launcher website</a><br>
 <br><br>{% include-markdown "components/links.md" %}
 
 </div>
