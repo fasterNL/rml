@@ -30,3 +30,6 @@ serde = { version = "1.0", optional = true }
 serde_json = "1.0.154"
 rpassword = { version = "7.5.4", optional = true }
 tempfile = "3"
+
+[dev-dependencies]
+zip = "9.1"
