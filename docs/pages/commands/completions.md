@@ -42,3 +42,5 @@ and Java runtime names for `run --java`. Minecraft versions and shader packs com
 the configured game directories; Java runtime names come from `runtime_path` and
 detected system installations. Missing or unreadable directories produce no suggestions
 from that source, while other completions continue to work.
+
+Commands themselves, such as [`rml tui`](tui.md), are completed like any other.

@@ -54,6 +54,7 @@ nav:
       - Snapshots and rollback: pages/commands/snapshots.md
       - mods upgrade: pages/commands/mods.md
       - play: pages/commands/play.md
+      - tui: pages/commands/tui.md
       - crash: pages/commands/crash.md
       - world: pages/commands/world.md
       - verify: pages/commands/verify.md
