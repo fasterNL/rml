@@ -338,7 +338,8 @@ fn an_installed_version_still_starts_after_clean() {
         0,
     );
     let unused = home.write("rml/libs/g/unused/1/unused-1.jar", "old");
-    let runtime = home.write("rml/runtime/java-old/.version", "1");
+    let runtime = home.write("rml/runtime/java-runtime-old/.version", "1");
+    home.write("rml/runtime/java-runtime-old/bin/java", "java");
 
     let preview = text(&home.run(&["clean"], 0).stdout);
     assert!(preview.contains("unused-1.jar") && preview.contains("--yes"));
@@ -480,12 +481,14 @@ mod export {
             ("mods/own.jar", "mine"),
             ("config/sub/x.toml", "x=1"),
             ("resourcepacks/r.zip", "pack"),
-            ("options.txt", "fov:90"),
+            ("options.txt", "fov:90\n"),
             ("servers.dat", "servers"),
         ];
         for (path, content) in exported {
             put(path, content);
         }
+        let options = "lastServer:secret.example\nfov:90\nsoundDevice:Alex's headset\n";
+        put("options.txt", options);
         for private in [
             "saves/w/level.dat",
             "logs/latest.log",
@@ -549,6 +552,10 @@ mod export {
             files[0]["hashes"]["sha512"],
             hash::sha512_bytes(b"a.jar").as_str()
         );
+
+        // Only the copy in the pack loses the private lines
+        let kept = std::fs::read(home.path("rml/instances/fun/options.txt")).unwrap();
+        assert_eq!(text(&kept), options);
 
         home.run(&["instance", "install", "fun.mrpack", "--name", "copy"], 0);
         let mut copy = tree(&home.path("rml/instances/copy"));
