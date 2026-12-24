@@ -26,6 +26,8 @@ Run Minecraft client, or start an [instance](instance.md).
 | `--auth-path <DIR>` | Directory holding saved profiles. | Config (`auth_path`) |
 | `--instance <DIR>` | Load launch settings from `<DIR>/rml.json`; `DIR` also becomes `game_path` when unset. | — |
 | `--instance-file <PATH>` | Load launch settings from an explicit JSON file. | — |
+| `--jar <PATH>` | Client JAR to start instead of the installed one, see [files given directly](#jar-and-version-json-as-files). Not with NeoForge. | — |
+| `--version-json <PATH>`, `--json` | Version JSON to use instead of the installed one. | — |
 | `--instance-name <NAME>` | Start this [instance](#starting-an-instance), installing what it is missing. | — |
 | `--instances <DIR>` | Directory holding the instances, for this process. | `instances_path` (config) |
 | `--offline` | Instances only: neither refresh tokens nor install anything. | — |
@@ -387,6 +389,23 @@ Each launch of an instance is [counted](shortcuts.md#playtime).
 ## Signals
 
 For an instance, on `SIGINT` (`Ctrl+C`), `SIGHUP` (the terminal is closed) and `SIGTERM`, `rml run` asks the game to end, waits for it, records the time played and exits with 128 plus the signal (130, 129, 143). The same signal again kills the game at once. After `SIGHUP` or `SIGTERM` a game still running 30 seconds later is killed; after one `Ctrl+C` it is waited for, so it can finish saving. A signal ignored when `rml run` starts, as under `nohup`, stays ignored.
+
+## JAR and version JSON as files
+
+```sh
+rml run --jar my.jar --version-json my.json
+rml run 1.21.1 --jar patched.jar
+rml run --version-json custom.json --fabric 0.16.0
+rml run fun --jar patched.jar      # instance, for this launch only
+```
+
+`--version-json` replaces `versions/<id>/<id>.json`. The version id is the positional one, else the `id` in the JSON, else its file name; it picks the natives (`libs/natives/<id>`) and the loader profile. `inheritsFrom` is looked up in the versions directory.
+
+The client JAR is `--jar`; else, with `--version-json`, the file of the same name ending in `.jar` beside it; else the installed one. `--jar` alone uses the JSON of the version or instance, and without either the `.json` of the same name beside the JAR. NeoForge does not take the game from the JAR, so `--jar` is refused with it and a JAR beside the JSON is not used.
+
+Paths may start with `~` or be relative to the current directory. Nothing is installed or copied for these files; if libraries of the JSON are missing, a warning says so and `rml versions install --version-json <PATH>` installs them. [`rml clean`](clean.md) does not know of libraries used only by such a JSON.
+
+For an instance its own version is installed as usual, then the given files are used for this launch; the Java follows the given JSON. They are not saved, neither by the instance nor by `--instance-output`.
 
 ## Wrapper and environment
 

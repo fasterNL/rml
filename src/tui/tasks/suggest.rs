@@ -151,7 +151,15 @@ fn local(ask: &Ask) -> Vec<Candidate> {
         return servers(dir, ask);
     }
     let mut found: Vec<Candidate> = Vec::new();
+    // These take a file of one kind: the completer would list only the directory
+    // of the interface
+    let only = match ask.id.as_str() {
+        "jar" if ask.command == "run" => Some("jar"),
+        "version_json" if ask.command == "run" => Some("json"),
+        _ => None,
+    };
     if let Some(completer) = &ask.completer
+        && only.is_none()
         && ask.about.is_empty()
     {
         for candidate in completer.0.complete(OsStr::new("")) {
@@ -162,7 +170,7 @@ fn local(ask: &Ask) -> Vec<Candidate> {
     }
     // A runtime has a name; files are for those who start to write a path
     if ask.path && (found.is_empty() || !ask.about.is_empty()) {
-        found.extend(files(ask));
+        found.extend(files(ask, only));
     }
     found
 }
@@ -188,8 +196,9 @@ fn worlds(dir: &std::path::Path, ask: &Ask) -> Vec<Candidate> {
     found
 }
 
-/// The entries of the typed directory, directories first.
-fn files(ask: &Ask) -> Vec<Candidate> {
+/// The entries of the typed directory, directories first; of the files, only
+/// those with the extension `only`.
+fn files(ask: &Ask, only: Option<&str>) -> Vec<Candidate> {
     let mut typed = ask.about.clone();
     let game = ask.game_dir.as_deref();
     // Where the files of these commands are
@@ -222,7 +231,13 @@ fn files(ask: &Ask) -> Vec<Candidate> {
         .filter_map(|entry| {
             let name = entry.file_name().into_string().ok()?;
             let is_dir = entry.path().is_dir();
-            (!name.starts_with('.') && (is_dir || !ask.directory)).then_some((is_dir, name))
+            let wanted = only.is_none_or(|only| {
+                std::path::Path::new(&name)
+                    .extension()
+                    .is_some_and(|e| e == only)
+            });
+            let shown = is_dir || (!ask.directory && wanted);
+            (!name.starts_with('.') && shown).then_some((is_dir, name))
         })
         .collect();
     found.sort_by(|a, b| (!a.0, &a.1).cmp(&(!b.0, &b.1)));

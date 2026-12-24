@@ -1,8 +1,23 @@
-use clap_complete::engine::CompletionCandidate;
+use clap_complete::engine::{CompletionCandidate, PathCompleter, ValueCompleter};
 use std::ffi::OsStr;
 use std::path::Path;
 
 /// Return installed Minecraft version IDs matching the current shell word.
+/// Files with this extension, and the directories on the way to them.
+fn files_of(extension: &'static str, current: &OsStr) -> Vec<CompletionCandidate> {
+    PathCompleter::any()
+        .filter(move |path| path.is_file() && path.extension().is_some_and(|e| e == extension))
+        .complete(current)
+}
+
+pub fn jar_files(current: &OsStr) -> Vec<CompletionCandidate> {
+    files_of("jar", current)
+}
+
+pub fn json_files(current: &OsStr) -> Vec<CompletionCandidate> {
+    files_of("json", current)
+}
+
 pub fn installed_versions_in(versions_dir: &Path, current: &OsStr) -> Vec<CompletionCandidate> {
     let prefix = current.to_string_lossy();
     let Ok(entries) = std::fs::read_dir(versions_dir) else {

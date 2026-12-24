@@ -4,10 +4,12 @@
 mod instance;
 mod version;
 
-use std::path::PathBuf;
+use std::io::Write;
+use std::path::{Path, PathBuf};
 
 use clap::Args;
 use clap_complete::engine::ArgValueCompleter;
+use musutils::types::Status;
 #[cfg(feature = "profiles")]
 use rmlib::extra::profiles::InstanceConfig;
 
@@ -51,6 +53,23 @@ pub struct RunArgs {
         help = "Instances only: neither refresh tokens nor install anything"
     )]
     pub offline: bool,
+
+    #[arg(
+        long,
+        value_name = "PATH",
+        help = "Client JAR to start instead of the installed one, for this launch",
+        add = ArgValueCompleter::new(crate::cli::completion::jar_files)
+    )]
+    pub jar: Option<PathBuf>,
+
+    #[arg(
+        long,
+        visible_alias = "json",
+        value_name = "PATH",
+        help = "Version JSON to use instead of the installed one; a JAR of the same name beside it is used too",
+        add = ArgValueCompleter::new(crate::cli::completion::json_files)
+    )]
+    pub version_json: Option<PathBuf>,
 
     #[arg(
         short,
@@ -292,6 +311,42 @@ pub async fn handler(args: RunArgs) {
         instance::check_target(&args);
     }
     version::run(args).await;
+}
+
+/// A path of the flags as the library takes it.
+fn file_arg(path: Option<&Path>) -> Option<String> {
+    path.map(|path| match path.to_str() {
+        Some(path) => path.to_string(),
+        None => crate::cli::fail(format!("path is not UTF-8: {}", path.display())),
+    })
+}
+
+/// A name or path as one shell word.
+fn quoted(word: &str) -> String {
+    if word
+        .chars()
+        .all(|c| c.is_alphanumeric() || "-_./".contains(c))
+    {
+        word.to_string()
+    } else if cfg!(windows) {
+        format!("\"{word}\"")
+    } else {
+        format!("'{}'", word.replace('\'', r"'\''"))
+    }
+}
+
+/// A plain run leaves out what is not on disk without a word.
+fn warn_missing_libraries(version_json: &str, libs: &str) {
+    // A file that cannot be read stops the launch itself
+    let Ok(missing @ 1..) = rmlib::core::run::missing_libraries(version_json, libs) else {
+        return;
+    };
+    let _ = writeln!(
+        std::io::stderr(),
+        "{}: {missing} libraries of {version_json} are missing; run `rml versions install --version-json {}`",
+        Status::Warn.for_stderr(),
+        quoted(version_json)
+    );
 }
 
 /// What the flags say, over the settings of an instance or a file.
