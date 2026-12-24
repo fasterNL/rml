@@ -759,13 +759,28 @@ impl Ui<'_> {
     pub(super) fn settings(&self, frame: &mut Frame, area: Rect) {
         let list = &self.app.settings;
         let (left, right) = halves(area, 70, 60);
-        let inner = self.panel(frame, left, "Directories · paths.json");
+        let inner = self.panel(
+            frame,
+            left,
+            &format!(
+                "Directories · {} theme · effects {}",
+                super::theme_name(self.app.theme_index),
+                if self.app.background_effects {
+                    "on"
+                } else {
+                    "off"
+                }
+            ),
+        );
         if self.nothing(frame, inner, list, "Nothing to configure", "") {
             return;
         }
         self.cards(frame, inner, list, |row| {
+            let theme_row = row.key == "theme";
             let badge = if row.overridden {
                 self.theme.badge("this session", Tone::Special)
+            } else if theme_row {
+                self.theme.badge("appearance", Tone::Special)
             } else if row.configured == row.default {
                 self.theme.badge("default", Tone::Quiet)
             } else {
@@ -778,7 +793,14 @@ impl Ui<'_> {
             Card {
                 title: row.about.into(),
                 right,
-                sub: row.effective.clone(),
+                sub: if theme_row {
+                    format!(
+                        "{} · Enter to choose",
+                        super::theme_name(self.app.theme_index)
+                    )
+                } else {
+                    row.effective.clone()
+                },
                 ..Card::default()
             }
         });
@@ -786,6 +808,21 @@ impl Ui<'_> {
             return;
         };
         let inner = self.panel(frame, right, "Details");
+        if row.key == "theme" {
+            let theme_dir = musutils::fs::config::config_dir("rml").join("themes");
+            let facts = vec![
+                (
+                    "Preview",
+                    super::theme_name(self.app.theme_index).to_owned(),
+                ),
+                ("Theme files", theme_dir.display().to_string()),
+            ];
+            let mut body = self.facts(&facts, self.room(inner));
+            body.push(Line::default());
+            body.extend(wrap("Select this row and press Enter to preview themes. Enter applies the preview; Esc discards it.", self.room(inner)).into_iter().map(|line| Line::styled(line, self.theme.dim())));
+            self.details(frame, inner, None, row.about, Vec::new(), body);
+            return;
+        }
         let state = match (row.writable, row.exists) {
             (false, _) => "not writable",
             (true, true) => "there, writable",

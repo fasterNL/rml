@@ -2,6 +2,7 @@
 // See LICENSE file for full license text.
 
 mod cli;
+mod themes;
 #[cfg(feature = "tui")]
 mod tui;
 

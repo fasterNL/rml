@@ -13,7 +13,7 @@ pub fn rows() -> Outcome<Vec<SettingRow>> {
     let stored = Paths::configured().map_err(error)?;
     let instances = configured_instances_path().map_err(error)?;
     let over = path_overrides();
-    Ok(PATH_KEYS
+    let mut rows: Vec<SettingRow> = PATH_KEYS
         .into_iter()
         .map(|key| {
             let (configured, given, about) = match key {
@@ -47,7 +47,18 @@ pub fn rows() -> Outcome<Vec<SettingRow>> {
                     .is_some_and(|dir| dir.is_dir() && tempfile::tempfile_in(dir).is_ok()),
             }
         })
-        .collect())
+        .collect();
+    rows.push(SettingRow {
+        key: "theme",
+        about: "Launcher theme",
+        configured: "theme files in rml/themes".into(),
+        effective: "choose a theme".into(),
+        default: "Meadow".into(),
+        overridden: false,
+        exists: true,
+        writable: true,
+    });
+    Ok(rows)
 }
 
 pub fn set(key: &str, value: Option<&str>) -> Outcome<String> {
@@ -65,4 +76,23 @@ pub fn set(key: &str, value: Option<&str>) -> Outcome<String> {
         Some(value) => format!("saved {key} = {}", sanitize(&value)),
         None => format!("{key} is the default again"),
     })
+}
+
+pub fn save_theme(name: &str) -> Outcome<String> {
+    let path = musutils::fs::config::config_path("rml", "tui.json");
+    let mut value: serde_json::Value = std::fs::read(&path)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .filter(serde_json::Value::is_object)
+        .unwrap_or_else(|| serde_json::json!({}));
+    value["theme"] = serde_json::Value::String(name.into());
+    if let Some(object) = value.as_object_mut() {
+        object.remove("palette");
+    }
+    let text = serde_json::to_vec_pretty(&value).map_err(error)?;
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(error)?;
+    }
+    musutils::fs::write_atomic(path, text).map_err(error)?;
+    Ok(format!("theme saved: {name}"))
 }

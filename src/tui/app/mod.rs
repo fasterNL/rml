@@ -98,6 +98,9 @@ pub struct App {
     pub fetching: Option<String>,
     pub size: (u16, u16),
     pub spinner: usize,
+    pub animation: usize,
+    pub theme_index: usize,
+    pub background_effects: bool,
     pub offline: bool,
     wanted: Option<Wanted>,
     /// The library was read once.
@@ -128,6 +131,9 @@ impl Default for App {
             fetching: None,
             size: (80, 24),
             spinner: 0,
+            animation: 0,
+            theme_index: 0,
+            background_effects: true,
             offline: false,
             wanted: None,
             started: false,
@@ -487,6 +493,23 @@ impl App {
                     } else {
                         self.overlay = Overlay::Console;
                     }
+                    return Vec::new();
+                }
+                KeyCode::Char('C') => {
+                    self.theme_index = (self.theme_index + 1) % super::ui::theme_count();
+                    self.info(format!(
+                        "theme: {}",
+                        super::ui::theme_name(self.theme_index)
+                    ));
+                    return Vec::new();
+                }
+                KeyCode::Char('B') => {
+                    self.background_effects = !self.background_effects;
+                    self.info(if self.background_effects {
+                        "background effects on"
+                    } else {
+                        "background effects off"
+                    });
                     return Vec::new();
                 }
                 KeyCode::Char(c @ '1'..='8') => {

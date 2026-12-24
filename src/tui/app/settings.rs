@@ -5,6 +5,33 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use super::*;
 
 impl App {
+    fn open_theme_picker(&mut self) {
+        let items = (0..super::super::ui::theme_count())
+            .map(|index| (super::super::ui::theme_name(index), Act::Theme(index)))
+            .map(|(label, act)| MenuItem {
+                label: label.into(),
+                act,
+            })
+            .collect();
+        let mut list = List::of(items);
+        list.select(self.theme_index);
+        self.overlay = Overlay::ThemePicker {
+            list,
+            original: self.theme_index,
+        };
+    }
+
+    pub(super) fn choose_theme(&mut self, index: usize) -> Vec<Effect> {
+        if index >= super::super::ui::theme_count() {
+            self.error("that theme is no longer available");
+            return Vec::new();
+        }
+        self.theme_index = index;
+        let name = super::super::ui::theme_name(index).to_owned();
+        self.info(format!("theme: {name}"));
+        vec![Effect::SaveTheme(name)]
+    }
+
     pub(super) fn load_settings(&mut self) -> Vec<Effect> {
         self.requests.settings = self.next();
         self.settings.loading = true;
@@ -34,7 +61,7 @@ impl App {
 
     pub(super) fn settings_key(&mut self, key: KeyEvent) -> Vec<Effect> {
         // Six rows need no filter
-        if key.code != KeyCode::Char('/') && self.settings.key(key, 6) {
+        if key.code != KeyCode::Char('/') && self.settings.key(key, 7) {
             return Vec::new();
         }
         match key.code {
@@ -58,6 +85,13 @@ impl App {
         let Some(row) = self.settings.current().cloned() else {
             return self.other_key(key.code);
         };
+        if row.key == "theme" {
+            match key.code {
+                KeyCode::Enter => self.open_theme_picker(),
+                _ => return self.other_key(key.code),
+            }
+            return Vec::new();
+        }
         match key.code {
             KeyCode::Enter | KeyCode::Char('e') => {
                 self.overlay = Overlay::Prompt {

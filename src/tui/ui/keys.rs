@@ -6,6 +6,8 @@ use super::super::form::{Kind, Value};
 type Keys = &'static [(&'static str, &'static str)];
 
 const EVERYWHERE: Keys = &[
+    ("C", "cycle the launcher theme"),
+    ("B", "toggle background effects"),
     ("1-8, Tab", "switch screen"),
     ("j/k, arrows", "move"),
     ("PgUp/PgDn", "move a page"),
@@ -93,7 +95,7 @@ fn screen_keys(screen: Screen) -> Keys {
             ("R", "reload"),
         ],
         Screen::Settings => &[
-            ("e, Enter", "change a directory"),
+            ("Enter", "choose theme / change directory"),
             ("u", "back to the default"),
             ("w", "keep a directory given for this session"),
             ("R", "reload"),
@@ -168,6 +170,11 @@ pub fn hints(app: &App) -> Keys {
         Overlay::Plan(view) if !view.empty && !view.blocked => &[("y", "apply"), ("n", "cancel")],
         Overlay::Plan(_) | Overlay::Help(_) => &[("j/k", "scroll"), ("Esc", "close")],
         Overlay::Menu { .. } => &[("Enter", "open"), ("/", "find"), ("Esc", "close")],
+        Overlay::ThemePicker { .. } => &[
+            ("j/k, arrows", "preview theme"),
+            ("Enter", "apply theme"),
+            ("Esc", "discard preview"),
+        ],
         Overlay::Form(form) | Overlay::Filters(form) => {
             let run = matches!(app.overlay, Overlay::Form(_));
             let chosen = matches!(
@@ -352,7 +359,7 @@ pub fn hints(app: &App) -> Keys {
                 ("?", "help"),
             ],
             Screen::Settings => &[
-                ("e", "change"),
+                ("Enter", "theme / change"),
                 ("u", "default"),
                 ("w", "keep"),
                 ("m", "more"),

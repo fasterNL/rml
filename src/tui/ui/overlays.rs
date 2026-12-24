@@ -94,6 +94,11 @@ impl Ui<'_> {
             Overlay::Menu { title, list } => {
                 self.choose(frame, area, title, list, |item| item.label.clone());
             }
+            Overlay::ThemePicker { list, .. } => {
+                self.choose(frame, area, "Launcher themes · preview", list, |item| {
+                    item.label.clone()
+                });
+            }
             Overlay::Project(view) => self.project(frame, area, view),
             Overlay::Plan(view) => {
                 let tone = if view.blocked {

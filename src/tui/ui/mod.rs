@@ -17,7 +17,7 @@ use super::images::Images;
 use widgets::{cut, split_top, width};
 
 pub use keys::help;
-pub use theme::{Colors, Theme, Tone};
+pub use theme::{Colors, Theme, Tone, theme_count, theme_name};
 #[cfg(test)]
 pub use widgets::{cut as cut_text, wrap as wrap_text};
 
@@ -32,6 +32,7 @@ pub struct Ui<'a> {
 }
 
 pub fn draw(frame: &mut Frame, app: &App, theme: Theme, images: &Images) {
+    let theme = theme.with_theme(app.theme_index);
     let area = frame.area();
     if area.width < MIN_SIZE.0 || area.height < MIN_SIZE.1 {
         let text = format!(
@@ -84,6 +85,28 @@ pub fn draw(frame: &mut Frame, app: &App, theme: Theme, images: &Images) {
     ui.overlay(frame, body);
     ui.status(frame, status);
     ui.hints(frame, hints);
+    if app.background_effects && theme.colors != Colors::None {
+        let glyphs = ['·', '✦', '⋆', '·', '✧', '∘'];
+        for n in 0..28usize {
+            let width = usize::from(area.width.max(1));
+            let height = usize::from(area.height.max(1));
+            let x = area.x + ((n * 37 + app.animation / (n % 5 + 2)) % width) as u16;
+            let y = area.y + ((n * 17 + app.animation / (n % 7 + 4)) % height) as u16;
+            let buffer = frame.buffer_mut();
+            if buffer[(x, y)].symbol() != " " {
+                continue;
+            }
+            let style = theme
+                .role("background_effects")
+                .add_modifier(ratatui::style::Modifier::DIM);
+            buffer.set_string(
+                x,
+                y,
+                glyphs[(n + app.animation / (n % 4 + 4)) % glyphs.len()].to_string(),
+                style,
+            );
+        }
+    }
 }
 
 impl Ui<'_> {
@@ -104,7 +127,7 @@ impl Ui<'_> {
         let air = if long(short) + 7 <= room { " " } else { "" };
         let mut spans = Vec::new();
         if with_brand {
-            spans.push(Span::styled(brand, self.theme.strong(Tone::Accent)));
+            spans.push(Span::styled(brand, self.theme.brand()));
             spans.push(Span::raw(" "));
         }
         for (i, screen) in Screen::ALL.into_iter().enumerate() {
@@ -115,12 +138,12 @@ impl Ui<'_> {
                 spans.push(Span::styled(text, self.theme.active()));
                 continue;
             }
-            spans.push(Span::styled(
-                format!(" {number}"),
-                self.theme.tone(Tone::Accent),
-            ));
+            spans.push(Span::styled(format!(" {number}"), self.theme.tab()));
             spans.push(if all {
-                Span::styled(format!(" {}{air}", title(screen, short)), self.theme.dim())
+                Span::styled(
+                    format!(" {}{air}", title(screen, short)),
+                    self.theme.role("tabs"),
+                )
             } else {
                 Span::raw("")
             });
@@ -175,24 +198,31 @@ impl Ui<'_> {
 
     fn status(&self, frame: &mut Frame, area: Rect) {
         let app = self.app;
-        let (mark, tone) = if app.busy() {
-            (self.spinner(), Tone::Info)
+        let (mark, mark_style, text_style) = if app.busy() {
+            let style = self
+                .theme
+                .role("info")
+                .add_modifier(ratatui::style::Modifier::BOLD);
+            (self.spinner(), style, self.theme.role("info"))
         } else if app.status.error {
-            ("✗", Tone::Bad)
+            let style = self
+                .theme
+                .role("error")
+                .add_modifier(ratatui::style::Modifier::BOLD);
+            ("✗", style, self.theme.role("error"))
         } else if app.status.text.is_empty() {
-            (" ", Tone::Quiet)
+            (" ", self.theme.dim(), self.theme.dim())
         } else {
-            ("✓", Tone::Accent)
-        };
-        let text_tone = if app.status.error {
-            Tone::Bad
-        } else {
-            Tone::Accent
+            let style = self
+                .theme
+                .role("success")
+                .add_modifier(ratatui::style::Modifier::BOLD);
+            ("✓", style, self.theme.role("success"))
         };
         let room = usize::from(area.width).saturating_sub(3);
         let line = Line::from(vec![
-            Span::styled(format!(" {mark} "), self.theme.strong(tone)),
-            Span::styled(cut(&app.status.text, room), self.theme.tone(text_tone)),
+            Span::styled(format!(" {mark} "), mark_style),
+            Span::styled(cut(&app.status.text, room), text_style),
         ]);
         frame.render_widget(Paragraph::new(line), area);
     }
@@ -207,8 +237,11 @@ impl Ui<'_> {
                 continue;
             }
             used += wide;
-            spans.push(Span::styled(*key, self.theme.strong(Tone::Accent)));
-            spans.push(Span::styled(format!(" {what}   "), self.theme.dim()));
+            spans.push(Span::styled(*key, self.theme.hint()));
+            spans.push(Span::styled(
+                format!(" {what}   "),
+                self.theme.role("hints"),
+            ));
         }
         frame.render_widget(Paragraph::new(Line::from(spans)), area);
     }

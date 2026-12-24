@@ -393,6 +393,7 @@ impl Tasks {
             }
             Effect::LoadSettings(n) => self.read(move |r| Reply::Settings(n, r), settings::rows),
             Effect::SetPath(key, value) => self.job(move || settings::set(key, value.as_deref())),
+            Effect::SaveTheme(name) => self.job(move || settings::save_theme(&name)),
             Effect::LoadLog(n, dir, source, stamp) => self.read(
                 move |r| Reply::Log(n, r),
                 move || logs::load(&dir, source, stamp),

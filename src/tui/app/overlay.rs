@@ -190,12 +190,39 @@ impl App {
                             self.open_form(path, &extra)
                         }
                         Act::Exec(command) => self.exec(command),
+                        Act::Theme(index) => self.choose_theme(index),
                     },
                     _ => {
                         self.overlay = Overlay::Menu { title, list };
                         Vec::new()
                     }
                 }
+            }
+            Overlay::ThemePicker { mut list, original } => {
+                match code {
+                    KeyCode::Esc | KeyCode::Char('q') => {
+                        self.theme_index = original;
+                        return Vec::new();
+                    }
+                    KeyCode::Enter => {
+                        let index = list.current().and_then(|item| match &item.act {
+                            Act::Theme(index) => Some(*index),
+                            _ => None,
+                        });
+                        if let Some(index) = index {
+                            return self.choose_theme(index);
+                        }
+                    }
+                    _ => {}
+                }
+                if list.key(key, page)
+                    && let Some(item) = list.current()
+                    && let Act::Theme(index) = &item.act
+                {
+                    self.theme_index = *index;
+                }
+                self.overlay = Overlay::ThemePicker { list, original };
+                Vec::new()
             }
             Overlay::Form(mut form) => match code {
                 KeyCode::Esc => {

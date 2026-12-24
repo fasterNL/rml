@@ -1,0 +1,20 @@
+{
+  "name": "Meadow",
+  "roles": {
+    "tabs": "#78b89a",
+    "brand": "#e6f0c7",
+    "hints": "#a5b89b",
+    "components": "#8fc7a0",
+    "panel_title": "#c1df9a",
+    "panel_border": "#557d68",
+    "selection": "#b9d98c",
+    "background_effects": "#4d8d6a",
+    "accent": "#91c98e",
+    "info": "#88c5c0",
+    "warning": "#e4c476",
+    "error": "#dc8580",
+    "success": "#8fcb91",
+    "special": "#c6c98c",
+    "quiet": "#929f91"
+  }
+}

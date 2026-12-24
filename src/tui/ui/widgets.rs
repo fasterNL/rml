@@ -153,7 +153,10 @@ impl Ui<'_> {
     /// A panel with a plain title; what is inside it.
     pub fn panel(&self, frame: &mut Frame, area: Rect, title: &str) -> Rect {
         let title = cut(title, usize::from(area.width.saturating_sub(4)));
-        let title = Line::styled(format!(" {title} "), self.theme.strong(Tone::Accent));
+        let title = Line::styled(
+            format!(" {title} "),
+            self.theme.role("panel_title").add_modifier(Modifier::BOLD),
+        );
         self.framed(frame, area, title)
     }
 
@@ -171,20 +174,19 @@ impl Ui<'_> {
         if all + 4 > usize::from(room) {
             let name = names.get(at).copied().unwrap_or("");
             let name = cut(name, usize::from(room.saturating_sub(10)));
-            spans.push(Span::styled("‹ ", self.theme.dim()));
-            spans.push(Span::styled(name, self.theme.strong(Tone::Accent)));
-            spans.push(Span::styled(" › ", self.theme.dim()));
+            spans.push(Span::styled("‹ ", self.theme.role("tabs")));
+            spans.push(Span::styled(name, self.theme.tab()));
+            spans.push(Span::styled(" › ", self.theme.role("tabs")));
             return Line::from(spans);
         }
         for (i, name) in names.iter().enumerate() {
             if i > 0 {
-                spans.push(Span::styled(" │ ", self.theme.border()));
+                spans.push(Span::styled(" │ ", self.theme.component()));
             }
             let style = if i == at {
-                let style = self.theme.strong(Tone::Accent);
-                style.add_modifier(Modifier::UNDERLINED)
+                self.theme.tab().add_modifier(Modifier::UNDERLINED)
             } else {
-                self.theme.dim()
+                self.theme.role("tabs")
             };
             spans.push(Span::styled(name.to_string(), style));
         }

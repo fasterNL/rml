@@ -1,0 +1,20 @@
+{
+  "name": "Ember",
+  "roles": {
+    "tabs": "#e98b62",
+    "brand": "#ffe0b2",
+    "hints": "#c9a18a",
+    "components": "#f2aa72",
+    "panel_title": "#ffd0a1",
+    "panel_border": "#805c52",
+    "selection": "#f4bd83",
+    "background_effects": "#a84e3c",
+    "accent": "#ff9b62",
+    "info": "#91bdc4",
+    "warning": "#f2c36b",
+    "error": "#ec7770",
+    "success": "#a8c58a",
+    "special": "#e7a1a0",
+    "quiet": "#a7978f"
+  }
+}

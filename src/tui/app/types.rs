@@ -510,6 +510,7 @@ pub enum Act {
     /// Opens the form of a command, with these arguments filled in.
     Form(&'static str, Vec<(&'static str, String)>),
     Exec(Invocation),
+    Theme(usize),
 }
 
 #[derive(Debug, Clone)]
@@ -564,6 +565,10 @@ pub enum Overlay {
     Menu {
         title: String,
         list: List<MenuItem>,
+    },
+    ThemePicker {
+        list: List<MenuItem>,
+        original: usize,
     },
     Form(Box<Form>),
     /// The filters of the search, as the arguments of `rml modrinth search`.
@@ -691,6 +696,7 @@ pub enum Effect {
     LoadSkins(u64, SkinSource, u32, Vec<std::ffi::OsString>),
     LoadSettings(u64),
     SetPath(&'static str, Option<String>),
+    SaveTheme(String),
     LoadLog(u64, PathBuf, LogSource, Option<Stamp>),
     Crash(u64, Target),
     /// Run `rml` in the background and show its output.

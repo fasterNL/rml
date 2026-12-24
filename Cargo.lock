@@ -1605,7 +1605,7 @@ dependencies = [
 
 [[package]]
 name = "musutils"
-version = "0.8.1"
+version = "0.8.2"
 dependencies = [
  "home",
  "reqwest",
@@ -2259,7 +2259,7 @@ dependencies = [
 
 [[package]]
 name = "rml"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "clap",
  "clap_complete",
@@ -2281,7 +2281,7 @@ dependencies = [
 
 [[package]]
 name = "rmlib"
-version = "0.17.0"
+version = "0.17.1"
 dependencies = [
  "aes",
  "aes-gcm",

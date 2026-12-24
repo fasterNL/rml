@@ -32,12 +32,49 @@ A missing `--instances` directory is created after a `y`.
 | Versions (`4`) | Minecraft versions, mod loaders and Java: install, verify, remove |
 | Accounts (`5`) | **Game accounts**: Microsoft and Ely.by, to play with. **Skin site login**: the separate login of the website ely.by, used only for **Skins**; it shows the skin you wear, as does `w` on **Skins**. There `f` searches by tag, kind, colour, model or uploader and lists what it finds, `Esc` ends the search, and `v` shows the skin with or without its outer layer |
 | Logs (`6`) | `rml-latest.log`, `latest.log`, the newest crash report and the [crash analysis](crash.md) |
-| Settings (`7`) | The directories of `paths.json`. Changing one does not move its files |
+| Settings (`7`) | The directories of `paths.json` and launcher theme selection |
 | Commands (`8`) | A form for every command of `rml`, with all its arguments |
 
 Parts that this build of `rml` does not have are left out.
 
 `~/.minecraft` is listed if it exists; `a` adds other directories. The list is kept in `tui.json` in the configuration directory of `rml`; `d` takes a directory off it and leaves its files alone.
+
+`rml init` installs sample themes into `rml/themes` in the configuration directory. Each JSON file can define every UI role independently: tabs, brand, hints, components, panel titles and borders, selection, background effects, status colors and more. A file with one `color` field makes a monochrome theme. Add or edit files in that folder to make themes; Settings has a dedicated **Launcher theme** row. Enter opens the theme list, moving through it previews each theme immediately, Enter applies and saves the preview, and Esc discards it. `C` remains a quick session switch; `B` toggles background effects. The active theme and effect preference are stored in `tui.json`:
+
+```json
+{
+  "theme": "Ocean",
+  "background_effects": true,
+  "directories": []
+}
+```
+
+For a multicolour theme, put per-role colors in a file such as `rml/themes/neon.json`:
+
+```json
+{
+  "name": "Neon",
+  "roles": {
+    "tabs": "#ff5d8f",
+    "brand": "#ffd166",
+    "hints": "#4ecdc4",
+    "components": "#9b5de5",
+    "panel_title": "#00bbf9",
+    "panel_border": "#526a9e",
+    "selection": "#f15bb5",
+    "background_effects": "#fee440",
+    "accent": "#ff9d5c",
+    "info": "#4cc9f0",
+    "warning": "#f4a261",
+    "error": "#ef476f",
+    "success": "#80ed99",
+    "special": "#e879f9",
+    "quiet": "#a7b0c0"
+  }
+}
+```
+
+Custom colours are converted to the nearest terminal colour when 24-bit colour is unavailable.
 
 `i` on a project lists its versions for the selected instance or directory, with the newest release selected; `Enter` installs the chosen one. If another version of the mod is installed, it is replaced, also by an older one.
 
@@ -85,3 +122,5 @@ Icons, screenshots and skins need a terminal with 24-bit colour. At the start th
 | `Esc` | Close, cancel, back |
 | `Ctrl+L` | Redraw |
 | `q`, `Ctrl+C` | Quit |
+| `C` | Quick switch the launcher theme |
+| `B` | Toggle animated background effects |

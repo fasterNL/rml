@@ -35,6 +35,7 @@ use super::ui::{Colors, Theme, draw};
 
 const POLL: Duration = Duration::from_millis(30);
 const TICK: Duration = Duration::from_millis(300);
+const ANIMATION_FRAME: Duration = Duration::from_millis(40);
 
 /// Whether the terminal is in our state and has to be restored.
 static ACTIVE: AtomicBool = AtomicBool::new(false);
@@ -267,6 +268,8 @@ async fn event_loop(
     session: &mut Session,
     start: Start,
     signals: &Signals,
+    theme_index: usize,
+    background_effects: bool,
 ) -> std::io::Result<()> {
     let Session {
         tasks,
@@ -276,10 +279,13 @@ async fn event_loop(
         theme,
     } = session;
     let mut app = App::default();
+    app.theme_index = theme_index;
+    app.background_effects = background_effects;
     let size = terminal.size()?;
     app.size = (size.width, size.height);
     let mut effects = app.start(start);
     let mut ticked = Instant::now();
+    let mut animated = Instant::now();
     let mut changed = true;
     loop {
         for effect in std::mem::take(&mut effects) {
@@ -364,6 +370,11 @@ async fn event_loop(
             effects.extend(app.tick());
             changed = true;
         }
+        if app.background_effects && animated.elapsed() >= ANIMATION_FRAME {
+            animated = Instant::now();
+            app.animation = app.animation.wrapping_add(1);
+            changed = true;
+        }
     }
 }
 
@@ -397,7 +408,8 @@ pub async fn run(args: TuiArgs) {
     }
     let start = start(&args);
     let env = |name: &str| std::env::var(name).ok();
-    let theme = Theme::from_env(env);
+    let mut theme = Theme::from_env(env);
+    let (theme_index, background_effects) = theme.load_theme_config();
     // Pictures are made of colours, and need all of them
     let picker = (!args.no_images && theme.colors == Colors::True).then(|| {
         let answers = probe::ask();
@@ -422,7 +434,15 @@ pub async fn run(args: TuiArgs) {
         let _screen = Screen;
         match enter().and_then(|()| Terminal::new(CrosstermBackend::new(std::io::stdout()))) {
             Ok(mut terminal) => {
-                let result = event_loop(&mut terminal, &mut session, start, &signals).await;
+                let result = event_loop(
+                    &mut terminal,
+                    &mut session,
+                    start,
+                    &signals,
+                    theme_index,
+                    background_effects,
+                )
+                .await;
                 session.images.reset();
                 // Not dropped: on a closed terminal that panics while reporting
                 // that the cursor cannot be shown, which `restore` does anyway

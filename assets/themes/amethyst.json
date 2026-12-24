@@ -1,0 +1,20 @@
+{
+  "name": "Amethyst",
+  "roles": {
+    "tabs": "#c4a1ff",
+    "brand": "#eadbff",
+    "hints": "#b9a6d9",
+    "components": "#a88be0",
+    "panel_title": "#e2c9ff",
+    "panel_border": "#6f5a91",
+    "selection": "#d8b4fe",
+    "background_effects": "#7654a8",
+    "accent": "#c4a1ff",
+    "info": "#8bc9d6",
+    "warning": "#e9c982",
+    "error": "#ef8f9f",
+    "success": "#9dccaa",
+    "special": "#e6a8d7",
+    "quiet": "#9b91aa"
+  }
+}
