@@ -1,11 +1,13 @@
 use crate::cli::fail;
 use clap::Args;
 use serde_json::json;
-use std::path::{Path, PathBuf};
+#[cfg(feature = "modrinth")]
+use std::path::Path;
+use std::path::PathBuf;
 
 #[derive(Args, Debug, Clone)]
 pub struct RemoveArgs {
-    /// Local file to move out of the active resource list
+    /// Local file to delete
     #[arg(long, help = "Local file to manage")]
     file: PathBuf,
     #[arg(short = 'j', long, help = "Print results as JSON")]
@@ -29,9 +31,10 @@ fn local_file(file: PathBuf, extension: &str) -> PathBuf {
     file
 }
 
-/// Keeps a copy as `<file>.removed`, or `<file>.removed.N` when earlier backups exist.
+/// Before an update: keeps a copy as `<file>.removed`, or `<file>.removed.N` when earlier backups exist.
 /// `hard_link` never overwrites, so no backup is ever lost.
-pub(crate) fn backup(path: &Path) -> std::io::Result<PathBuf> {
+#[cfg(feature = "modrinth")]
+fn backup(path: &Path) -> std::io::Result<PathBuf> {
     let mut number = 0u32;
     loop {
         let mut name = path.as_os_str().to_owned();
@@ -50,12 +53,11 @@ pub(crate) fn backup(path: &Path) -> std::io::Result<PathBuf> {
 
 pub fn remove(args: RemoveArgs, ext: &str) {
     let path = local_file(args.file, ext);
-    let dst = backup(&path).unwrap_or_else(|e| fail(format!("cannot create backup: {e}")));
     std::fs::remove_file(&path).unwrap_or_else(|e| fail(e));
     if args.json {
-        println!("{}", json!({"removed":path,"backup":dst}))
+        println!("{}", json!({"removed":path}))
     } else {
-        println!("Moved to {}", dst.display())
+        println!("Removed {}", path.display())
     }
 }
 

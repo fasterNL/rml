@@ -204,15 +204,12 @@ pub fn toggle(kind: ContentKind, path: &Path) -> Outcome<String> {
     Ok(format!("{state} {}", shown_name(&path)))
 }
 
-/// Like `rml resman mods remove`: a copy stays as `*.removed`.
 pub fn remove(path: &Path) -> Outcome<String> {
     if path.is_symlink() || !path.is_file() {
         return Err("only a regular file can be removed here".into());
     }
-    let copy = crate::cli::commands::resman::manage::backup(path)
-        .map_err(|e| error(format!("cannot create backup: {e}")))?;
     std::fs::remove_file(path).map_err(error)?;
-    Ok(format!("moved to {}", file_name(&copy)))
+    Ok(format!("removed {}", shown_name(path)))
 }
 
 #[cfg(feature = "resman-worlds")]

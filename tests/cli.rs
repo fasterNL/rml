@@ -289,26 +289,21 @@ fn modrinth_errors() {
 }
 #[cfg(feature = "resman-mods")]
 #[test]
-fn removal_preserves_original() {
+fn removal_deletes_the_file() {
     let root = TempDir::new().unwrap();
-    let path = root.path().join("demo.jar");
-    std::fs::write(&path, b"original").unwrap();
-    let args = ["resman", "mods", "remove", "--file", "demo.jar", "--json"];
-    run(&root, &args, 0);
-    assert!(!path.exists());
-    let backup = |name: &str| std::fs::read(root.path().join(name)).unwrap();
-    for (content, name) in [
-        (&b"second"[..], "demo.jar.removed.1"),
-        (b"third", "demo.jar.removed.2"),
-    ] {
-        std::fs::write(&path, content).unwrap();
-        let out = run(&root, &args, 0);
-        let out: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
-        assert!(out["backup"].as_str().unwrap().ends_with(name));
-        assert!(!path.exists());
-        assert_eq!(backup(name), content);
+    std::fs::write(root.path().join("keep.jar"), "").unwrap();
+    for name in ["demo.jar", "off.jar.disabled"] {
+        std::fs::write(root.path().join(name), "").unwrap();
+        run(&root, &["resman", "mods", "remove", "--file", name], 0);
     }
-    assert_eq!(backup("demo.jar.removed"), b"original");
+    let left = std::fs::read_dir(root.path()).unwrap();
+    let left: Vec<_> = left.map(|e| e.unwrap().file_name()).collect();
+    assert_eq!(left, ["keep.jar"]);
+    run(
+        &root,
+        &["resman", "mods", "remove", "--file", "demo.jar"],
+        1,
+    );
 }
 
 #[cfg(feature = "resman-mods")]
