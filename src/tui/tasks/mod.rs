@@ -1,0 +1,361 @@
+//! Carries out [`Effect`]s on background tasks, so the event loop never waits.
+
+mod accounts;
+mod command;
+mod content;
+mod instances;
+mod library;
+mod logs;
+mod modrinth;
+mod settings;
+mod versions;
+
+use std::path::{Path, PathBuf};
+
+use rmlib::extra::instances::Instances;
+use tokio::sync::mpsc::UnboundedSender;
+use tokio::sync::watch;
+use tokio::task::{AbortHandle, JoinHandle};
+
+use super::app::{Effect, Outcome, Reply};
+use super::process::Running;
+use super::text::clean;
+
+pub use library::short;
+#[cfg(test)]
+pub use logs::read_tail;
+#[cfg(test)]
+pub use modrinth::plain;
+#[cfg(test)]
+pub use versions::remove_in;
+
+pub struct Tasks {
+    /// Instead of those of the configuration, in tests.
+    fixed: Option<Instances>,
+    /// Game directories given on the command line.
+    directories: Vec<PathBuf>,
+    replies: UnboundedSender<Reply>,
+    fetch: Option<AbortHandle>,
+    search: Option<AbortHandle>,
+    job: Option<JoinHandle<()>>,
+    /// Tells the running command to end.
+    stop: Option<watch::Sender<bool>>,
+}
+
+fn error(e: impl std::fmt::Display) -> String {
+    clean(&e.to_string())
+}
+
+fn file_name(path: &Path) -> String {
+    clean(&path.file_name().unwrap_or_default().to_string_lossy())
+}
+
+/// `seconds` since the epoch as `YYYY-MM-DD HH:MM` in UTC.
+fn date(seconds: u64) -> String {
+    crate::cli::commands::instance::snapshot::date(seconds)
+}
+
+fn date_of(time: std::time::SystemTime) -> String {
+    let since = time.duration_since(std::time::UNIX_EPOCH);
+    since.map_or_else(|_| "?".into(), |d| date(d.as_secs()))
+}
+
+/// Bytes for people.
+pub fn size(bytes: u64) -> String {
+    const UNITS: [&str; 4] = ["KiB", "MiB", "GiB", "TiB"];
+    if bytes < 1024 {
+        return format!("{bytes} B");
+    }
+    let mut value = bytes as f64 / 1024.0;
+    let mut unit = 0;
+    while value >= 1024.0 && unit + 1 < UNITS.len() {
+        value /= 1024.0;
+        unit += 1;
+    }
+    let digits = usize::from(value < 10.0);
+    format!("{value:.digits$} {}", UNITS[unit])
+}
+
+impl Tasks {
+    pub fn new(directories: Vec<PathBuf>, replies: UnboundedSender<Reply>) -> Self {
+        Self {
+            fixed: None,
+            directories,
+            replies,
+            fetch: None,
+            search: None,
+            job: None,
+            stop: None,
+        }
+    }
+
+    /// Works on these instances and nothing else.
+    #[cfg(test)]
+    pub fn at(instances: Instances, replies: UnboundedSender<Reply>) -> Self {
+        Self {
+            fixed: Some(instances),
+            ..Self::new(Vec::new(), replies)
+        }
+    }
+
+    /// The change still being made, to wait for before leaving.
+    pub fn running_job(&mut self) -> Option<JoinHandle<()>> {
+        self.job.take().filter(|job| !job.is_finished())
+    }
+
+    /// Ends the command that runs in the background, if one does.
+    pub fn stop_command(&mut self) -> bool {
+        self.stop.take().is_some_and(|stop| stop.send(true).is_ok())
+    }
+
+    /// The instances as configured now: the settings can move them.
+    fn instances(&self) -> impl FnOnce() -> Outcome<Instances> + Send + 'static {
+        let fixed = self.fixed.clone();
+        move || match fixed {
+            Some(instances) => Ok(instances),
+            None => Instances::load().map_err(error),
+        }
+    }
+
+    /// Sends the answer of `work`, or `failed` if it panicked.
+    fn send(
+        &self,
+        work: JoinHandle<Reply>,
+        failed: impl FnOnce(String) -> Reply + Send + 'static,
+    ) -> JoinHandle<()> {
+        let replies = self.replies.clone();
+        tokio::spawn(async move {
+            let reply = match work.await {
+                Ok(reply) => reply,
+                Err(e) if e.is_cancelled() => return,
+                Err(_) => failed("internal error".into()),
+            };
+            let _ = replies.send(reply);
+        })
+    }
+
+    /// A change of files.
+    fn job(&mut self, work: impl FnOnce() -> Outcome<String> + Send + 'static) {
+        let running = Running::start();
+        let work = tokio::task::spawn_blocking(move || {
+            let _running = running;
+            Reply::JobDone(work())
+        });
+        self.job = Some(self.send(work, |e| Reply::JobDone(Err(e))));
+    }
+
+    /// A change of instances.
+    fn instance_job(&mut self, work: impl FnOnce(&Instances) -> Outcome<String> + Send + 'static) {
+        let instances = self.instances();
+        self.job(move || work(&instances()?));
+    }
+
+    /// Reads something and answers with `wrap`.
+    fn read<T: Send + 'static>(
+        &self,
+        wrap: impl Fn(Outcome<T>) -> Reply + Send + Sync + Clone + 'static,
+        work: impl FnOnce() -> Outcome<T> + Send + 'static,
+    ) {
+        let failed = wrap.clone();
+        let work = tokio::task::spawn_blocking(move || wrap(work()));
+        self.send(work, move |e| failed(Err(e)));
+    }
+
+    /// Fetches something for an overlay; `Esc` drops it.
+    fn fetch<T: Send + 'static>(
+        &mut self,
+        wrap: impl Fn(Outcome<T>) -> Reply + Send + Sync + Clone + 'static,
+        work: impl Future<Output = Outcome<T>> + Send + 'static,
+    ) {
+        self.fetch = Some(self.online(wrap, work));
+    }
+
+    fn online<T: Send + 'static>(
+        &self,
+        wrap: impl Fn(Outcome<T>) -> Reply + Send + Sync + Clone + 'static,
+        work: impl Future<Output = Outcome<T>> + Send + 'static,
+    ) -> AbortHandle {
+        let failed = wrap.clone();
+        let work = tokio::spawn(async move {
+            let done = work.await;
+            wrap(done)
+        });
+        let handle = work.abort_handle();
+        self.send(work, move |e| failed(Err(e)));
+        handle
+    }
+
+    pub fn run(&mut self, effect: Effect) {
+        match effect {
+            // Done by the event loop
+            Effect::Quit | Effect::Redraw | Effect::FlushInput | Effect::Terminal(..) => {}
+            Effect::CancelFetch => {
+                if let Some(task) = self.fetch.take() {
+                    task.abort();
+                }
+            }
+            Effect::CancelSearch => {
+                if let Some(task) = self.search.take() {
+                    task.abort();
+                }
+            }
+            Effect::Exec(invocation) => self.exec(invocation),
+            Effect::StopExec => {
+                self.stop_command();
+            }
+            Effect::LoadLibrary(n) => {
+                let (instances, directories) = (self.instances(), self.directories.clone());
+                let only = self.fixed.is_some();
+                self.read(
+                    move |r| Reply::Library(n, r),
+                    move || library::rows(&instances()?, directories, only),
+                );
+            }
+            Effect::AddDirectory(dir) => self.job(move || library::add(&dir)),
+            Effect::ForgetDirectory(dir) => {
+                self.directories.retain(|d| *d != dir);
+                self.job(move || library::forget(&dir));
+            }
+            Effect::MakeDirectory(dir) => self.job(move || {
+                std::fs::create_dir_all(&dir).map_err(error)?;
+                Ok(format!("created {}", dir.display()))
+            }),
+            Effect::LoadContent(n, target, kind) => self.read(
+                move |r| Reply::Content(n, r),
+                move || content::rows(&target, kind),
+            ),
+            Effect::Toggle(kind, path) => self.job(move || content::toggle(kind, &path)),
+            Effect::Remove(path) => self.job(move || content::remove(&path)),
+            #[cfg(feature = "resman-worlds")]
+            Effect::BackupWorld(dir, world) => self.job(move || content::backup(&dir, &world)),
+            #[cfg(feature = "resman-worlds")]
+            Effect::LoadBackups(n, dir, world) => self.read(
+                move |r| Reply::Backups(n, r),
+                move || content::backups(dir, world),
+            ),
+            #[cfg(feature = "resman-worlds")]
+            Effect::RestoreWorld { dir, world, backup } => {
+                self.job(move || content::restore(&dir, &world, backup))
+            }
+            #[cfg(not(feature = "resman-worlds"))]
+            Effect::BackupWorld(..) | Effect::LoadBackups(..) | Effect::RestoreWorld { .. } => {}
+            Effect::Create {
+                name,
+                version,
+                loader,
+                loader_version,
+            } => self.instance_job(move |i| {
+                instances::create(i, &name, version, loader, loader_version)
+            }),
+            Effect::Clone(source, name) => self.instance_job(move |i| {
+                i.clone_instance(&source, &name).map_err(error)?;
+                Ok(format!("copied {source} to {name}"))
+            }),
+            Effect::Delete(name) => self.instance_job(move |i| {
+                i.delete(&name).map_err(error)?;
+                Ok(format!("deleted {name}"))
+            }),
+            Effect::Snapshot(name, message) => {
+                self.instance_job(move |i| instances::snapshot(i, &name, &message))
+            }
+            Effect::LoadSnapshots(n, name) => {
+                let instances = self.instances();
+                self.read(
+                    move |r| Reply::Snapshots(n, r),
+                    move || instances::snapshot_rows(&instances()?, &name),
+                );
+            }
+            Effect::Recover(name) => self.instance_job(move |i| instances::recover(i, &name)),
+            Effect::PlanRollback(n, name, id) => {
+                let instances = self.instances();
+                self.read(
+                    move |r| Reply::RollbackPlan(n, r),
+                    move || instances::rollback_plan(&instances()?, name.clone(), id),
+                );
+            }
+            Effect::Rollback(name, id) => {
+                self.instance_job(move |i| instances::rollback(i, &name, id))
+            }
+            Effect::PlanUpgrade(n, name) => {
+                let instances = self.instances();
+                self.fetch(move |r| Reply::Plan(n, r), async move {
+                    instances::plan_upgrade(instances()?, &name).await
+                });
+            }
+            Effect::PlanInstall(n, name, id) => {
+                let instances = self.instances();
+                self.fetch(move |r| Reply::Plan(n, r), async move {
+                    instances::plan_install(instances()?, &name, &id).await
+                });
+            }
+            Effect::Apply(None) => {}
+            Effect::Apply(Some(plan)) => {
+                let (instances, replies) = (self.instances(), self.replies.clone());
+                self.long_job(async move { instances::apply(instances()?, &plan, replies).await });
+            }
+            Effect::InstallPack(id, version) => {
+                let (instances, replies) = (self.instances(), self.replies.clone());
+                self.long_job(async move {
+                    modrinth::install_pack(instances()?, &id, &version, replies).await
+                });
+            }
+            Effect::Search(n, request) => {
+                if let Some(old) = self.search.take() {
+                    old.abort();
+                }
+                let work = async move { modrinth::find(&request).await };
+                self.search = Some(self.online(move |r| Reply::Search(n, r), work));
+            }
+            Effect::Project(n, id) => self
+                .fetch(move |r| Reply::Project(n, r.map(Box::new)), async move {
+                    modrinth::details(&id).await
+                }),
+            Effect::LoadVersions(n, offline) => {
+                self.online(
+                    move |r| Reply::Versions(n, r),
+                    versions::game_versions(offline),
+                );
+            }
+            Effect::LoadLoaders(n, loader, version, offline) => {
+                self.online(move |r| Reply::Loaders(n, r), async move {
+                    versions::loader_versions(loader, &version, offline).await
+                });
+            }
+            Effect::LoadJava(n) => self.read(move |r| Reply::Java(n, r), versions::java),
+            Effect::RemoveVersion(id) => self.job(move || versions::remove(&id)),
+            Effect::LoadAccounts(n) => {
+                self.read(move |r| Reply::Accounts(n, r), accounts::accounts)
+            }
+            #[cfg(feature = "ely")]
+            Effect::LoadSkins(n, source, page) => {
+                self.online(move |r| Reply::Skins(n, r), accounts::skins(source, page));
+            }
+            #[cfg(not(feature = "ely"))]
+            Effect::LoadSkins(..) | Effect::LoadSite(..) => {}
+            #[cfg(feature = "ely")]
+            Effect::LoadSite(n, offline) => {
+                self.online(move |r| Reply::Site(n, r), accounts::site(offline));
+            }
+            Effect::LoadSettings(n) => self.read(move |r| Reply::Settings(n, r), settings::rows),
+            Effect::SetPath(key, value) => self.job(move || settings::set(key, value.as_deref())),
+            Effect::LoadLog(n, dir, source, stamp) => self.read(
+                move |r| Reply::Log(n, r),
+                move || logs::load(&dir, source, stamp),
+            ),
+            Effect::Crash(n, target) => self.read(
+                move |r: Outcome<Vec<String>>| Reply::Crash(n, r.unwrap_or_else(|e| vec![e])),
+                move || logs::crash(&target),
+            ),
+        }
+    }
+
+    /// A change that also downloads.
+    fn long_job(&mut self, work: impl Future<Output = Outcome<String>> + Send + 'static) {
+        let running = Running::start();
+        let work = tokio::spawn(async move {
+            let _running = running;
+            Reply::JobDone(work.await)
+        });
+        self.job = Some(self.send(work, |e| Reply::JobDone(Err(e))));
+    }
+}

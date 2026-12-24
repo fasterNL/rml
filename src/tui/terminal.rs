@@ -1,6 +1,7 @@
 //! The terminal and the event loop.
 
 use std::io::{IsTerminal, Stdout, Write};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::time::{Duration, Instant};
@@ -15,13 +16,17 @@ use ratatui::crossterm::execute;
 use ratatui::crossterm::terminal::{
     Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
 };
-use rmlib::extra::instances::Instances;
+use rmlib::core::config::{get_instances_path, path_overrides};
 use tokio::sync::mpsc;
 
-use super::app::{App, Effect, Outcome};
+use super::app::{App, Effect, Outcome, Reply, Start, TargetKind, Wanted};
+use super::args::{TuiArgs, absolute};
+use super::form::Invocation;
+use super::images::{self, Images, Prepared};
+use super::probe;
 use super::process::{self, beat, hung_up};
 use super::tasks::Tasks;
-use super::ui::{Theme, draw};
+use super::ui::{Colors, Theme, draw};
 
 const POLL: Duration = Duration::from_millis(30);
 const TICK: Duration = Duration::from_millis(300);
@@ -158,37 +163,48 @@ fn discard_input() {
     }
 }
 
-/// Runs `rml play` on the normal screen, then waits for Enter.
+/// Runs `rml` on the normal screen, then waits for Enter.
 /// Returns what to show, and whether to leave.
-async fn play(name: &str, offline: bool, signals: &Signals) -> (Outcome<String>, bool) {
+async fn hand_over(
+    invocation: &Invocation,
+    name: &str,
+    signals: &Signals,
+) -> (Outcome<String>, bool) {
     restore();
-    let child = std::env::current_exe().and_then(|exe| {
-        let mut command = tokio::process::Command::new(exe);
-        command.arg("play");
-        if offline {
-            command.arg("--offline");
+    let child = process::rml(invocation).and_then(|mut command| {
+        if invocation.stdin.is_some() {
+            command.stdin(std::process::Stdio::piped());
         }
-        command.arg("--").arg(name).spawn()
+        command.spawn()
     });
     let outcome = match child {
-        Ok(mut child) => loop {
-            beat();
-            if signals.stopped().is_some() {
-                process::terminate(&mut child).await;
-                return (Ok(String::new()), true);
+        Ok(mut child) => {
+            if let (Some(mut input), Some(line)) = (child.stdin.take(), &invocation.stdin) {
+                use tokio::io::AsyncWriteExt;
+                let _ = input.write_all(format!("{line}\n").as_bytes()).await;
             }
-            // Ctrl+C reaches the game as well: it ends, and we stay
-            if let Ok(done) = tokio::time::timeout(POLL, child.wait()).await {
-                break match done {
-                    Ok(status) if status.success() => Ok(format!("{name} exited")),
-                    // 128 + SIGINT: stopped with Ctrl+C
-                    Ok(status) if status.code() == Some(130) => Ok(format!("{name} stopped")),
-                    Ok(status) => Err(format!("{name}: {status}; see the logs (4), c")),
-                    Err(e) => Err(e.to_string()),
-                };
+            loop {
+                beat();
+                if signals.stopped().is_some() {
+                    process::terminate(&mut child).await;
+                    return (Ok(String::new()), true);
+                }
+                // Ctrl+C reaches the child as well: it ends, and we stay
+                if let Ok(done) = tokio::time::timeout(POLL, child.wait()).await {
+                    break match done {
+                        Ok(status) if status.success() => Ok(format!("{name} exited")),
+                        // 128 + SIGINT: stopped with Ctrl+C
+                        Ok(status) if status.code() == Some(130) => Ok(format!("{name} stopped")),
+                        Ok(status) if invocation.args.first().is_some_and(|a| a == "run") => {
+                            Err(format!("{name}: {status}; see the logs (6), c"))
+                        }
+                        Ok(status) => Err(format!("{name}: {status}")),
+                        Err(e) => Err(e.to_string()),
+                    };
+                }
             }
-        },
-        Err(e) => Err(format!("cannot start rml play: {e}")),
+        }
+        Err(e) => Err(format!("cannot start rml: {e}")),
     };
     signals.interrupt.store(false, Ordering::SeqCst);
     let leave = wait_for_enter(signals).await;
@@ -230,15 +246,32 @@ async fn wait_for_enter(signals: &Signals) -> bool {
     true
 }
 
+/// Everything the event loop listens to and works with.
+struct Session {
+    tasks: Tasks,
+    replies: mpsc::UnboundedReceiver<Reply>,
+    images: Images,
+    prepared: mpsc::UnboundedReceiver<Prepared>,
+    theme: Theme,
+}
+
 async fn event_loop(
     terminal: &mut Terminal<CrosstermBackend<Stdout>>,
-    tasks: &mut Tasks,
-    replies: &mut mpsc::UnboundedReceiver<super::app::Reply>,
+    session: &mut Session,
+    start: Start,
     signals: &Signals,
 ) -> std::io::Result<()> {
-    let theme = Theme::from_env();
+    let Session {
+        tasks,
+        replies,
+        images,
+        prepared,
+        theme,
+    } = session;
     let mut app = App::default();
-    let mut effects = app.start();
+    let size = terminal.size()?;
+    app.size = (size.width, size.height);
+    let mut effects = app.start(start);
     let mut ticked = Instant::now();
     let mut changed = true;
     loop {
@@ -246,18 +279,20 @@ async fn event_loop(
             match effect {
                 Effect::Quit => return Ok(()),
                 Effect::Redraw => {
+                    images.reset();
                     repaint(terminal)?;
                     changed = true;
                 }
                 Effect::FlushInput => discard_input(),
-                Effect::Play { name, offline } => {
-                    let (outcome, leave) = play(&name, offline, signals).await;
+                Effect::Terminal(invocation, name) => {
+                    images.reset();
+                    let (outcome, leave) = hand_over(&invocation, &name, signals).await;
                     if leave {
                         return Ok(());
                     }
                     enter()?;
                     repaint(terminal)?;
-                    effects.extend(app.played(outcome));
+                    effects.extend(app.returned(outcome));
                     changed = true;
                 }
                 effect => tasks.run(effect),
@@ -273,7 +308,15 @@ async fn event_loop(
         if changed {
             let size = terminal.size()?;
             app.size = (size.width, size.height);
-            terminal.draw(|frame| draw(frame, &app, theme))?;
+            let before = images.begin();
+            terminal.draw(|frame| draw(frame, &app, *theme, images))?;
+            if images.leftovers(&before) {
+                // Text does not replace such pictures; a clear screen does
+                repaint(terminal)?;
+                images.begin();
+                terminal.draw(|frame| draw(frame, &app, *theme, images))?;
+            }
+            images.request();
             changed = false;
         }
         // Only this thread waits here; the tasks run on others
@@ -283,13 +326,21 @@ async fn event_loop(
                     effects.extend(app.on_key(key))
                 }
                 Event::Paste(text) => app.on_paste(&text),
-                Event::Resize(width, height) => app.size = (width, height),
+                Event::Resize(width, height) => {
+                    app.size = (width, height);
+                    // The terminal moved or dropped them
+                    images.reset();
+                }
                 _ => {}
             }
             changed = true;
         }
         while let Ok(reply) = replies.try_recv() {
             effects.extend(app.on_reply(reply));
+            changed = true;
+        }
+        while let Ok(done) = prepared.try_recv() {
+            images.accept(done);
             changed = true;
         }
         if ticked.elapsed() >= TICK {
@@ -300,21 +351,63 @@ async fn event_loop(
     }
 }
 
-pub async fn run() {
+/// What the arguments ask for.
+fn start(args: &TuiArgs) -> Start {
+    let named = |kind, name: &Option<String>| Some(Wanted::Named(kind, name.clone()?));
+    let missing = path_overrides()
+        .instances
+        .and_then(|_| get_instances_path().ok())
+        .map(PathBuf::from)
+        .filter(|dir| !dir.exists());
+    Start {
+        screen: args.screen.map(Into::into),
+        target: named(TargetKind::Instance, &args.instance_name)
+            .or_else(|| named(TargetKind::Version, &args.version_id))
+            .or_else(|| Some(Wanted::Directory(absolute(args.game_path.clone()?)))),
+        query: args.query.clone(),
+        offline: args.offline,
+        missing,
+    }
+}
+
+pub async fn run(args: TuiArgs) {
     if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
         crate::cli::fail("rml tui needs a terminal on standard input and output");
     }
-    let instances = Instances::load().unwrap_or_else(|e| crate::cli::fail(e));
+    args.apply();
+    // Told before the screen changes
+    if let Err(e) = get_instances_path() {
+        crate::cli::fail(e);
+    }
+    let start = start(&args);
+    let env = |name: &str| std::env::var(name).ok();
+    let theme = Theme::from_env(env);
+    // Pictures are made of colours, and need all of them
+    let picker = (!args.no_images && theme.colors == Colors::True).then(|| {
+        let answers = probe::ask();
+        let kind = images::protocol(answers.as_ref(), env);
+        images::picker(kind, answers.as_ref())
+    });
+    let (pictures, prepared) = mpsc::unbounded_channel();
+    let images = Images::new(picker, args.offline, pictures);
     let signals = Signals::watch().unwrap_or_else(|e| crate::cli::fail(e));
-    let (sender, mut replies) = mpsc::unbounded_channel();
-    let mut tasks = Tasks::new(instances, sender);
+    let (sender, replies) = mpsc::unbounded_channel();
+    let directories = args.game_path.clone().map(absolute).into_iter().collect();
+    let mut session = Session {
+        tasks: Tasks::new(directories, sender),
+        replies,
+        images,
+        prepared,
+        theme,
+    };
     hook_panics();
 
     let result = {
         let _screen = Screen;
         match enter().and_then(|()| Terminal::new(CrosstermBackend::new(std::io::stdout()))) {
             Ok(mut terminal) => {
-                let result = event_loop(&mut terminal, &mut tasks, &mut replies, &signals).await;
+                let result = event_loop(&mut terminal, &mut session, start, &signals).await;
+                session.images.reset();
                 // Not dropped: on a closed terminal that panics while reporting
                 // that the cursor cannot be shown, which `restore` does anyway
                 std::mem::forget(terminal);
@@ -333,7 +426,7 @@ pub async fn run() {
         })
     };
     // A change is finished, not cut in half
-    if let Some(mut job) = tasks.running_job() {
+    if let Some(mut job) = session.tasks.running_job() {
         // The terminal may be gone: a failed message must not panic
         let _ = writeln!(
             std::io::stderr(),
@@ -350,6 +443,10 @@ pub async fn run() {
             if signals.interrupt.load(Ordering::SeqCst)
                 || until.is_some_and(|until| Instant::now() >= until)
             {
+                // A command must not go on without us
+                if session.tasks.stop_command() {
+                    let _ = job.await;
+                }
                 std::process::exit(status(&signals).unwrap_or(130));
             }
         }

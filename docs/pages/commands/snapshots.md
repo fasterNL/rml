@@ -17,7 +17,7 @@ rml instance rollback fun 1
 
 `rollback` without an id restores the newest snapshot, so right after an upgrade or a rollback it undoes it. It lists what would change and asks for confirmation; without a terminal pass `-y, --yes`. Before changing anything it verifies the stored files and saves the current state as an automatic snapshot. The last 10 automatic snapshots are kept; manual ones stay until `snapshot-delete`.
 
-If a rollback or an [upgrade](mods.md) is interrupted, `rml play` refuses to start the instance. `rml instance rollback <NAME>` puts it back the way it was before the interrupted change; `snapshot`, `snapshot-delete` and `mods upgrade` do the same before their own work.
+If a rollback or an [upgrade](resman/mods.md#upgrade) is interrupted, `rml run` refuses to start the instance. `rml instance rollback <NAME>` puts it back the way it was before the interrupted change; `snapshot`, `snapshot-delete` and `resman mods upgrade` do the same before their own work.
 
 ## Storage
 

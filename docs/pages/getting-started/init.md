@@ -26,6 +26,24 @@ Then check your `~/.config` or `%AppData%` directory for rml configuration
 - **runtime_path** - where Java for the game versions will be installed
 - **instances_path** - where [instances](../commands/instance.md) are stored (optional)
 
+# config
+
+```sh
+rml config path
+rml config show
+rml config set <KEY> <PATH>
+rml config unset <KEY>
+```
+
+`<KEY>` is one of `versions`, `assets`, `libs`, `auth`, `runtime`, `instances`.
+
+- `path` prints the location of `paths.json`.
+- `show` prints the effective directories as JSON, environment overrides included.
+- `set` stores a directory in `paths.json`; a relative path is made absolute. Files are not moved.
+- `unset` puts the default back in `paths.json`.
+
+For one process, these variables override `paths.json`: `RML_VERSIONS_PATH`, `RML_ASSETS_PATH`, `RML_LIBS_PATH`, `RML_AUTH_PATH`, `RML_RUNTIME_PATH`, `RML_INSTANCES_PATH`. `rml run --instances DIR` sets the instances directory for one launch.
+
 # Checking the config
 
 Before running any command, `rml` validates `paths.json` and prints a warning to stderr if it is invalid — the command still runs, so a stale config never blocks you.

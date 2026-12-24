@@ -54,15 +54,13 @@ nav:
       - Export and import: pages/commands/modpacks.md
       - Shortcuts and playtime: pages/commands/shortcuts.md
       - Snapshots and rollback: pages/commands/snapshots.md
-      - mods upgrade: pages/commands/mods.md
-      - play: pages/commands/play.md
       - tui: pages/commands/tui.md
       - crash: pages/commands/crash.md
-      - world: pages/commands/world.md
       - clean: pages/commands/clean.md
       - verify: pages/commands/verify.md
       - modrinth: pages/commands/modrinth.md
       - resman:
           - mods: pages/commands/resman/mods.md
+          - worlds: pages/commands/resman/worlds.md
           - resourcepacks: pages/commands/resman/resourcepacks.md
           - shaders: pages/commands/resman/shaders.md

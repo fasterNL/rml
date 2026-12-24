@@ -74,6 +74,7 @@ pub struct CreateArgs {
     #[arg(long, allow_hyphen_values = true, help = "Additional game arguments")]
     pub game_args: Option<String>,
 
+    #[cfg(feature = "resman-worlds")]
     #[arg(
         long,
         value_name = "KEEP",
@@ -142,6 +143,7 @@ pub fn handle(args: CreateArgs) {
         if settings != Default::default() {
             instances.set_launch_settings(&instance.name, &settings)?;
         }
+        #[cfg(feature = "resman-worlds")]
         if let Some(keep) = args.backup_worlds {
             instances.set_world_backup_keep(&instance.name, Some(keep))?;
         }

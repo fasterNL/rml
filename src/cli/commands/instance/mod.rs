@@ -21,7 +21,7 @@ use rmlib::extra::instances::{Instance, Instances};
 #[allow(clippy::large_enum_variant)]
 #[derive(Subcommand)]
 pub enum InstanceCommands {
-    /// Create an instance; the game is installed by the first `rml play`
+    /// Create an instance; the game is installed by the first `rml run`
     Create(create::CreateArgs),
     /// List instances
     List(list::ListArgs),
@@ -82,7 +82,7 @@ pub fn instances() -> Instances {
 }
 
 /// A runtime name or a command stays as written; a relative path would depend on the
-/// directory `rml play` is started from, so it is made absolute.
+/// directory `rml run` is started from, so it is made absolute.
 pub fn java_setting(java: PathBuf) -> PathBuf {
     if java.components().count() > 1 {
         musutils::fs::expand(java)

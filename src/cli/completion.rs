@@ -153,11 +153,42 @@ pub fn installed_neoforge_versions(current: &OsStr) -> Vec<CompletionCandidate> 
     installed_modloader_versions_in(&paths.versions_pathbuf(), "neoforge", current)
 }
 
+/// The value of `flag` in the command line being completed.
+#[cfg(any(feature = "instances", feature = "resman-worlds"))]
+fn typed_value(words: &[String], flag: &str) -> Option<String> {
+    words.iter().enumerate().find_map(|(at, word)| {
+        if word == flag {
+            words.get(at + 1).cloned()
+        } else {
+            word.strip_prefix(flag)?
+                .strip_prefix('=')
+                .map(str::to_string)
+        }
+    })
+}
+
+#[cfg(any(feature = "instances", feature = "resman-worlds"))]
+fn typed_words() -> Vec<String> {
+    std::env::args_os()
+        .filter_map(|w| w.into_string().ok())
+        .collect()
+}
+
+/// The instances, in the directory of a typed `--instances` if there is one.
+#[cfg(feature = "instances")]
+fn typed_instances() -> Option<rmlib::extra::instances::Instances> {
+    use rmlib::extra::instances::Instances;
+    match typed_value(&typed_words(), "--instances") {
+        Some(dir) => Some(Instances::at(dir)),
+        None => Instances::load().ok(),
+    }
+}
+
 #[cfg(feature = "instances")]
 pub fn instance_names(current: &OsStr) -> Vec<CompletionCandidate> {
     let prefix = current.to_string_lossy();
-    rmlib::extra::instances::Instances::load()
-        .and_then(|instances| instances.names())
+    typed_instances()
+        .and_then(|instances| instances.names().ok())
         .unwrap_or_default()
         .into_iter()
         .filter(|name| name.starts_with(prefix.as_ref()))
@@ -165,42 +196,62 @@ pub fn instance_names(current: &OsStr) -> Vec<CompletionCandidate> {
         .collect()
 }
 
-/// The words typed after `rml world <command>`, without options.
+/// What `rml run` takes: installed versions and instances.
 #[cfg(feature = "instances")]
-fn world_words() -> Vec<String> {
-    let words: Vec<String> = std::env::args_os()
-        .filter_map(|w| w.into_string().ok())
-        .collect();
-    let Some(at) = words.iter().position(|w| w == "world") else {
+pub fn run_targets(current: &OsStr) -> Vec<CompletionCandidate> {
+    let mut targets = match typed_value(&typed_words(), "--versions") {
+        Some(dir) => installed_versions_in(&musutils::fs::expand(dir), current),
+        None => installed_versions(current),
+    };
+    for instance in instance_names(current) {
+        if !targets
+            .iter()
+            .any(|t| t.get_value() == instance.get_value())
+        {
+            targets.push(instance);
+        }
+    }
+    targets
+}
+
+/// The positional words typed after `rml resman worlds <command>`.
+#[cfg(feature = "resman-worlds")]
+fn world_words(words: &[String]) -> Vec<&str> {
+    let Some(at) = words.iter().position(|w| w == "worlds") else {
         return Vec::new();
     };
     let mut found = Vec::new();
-    let mut rest = words.into_iter().skip(at + 2);
+    let mut rest = words.iter().skip(at + 2);
     while let Some(word) = rest.next() {
         match word.as_str() {
-            "--as" | "--keep" => {
+            "--as" | "--keep" | "--instance-name" | "--game-path" => {
                 rest.next();
             }
             _ if word.starts_with('-') => {}
-            _ => found.push(word),
+            _ => found.push(word.as_str()),
         }
     }
     found
 }
 
-#[cfg(feature = "instances")]
-fn worlds_of(instance: &str) -> Option<rmlib::extra::instances::worlds::Worlds> {
-    let instance = rmlib::extra::instances::Instances::load()
-        .ok()?
-        .get(instance)
-        .ok()?;
-    Some(rmlib::extra::instances::worlds::Worlds::of(&instance))
+/// The worlds the typed `--instance-name` or `--game-path` names, else the default.
+#[cfg(feature = "resman-worlds")]
+fn typed_worlds(words: &[String]) -> Option<rmlib::extra::resman::worlds::Worlds> {
+    use rmlib::extra::resman::worlds::Worlds;
+    #[cfg(feature = "instances")]
+    if let Some(name) = typed_value(words, "--instance-name") {
+        return Some(Worlds::of(&typed_instances()?.get(&name).ok()?));
+    }
+    let game_path = typed_value(words, "--game-path").map(std::path::PathBuf::from);
+    super::commands::resman::game_directory(game_path.as_deref())
+        .ok()
+        .map(Worlds::at)
 }
 
 /// Worlds in `saves` and worlds that only have backups.
-#[cfg(feature = "instances")]
+#[cfg(feature = "resman-worlds")]
 pub fn world_names_in(
-    worlds: &rmlib::extra::instances::worlds::Worlds,
+    worlds: &rmlib::extra::resman::worlds::Worlds,
     current: &OsStr,
 ) -> Vec<CompletionCandidate> {
     let prefix = current.to_string_lossy();
@@ -215,23 +266,22 @@ pub fn world_names_in(
         .collect()
 }
 
-#[cfg(feature = "instances")]
+#[cfg(feature = "resman-worlds")]
 pub fn world_names(current: &OsStr) -> Vec<CompletionCandidate> {
-    world_words()
-        .first()
-        .and_then(|instance| worlds_of(instance))
+    typed_worlds(&typed_words())
         .map(|worlds| world_names_in(&worlds, current))
         .unwrap_or_default()
 }
 
-#[cfg(feature = "instances")]
+#[cfg(feature = "resman-worlds")]
 pub fn backup_ids(current: &OsStr) -> Vec<CompletionCandidate> {
-    let words = world_words();
-    let [instance, world, ..] = words.as_slice() else {
+    let words = typed_words();
+    // The world, then the id being typed
+    let [world, _, ..] = world_words(&words)[..] else {
         return Vec::new();
     };
     let prefix = current.to_string_lossy();
-    worlds_of(instance)
+    typed_worlds(&words)
         .and_then(|worlds| worlds.backups(world).ok())
         .unwrap_or_default()
         .into_iter()

@@ -23,8 +23,8 @@ rml instance create <NAME> --version <VERSION> [OPTIONS]
 | `-u, --username <NAME>` | Offline nickname. Default `MusPlayer`. |
 | `-e, --ely` | Use Ely.by. |
 | `--jvm-args`, `--game-args` | Additional arguments, [quoted](run.md) as for `run`. |
-| `--backup-worlds [KEEP]` | [Back up worlds](world.md#before-every-launch) before every launch. |
-| `--wrapper <COMMAND>` | [Command to start Java with](play.md#wrapper-and-environment). |
+| `--backup-worlds [KEEP]` | [Back up worlds](resman/worlds.md#before-every-launch) before every launch. |
+| `--wrapper <COMMAND>` | [Command to start Java with](run.md#wrapper-and-environment). |
 | `--env <KEY=VALUE>` | Variable for the game; may be repeated. |
 
 A name cannot contain `/ \ : < > " | ? *` or `..`, start with a dot, dash or space, end with a dot or space, or be reserved by Windows. `Fun` and `fun` are the same name.
@@ -71,4 +71,4 @@ See [export and import](modpacks.md) and [shortcuts and playtime](shortcuts.md).
 
 ## snapshot, rollback
 
-See [snapshots and rollback](snapshots.md) and [mods upgrade](mods.md).
+See [snapshots and rollback](snapshots.md) and [mods upgrade](resman/mods.md#upgrade).

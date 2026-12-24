@@ -12,7 +12,8 @@ use crate::cli::commands::modrinth::ModrinthCommands;
 #[cfg(any(
     feature = "resman-mods",
     feature = "resman-resourcepacks",
-    feature = "resman-shaders"
+    feature = "resman-shaders",
+    feature = "resman-worlds"
 ))]
 use crate::cli::commands::resman::ResmanCommands;
 #[cfg(feature = "resman-mods")]
@@ -124,15 +125,9 @@ pub async fn handle_cli() -> bool {
             #[cfg(feature = "instances")]
             Commands::Instance { command } => commands::instance::handle(command).await,
             #[cfg(feature = "tui")]
-            Commands::Tui => crate::tui::run().await,
-            #[cfg(feature = "instances")]
-            Commands::Play(args) => commands::play::handler(args).await,
-            #[cfg(all(feature = "instances", feature = "modrinth", feature = "resman-mods"))]
-            Commands::Mods { command } => commands::mods::handle(command).await,
+            Commands::Tui(args) => crate::tui::run(args).await,
             #[cfg(feature = "instances")]
             Commands::Crash(args) => commands::crash::handle(args),
-            #[cfg(feature = "instances")]
-            Commands::World { command } => commands::world::handle(command),
             #[cfg(feature = "instances")]
             Commands::Clean(args) => commands::clean::handle(args),
             Commands::Verify(args) => commands::verify::handler(args).await,
@@ -159,7 +154,8 @@ pub async fn handle_cli() -> bool {
             #[cfg(any(
                 feature = "resman-mods",
                 feature = "resman-resourcepacks",
-                feature = "resman-shaders"
+                feature = "resman-shaders",
+                feature = "resman-worlds"
             ))]
             Commands::Resman(r) => match r.subcommand {
                 #[cfg(feature = "resman-mods")]
@@ -170,6 +166,8 @@ pub async fn handle_cli() -> bool {
                     ModsCommands::List(a) => {
                         commands::resman::mods::list::handler(a).await;
                     }
+                    #[cfg(all(feature = "instances", feature = "modrinth"))]
+                    ModsCommands::Upgrade(a) => commands::resman::mods::upgrade::handle(a).await,
                     ModsCommands::Info(a) => {
                         commands::resman::mods::info::handler(a).await;
                     }
@@ -228,6 +226,8 @@ pub async fn handle_cli() -> bool {
                     }
                     ShaderCommands::Toggle(a) => commands::resman::shaders::toggle::handle(a, None),
                 },
+                #[cfg(feature = "resman-worlds")]
+                ResmanCommands::Worlds(w) => commands::resman::worlds::handle(w.subcommand),
             },
             #[cfg(feature = "ely")]
             Commands::Ely(args) => commands::ely::handle(args).await,

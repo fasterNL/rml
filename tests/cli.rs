@@ -573,7 +573,7 @@ fn instance_loader_flags() {
     let shown: serde_json::Value = serde_json::from_slice(&shown.stdout).unwrap();
     assert_eq!(shown["config"]["fabric"], "latest");
     // Offline there is no release to choose
-    run(&root, &["play", "fab", "--offline"], 1);
+    run(&root, &["run", "fab", "--offline"], 1);
 }
 
 #[cfg(feature = "instances")]
@@ -594,7 +594,7 @@ fn play_just_command() {
         ],
         0,
     );
-    let out = run(&root, &["play", "fun", "--just-command"], 0);
+    let out = run(&root, &["run", "fun", "--just-command"], 0);
     let command = String::from_utf8(out.stdout).unwrap();
     assert_eq!(command.lines().count(), 1, "{command}");
     let dir = root.path().join("rml/instances/fun");
@@ -610,7 +610,7 @@ fn play_just_command() {
     let out = run(
         &root,
         &[
-            "play",
+            "run",
             "fun",
             "--just-command",
             "--server",
@@ -627,11 +627,11 @@ fn play_just_command() {
         command.contains("--width 800 --height 600 --server example.org --port 1234"),
         "{command}"
     );
-    run(&root, &["play", "fun", "--just-command", "--world", "w"], 1);
-    run(&root, &["play", "fun", "--width", "800"], 2);
-    run(&root, &["play", "fun", "--server", "a", "--world", "b"], 2);
-    run(&root, &["play", "fun", "--server", "a:b"], 2);
-    run(&root, &["play", "none"], 1);
+    run(&root, &["run", "fun", "--just-command", "--world", "w"], 1);
+    run(&root, &["run", "fun", "--width", "800"], 2);
+    run(&root, &["run", "fun", "--server", "a", "--world", "b"], 2);
+    run(&root, &["run", "fun", "--server", "a:b"], 2);
+    run(&root, &["run", "none"], 1);
 
     // A missing account never turns into offline play
     run(
@@ -639,7 +639,7 @@ fn play_just_command() {
         &["instance", "edit", "fun", "--profile", "Nobody"],
         0,
     );
-    let out = run(&root, &["play", "fun", "--just-command"], 1);
+    let out = run(&root, &["run", "fun", "--just-command"], 1);
     assert!(out.stdout.is_empty());
     assert!(String::from_utf8_lossy(&out.stderr).contains("Nobody"));
 }
@@ -706,7 +706,7 @@ fn play_runs_java_and_keeps_the_log() {
     );
     let dir = root.path().join("rml/instances/fun");
     std::fs::write(dir.join("code"), "0").unwrap();
-    let out = run(&root, &["play", "fun"], 0);
+    let out = run(&root, &["run", "fun"], 0);
     assert!(String::from_utf8_lossy(&out.stdout).contains("hello"));
     assert!(String::from_utf8_lossy(&out.stderr).contains("oops"));
     let log = std::fs::read_to_string(dir.join("logs/rml-latest.log")).unwrap();
@@ -716,7 +716,7 @@ fn play_runs_java_and_keeps_the_log() {
     );
 
     std::fs::write(dir.join("code"), "7").unwrap();
-    let out = run(&root, &["play", "fun", "--log-file", "game.log"], 7);
+    let out = run(&root, &["run", "fun", "--log-file", "game.log"], 7);
     assert!(out.stdout.is_empty());
     let log = std::fs::read_to_string(root.path().join("game.log")).unwrap();
     assert!(log.contains("[stdout] hello"), "{log}");
@@ -747,7 +747,7 @@ fn instance_names_complete() {
         .env("_CLAP_COMPLETE_INDEX", "2")
         .env("_CLAP_COMPLETE_COMP_TYPE", "0")
         .env("_CLAP_COMPLETE_SPACE", "true")
-        .args(["--", "rml", "play", "f"])
+        .args(["--", "rml", "run", "f"])
         .output()
         .unwrap();
     assert_eq!(String::from_utf8(output.stdout).unwrap().trim(), "fun");
@@ -779,7 +779,7 @@ fn assert_stdout_is_clean(root: &TempDir, flag: &str) {
         ],
         0,
     );
-    let out = run(root, &["play", "mod", "--just-command"], 0);
+    let out = run(root, &["run", "mod", "--just-command"], 0);
     let out = String::from_utf8(out.stdout).unwrap();
     assert_eq!(out.lines().count(), 1, "{out}");
     assert!(out.starts_with("java "), "{out}");
@@ -795,7 +795,7 @@ fn assert_stdout_is_clean(root: &TempDir, flag: &str) {
             &["instance", "edit", "mod", "--java", "./fake-java"],
             0,
         );
-        let out = run(root, &["play", "mod"], 0);
+        let out = run(root, &["run", "mod"], 0);
         assert_eq!(String::from_utf8(out.stdout).unwrap(), "game\n");
     }
 }
@@ -862,7 +862,7 @@ fn play_first_install_prints_only_the_command() {
         ],
         0,
     );
-    let out = run(&root, &["play", "new", "--just-command"], 0);
+    let out = run(&root, &["run", "new", "--just-command"], 0);
     assert!(String::from_utf8_lossy(&out.stderr).contains("installing Minecraft local"));
     let out = String::from_utf8(out.stdout).unwrap();
     assert_eq!(out.lines().count(), 1, "{out}");

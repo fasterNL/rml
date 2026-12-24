@@ -1,0 +1,346 @@
+use ratatui::Terminal;
+use ratatui::backend::TestBackend;
+use ratatui::buffer::Buffer;
+use ratatui::style::Color;
+
+use super::super::images::{Images, Source};
+use super::super::ui::{Colors, Theme, cut_text, draw, wrap_text};
+use super::*;
+
+fn frame(app: &mut App, width: u16, height: u16, colors: Colors) -> Buffer {
+    app.size = (width, height);
+    let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+    let images = Images::none();
+    terminal
+        .draw(|frame| draw(frame, app, Theme::new(colors), &images))
+        .unwrap();
+    terminal.backend().buffer().clone()
+}
+
+fn text(app: &mut App, width: u16, height: u16) -> String {
+    frame(app, width, height, Colors::True)
+        .content()
+        .chunks(usize::from(width).max(1))
+        .map(|row| row.iter().map(|c| c.symbol()).collect::<String>() + "\n")
+        .collect()
+}
+
+/// Opens a screen and answers its first question.
+fn opened(key: char, answer: impl Fn(&Effect) -> Option<Reply>) -> App {
+    let mut app = app();
+    for effect in press(&mut app, KeyCode::Char(key)) {
+        if let Some(reply) = answer(&effect) {
+            app.on_reply(reply);
+        }
+    }
+    app
+}
+
+fn versions() -> App {
+    opened('4', |effect| {
+        let Effect::LoadVersions(n, _) = effect else {
+            return None;
+        };
+        let row = |id: &str, installed| VersionRow {
+            id: id.into(),
+            kind: "release".into(),
+            date: "2026-06-13".into(),
+            installed,
+            loaders: Vec::new(),
+        };
+        let rows = vec![row("1.21.1", true), row("1.21", false)];
+        Some(Reply::Versions(*n, Ok((rows, None))))
+    })
+}
+
+fn accounts() -> App {
+    opened('5', |effect| {
+        let Effect::LoadAccounts(n) = effect else {
+            return None;
+        };
+        let row = |provider, name: &str| AccountRow {
+            provider,
+            name: name.into(),
+            uuid: "0123456789abcdef0123456789abcdef".into(),
+            license: Some(true),
+            icon: None,
+        };
+        let rows = vec![row("ms", "Steve"), row("ely", "Alex")];
+        Some(Reply::Accounts(*n, Ok(rows)))
+    })
+}
+
+#[cfg(feature = "ely")]
+fn site(row: Option<SiteRow>) -> App {
+    let mut app = accounts();
+    for effect in app.on_key(KeyCode::Right.into()) {
+        if let Effect::LoadSite(n, _) = effect {
+            app.on_reply(Reply::Site(n, Ok(row.clone())));
+        }
+    }
+    app
+}
+
+/// Each login says what it is for, and offers only its own ways to sign in.
+#[cfg(feature = "ely")]
+#[test]
+fn the_two_logins_are_told_apart() {
+    let game = text(&mut accounts(), 120, 30);
+    assert!(game.contains("Game accounts") && game.contains("Skin site login"));
+    let out = text(&mut site(None), 120, 30);
+    assert!(out.contains("Not signed in to the skin site"), "{out}");
+    assert!(out.contains("The game does not use it"), "{out}");
+    assert!(!out.contains("Microsoft"), "{out}");
+    let row = SiteRow {
+        nickname: "Alex".into(),
+        id: Some(7),
+        ..SiteRow::default()
+    };
+    let signed = text(&mut site(Some(row)), 120, 30);
+    assert!(
+        signed.contains("Alex") && signed.contains("signed in"),
+        "{signed}"
+    );
+}
+
+fn settings() -> App {
+    opened('7', |effect| {
+        let Effect::LoadSettings(n) = effect else {
+            return None;
+        };
+        let row = |key, about, overridden| SettingRow {
+            key,
+            about,
+            configured: "~/rml/x".into(),
+            effective: "~/rml/x".into(),
+            default: "~/rml/x".into(),
+            overridden,
+            exists: true,
+            writable: !overridden,
+        };
+        let rows = vec![
+            row("versions_path", "Minecraft versions", false),
+            row("instances_path", "Instances", true),
+        ];
+        Some(Reply::Settings(*n, Ok(rows)))
+    })
+}
+
+/// Every screen and overlay, with a name.
+fn states() -> Vec<(&'static str, App)> {
+    let mut loading = App::default();
+    loading.start(Start::default());
+    let mut empty = app();
+    list(&mut empty, Vec::new());
+    let mut all = vec![
+        ("loading", loading),
+        ("empty", empty),
+        ("library", app()),
+        ("content", with_mods()),
+        ("modrinth", with_hits("mod")),
+        ("versions", versions()),
+        ("accounts", accounts()),
+        ("settings", settings()),
+        #[cfg(feature = "ely")]
+        ("site", site(None)),
+    ];
+    for (name, keys) in [
+        ("create", "n"),
+        ("confirm", "d"),
+        ("copy", "c"),
+        ("menu", "m"),
+        ("help", "?"),
+        ("launch", "o"),
+        ("filter", "/fu"),
+        ("query", "3sod"),
+        ("logs", "6"),
+        ("crash", "6c"),
+        ("commands", "8"),
+        ("directory", "a"),
+    ] {
+        let mut app = app();
+        typed(&mut app, keys);
+        all.push((name, app));
+    }
+    let mut filters = with_hits("mod");
+    press(&mut filters, KeyCode::Char('f'));
+    all.push(("filters", filters));
+    let mut console = app();
+    typed(&mut console, "8/version list");
+    press(&mut console, KeyCode::Enter);
+    press(&mut console, KeyCode::Enter);
+    console.on_reply(Reply::Output(vec![
+        "1.21.1  release".into(),
+        "warning: one".into(),
+        "漢".repeat(300),
+    ]));
+    all.push(("console", console));
+    let mut wide = app();
+    let mut row = target(TargetKind::Instance, &"漢字".repeat(60), Some("neoforge"));
+    row.pack = "p".repeat(500);
+    list(&mut wide, vec![row]);
+    wide.error("s".repeat(500));
+    all.push(("wide", wide));
+    let page = |lines| Page {
+        title: "Title".into(),
+        lines,
+        scroll: 0,
+    };
+    let project = ProjectView {
+        hit: hit("AAA", "mod"),
+        facts: vec![("Type", "mod".into()), ("License", "MIT".into())],
+        page: page(vec!["# Head".into(), "words ".repeat(60), "- item".into()]),
+        gallery: vec![(Source::Url("x".into()), "A view".into())],
+        picture: None,
+    };
+    let picture = ProjectView {
+        picture: Some(0),
+        ..project.clone()
+    };
+    let plan = PlanView {
+        page: page(vec![
+            "upgrade  sodium.jar (0.6.0) -> sodium-2.jar (0.6.13)".into(),
+            "漢".repeat(300),
+        ]),
+        ..Default::default()
+    };
+    let snapshots = Overlay::Snapshots {
+        instance: "fun".into(),
+        list: List::default(),
+    };
+    for (name, overlay) in [
+        ("plan", Overlay::Plan(plan)),
+        ("project", Overlay::Project(Box::new(project))),
+        ("picture", Overlay::Project(Box::new(picture))),
+        ("snapshots", snapshots),
+    ] {
+        let mut app = app();
+        app.overlay = overlay;
+        all.push((name, app));
+    }
+    all
+}
+
+#[test]
+fn draws_at_any_size() {
+    for (_, mut app) in states() {
+        for (width, height) in [
+            (0, 0),
+            (1, 1),
+            (10, 3),
+            (29, 24),
+            (30, 8),
+            (31, 9),
+            (60, 18),
+            (80, 24),
+            (200, 60),
+            (30, 60),
+            (200, 8),
+        ] {
+            for colors in [Colors::True, Colors::Basic] {
+                frame(&mut app, width, height, colors);
+            }
+        }
+    }
+}
+
+#[test]
+fn shows_the_state_at_80x24() {
+    let shown = text(&mut app(), 80, 24);
+    for wanted in [
+        "Library",
+        "fun",
+        "fabric",
+        "Details",
+        "1.21.1",
+        "p play",
+        "~/.minecraft",
+        "8 CLI",
+    ] {
+        assert!(shown.contains(wanted), "{wanted}\n{shown}");
+    }
+    let shown = text(&mut with_mods(), 80, 24);
+    assert!(shown.contains("Sodium") && shown.contains("off"), "{shown}");
+    assert!(text(&mut app(), 20, 5).contains("Terminal"));
+    let mut help = app();
+    typed(&mut help, "?");
+    assert!(text(&mut help, 80, 40).contains("switch screen"));
+}
+
+#[test]
+fn no_color_uses_none() {
+    for (name, mut app) in states() {
+        let buffer = frame(&mut app, 80, 24, Colors::None);
+        let colored = buffer
+            .content()
+            .iter()
+            .any(|c| c.fg != Color::Reset || c.bg != Color::Reset);
+        assert!(!colored, "{name}");
+    }
+}
+
+#[test]
+fn long_names_are_cut_and_the_state_stays() {
+    let mut app = with_mods();
+    let mut rows: Vec<ContentRow> = app.content.all().to_vec();
+    rows[1].file = format!("{}.jar", "sodium-fabric-漢".repeat(12));
+    let asked = press(&mut app, KeyCode::Char('R'));
+    let Effect::LoadContent(n, ..) = asked[0] else {
+        panic!()
+    };
+    app.on_reply(Reply::Content(n, Ok(rows)));
+    for (width, height) in [(30, 8), (80, 24), (120, 30)] {
+        let shown = text(&mut app, width, height);
+        let row = shown.lines().find(|l| l.contains("sodium-fab")).unwrap();
+        assert!(row.contains("off") && row.contains('…'), "{shown}");
+    }
+}
+
+#[test]
+fn text_is_measured_in_columns() {
+    assert_eq!(cut_text("漢字漢字", 5), "漢字…");
+    assert_eq!(cut_text("漢字", 4), "漢字");
+    assert_eq!(cut_text("abc", 0), "");
+    assert_eq!(wrap_text("one two three", 7), ["one two", "three"]);
+    assert_eq!(wrap_text("漢字漢字", 5), ["漢字", "漢字"]);
+    assert_eq!(wrap_text("", 5), [""]);
+}
+
+/// `RML_TUI_DUMP=DIR` writes the frames as SVG files to look at.
+#[test]
+fn dump() {
+    let Ok(dir) = std::env::var("RML_TUI_DUMP") else {
+        return;
+    };
+    for (width, height) in [(80, 24), (140, 40)] {
+        for (name, mut app) in states() {
+            let buffer = frame(&mut app, width, height, Colors::True);
+            let hex = |c: Color, default: &str| match c {
+                Color::Rgb(r, g, b) => format!("#{r:02x}{g:02x}{b:02x}"),
+                _ => default.to_string(),
+            };
+            let mut svg = format!(
+                "<svg xmlns='http://www.w3.org/2000/svg' width='{}' height='{}' \
+                 font-family='monospace' font-size='13'>",
+                width * 8,
+                height * 17
+            );
+            for (i, cell) in buffer.content().iter().enumerate() {
+                let (x, y) = (i % usize::from(width) * 8, i / usize::from(width) * 17);
+                let mut fg = hex(cell.fg, "#d7dde4");
+                let mut bg = hex(cell.bg, "#12161c");
+                if cell.modifier.contains(ratatui::style::Modifier::REVERSED) {
+                    std::mem::swap(&mut fg, &mut bg);
+                }
+                svg += &format!("<rect x='{x}' y='{y}' width='8.3' height='17.3' fill='{bg}'/>");
+                let symbol = cell.symbol().replace('&', "&amp;").replace('<', "&lt;");
+                if !symbol.trim().is_empty() {
+                    let y = y + 13;
+                    svg += &format!("<text x='{x}' y='{y}' fill='{fg}'>{symbol}</text>");
+                }
+            }
+            svg += "</svg>";
+            std::fs::write(format!("{dir}/{name}-{width}.svg"), svg).unwrap();
+        }
+    }
+}

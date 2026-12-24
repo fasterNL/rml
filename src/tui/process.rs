@@ -1,12 +1,65 @@
-//! Leaving: noticing that the terminal is gone, and ending a game.
+//! Starting a child `rml`, noticing that the terminal is gone, and ending a game.
 
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicI32, AtomicU64, AtomicUsize, Ordering};
 use std::time::Duration;
+
+use rmlib::core::config::path_overrides;
+
+use super::args::path_env;
+use super::form::Invocation;
 
 /// Advanced by every loop of the main thread; see [`watch_terminal`].
 static BEAT: AtomicU64 = AtomicU64::new(0);
 /// Changes being made.
 static RUNNING: AtomicUsize = AtomicUsize::new(0);
+
+/// The command that runs in the background, or 0.
+static COMMAND: AtomicI32 = AtomicI32::new(0);
+
+/// Held while a background command runs, so that it never outlives us.
+pub struct Background;
+
+impl Background {
+    pub fn new(child: &tokio::process::Child) -> Self {
+        let pid = child.id().and_then(|pid| i32::try_from(pid).ok());
+        COMMAND.store(pid.unwrap_or(0), Ordering::SeqCst);
+        Self
+    }
+}
+
+impl Drop for Background {
+    fn drop(&mut self) {
+        COMMAND.store(0, Ordering::SeqCst);
+    }
+}
+
+/// Ends it without the main thread, which may be stuck.
+#[cfg(unix)]
+fn end_background() {
+    let pid = COMMAND.load(Ordering::SeqCst);
+    if pid == 0 {
+        return;
+    }
+    let mut all = descendants(pid);
+    all.push(pid);
+    for kind in [libc::SIGTERM, libc::SIGKILL] {
+        for &pid in &all {
+            signal(pid, kind);
+        }
+        std::thread::sleep(Duration::from_millis(300));
+        all.retain(|&pid| signal(pid, 0));
+    }
+}
+
+/// A child `rml` with the directories of this one.
+pub fn rml(invocation: &Invocation) -> std::io::Result<tokio::process::Command> {
+    let mut command = tokio::process::Command::new(std::env::current_exe()?);
+    command
+        .args(&invocation.args)
+        .envs(path_env(path_overrides()))
+        .envs(invocation.env.iter().map(|(name, value)| (name, value)));
+    Ok(command)
+}
 
 pub fn beat() {
     BEAT.fetch_add(1, Ordering::Relaxed);
@@ -75,6 +128,7 @@ pub fn watch_terminal(stop: std::sync::Arc<std::sync::atomic::AtomicI32>) {
                 RUNNING.load(Ordering::SeqCst) > 0 && gone.elapsed() < Duration::from_secs(2);
             let stuck = last.1.elapsed() > Duration::from_millis(500) && !changing;
             if stuck || gone.elapsed() > Duration::from_secs(15) {
+                end_background();
                 std::process::exit(128 + libc::SIGHUP);
             }
         }
@@ -134,7 +188,7 @@ async fn gone(child: &mut tokio::process::Child, others: &[i32], limit: Duration
     }
 }
 
-/// Ends the `rml play` that runs the game. It is asked, and then ends the game
+/// Ends the `rml run` that runs the game. It is asked, and then ends the game
 /// itself and records the time played. Asked again it kills the game; what still
 /// does not end is killed here.
 #[cfg(unix)]

@@ -1,4 +1,4 @@
-//! Signals to `rml play`: the game ends and the time played is kept. Every run
+//! Signals to `rml run`: the game ends and the time played is kept. Every run
 //! gets its own home directory; nothing starts a real game.
 #![cfg(all(target_os = "linux", feature = "instances"))]
 
@@ -81,10 +81,10 @@ impl Home {
         home
     }
 
-    /// `rml play` in its own process group, with the game running for over a second.
+    /// `rml run` in its own process group, with the game running for over a second.
     fn play(&self) -> (Child, i32) {
         let child = self
-            .command(&["play", "fun", "--offline"])
+            .command(&["run", "fun", "--offline"])
             .process_group(0)
             .spawn()
             .unwrap();
@@ -146,7 +146,7 @@ fn code(child: &mut Child, limit: Duration) -> Option<i32> {
         }
         if start.elapsed() > limit {
             let _ = child.kill();
-            panic!("rml play did not exit");
+            panic!("rml run did not exit");
         }
         std::thread::sleep(Duration::from_millis(20));
     }

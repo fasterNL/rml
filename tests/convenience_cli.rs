@@ -124,7 +124,7 @@ fn wrapper_and_variables() {
 
     let command = text(
         &home
-            .run(&["play", "fun", "--offline", "--just-command"], 0)
+            .run(&["run", "fun", "--offline", "--just-command"], 0)
             .stdout,
     );
     let start = format!("GREETING=\"hello there\" \"{wrapper}\" \"a b\" ");
@@ -135,19 +135,16 @@ fn wrapper_and_variables() {
     assert_eq!(shell.status.code(), Some(5));
 
     // The exit status of the game comes through the wrapper
-    let played = home.run(&["play", "fun", "--offline"], 5);
+    let played = home.run(&["run", "fun", "--offline"], 5);
     assert_eq!(text(&played.stdout), "wrapped a b\ngame hello there\n");
-    let played = home.run(&["play", "fun", "--offline", "--env", "GREETING=bye"], 5);
+    let played = home.run(&["run", "fun", "--offline", "--env", "GREETING=bye"], 5);
     assert!(text(&played.stdout).contains("game bye"));
-    let played = home.run(&["play", "fun", "--offline", "--wrapper", ""], 5);
+    let played = home.run(&["run", "fun", "--offline", "--wrapper", ""], 5);
     assert_eq!(text(&played.stdout), "game hello there\n");
 
-    let missing = home.run(
-        &["play", "fun", "--offline", "--wrapper", "no-such-tool"],
-        1,
-    );
+    let missing = home.run(&["run", "fun", "--offline", "--wrapper", "no-such-tool"], 1);
     assert!(text(&missing.stderr).contains("wrapper \"no-such-tool\" not found"));
-    home.run(&["play", "fun", "--env", "1BAD=x"], 2);
+    home.run(&["run", "fun", "--env", "1BAD=x"], 2);
     home.run(&["instance", "edit", "fun", "--wrapper", "./relative"], 1);
 
     // `run` reads them from the instance file and accepts them itself
@@ -199,7 +196,7 @@ fn playtime_is_counted_for_every_session() {
     // Two sessions at once
     let mut games: Vec<_> = (0..2)
         .map(|_| {
-            home.command(&["play", "fun", "--offline"])
+            home.command(&["run", "fun", "--offline"])
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
                 .spawn()
@@ -222,7 +219,7 @@ fn playtime_is_counted_for_every_session() {
 
     // A killed launcher adds no more than it had saved
     let mut game = home
-        .command(&["play", "fun", "--offline"])
+        .command(&["run", "fun", "--offline"])
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
@@ -236,7 +233,7 @@ fn playtime_is_counted_for_every_session() {
     let after = home.json(&["instance", "playtime", "fun", "-j"], 0);
     assert_eq!(after["launches"], 3);
     assert_eq!(after["total_seconds"], total);
-    home.run(&["play", "fun", "--offline"], 0);
+    home.run(&["run", "fun", "--offline"], 0);
     assert_eq!(std::fs::read_dir(&sessions).unwrap().count(), 0);
 
     // A copy starts from nothing
@@ -262,7 +259,9 @@ fn shortcuts() {
     assert_eq!(entry, std::fs::read_to_string(&desktop).unwrap());
     let launcher = env!("CARGO_BIN_EXE_rml");
     assert!(
-        entry.contains(&format!("Exec={launcher} play \"My pack \\\\$1\"\n")),
+        entry.contains(&format!(
+            "Exec={launcher} run --instance-name \"My pack \\\\$1\"\n"
+        )),
         "{entry}"
     );
     assert!(entry.contains("Name=My pack $1\n"));
@@ -352,7 +351,7 @@ fn an_installed_version_still_starts_after_clean() {
     assert_eq!(done["dry_run"], false);
     assert_eq!(done["items"].as_array().unwrap().len(), 2);
     assert!(!unused.exists() && !runtime.exists());
-    let played = home.run(&["play", "fun", "--offline"], 0);
+    let played = home.run(&["run", "fun", "--offline"], 0);
     assert_eq!(text(&played.stdout), "started\n");
     assert!(!text(&played.stderr).contains("incomplete"));
     assert!(text(&home.run(&["clean"], 0).stdout).contains("nothing to remove"));

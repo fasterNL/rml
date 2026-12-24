@@ -1,0 +1,663 @@
+//! What the screens show, what they ask for and what they get.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use rmlib::extra::instances::UpgradePlan;
+
+use super::super::form::{Form, Invocation, Spec};
+use super::super::images::Source;
+use super::super::input::Input;
+use super::list::{List, Row, moved};
+use ratatui::crossterm::event::KeyCode;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Screen {
+    #[default]
+    Library,
+    Content,
+    Modrinth,
+    Versions,
+    Accounts,
+    Logs,
+    Settings,
+    Commands,
+}
+
+impl Screen {
+    pub const ALL: [Screen; 8] = [
+        Self::Library,
+        Self::Content,
+        Self::Modrinth,
+        Self::Versions,
+        Self::Accounts,
+        Self::Logs,
+        Self::Settings,
+        Self::Commands,
+    ];
+
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Library => "Library",
+            Self::Content => "Content",
+            Self::Modrinth => "Modrinth",
+            Self::Versions => "Versions",
+            Self::Accounts => "Accounts",
+            Self::Logs => "Logs",
+            Self::Settings => "Settings",
+            Self::Commands => "Commands",
+        }
+    }
+
+    pub fn index(self) -> usize {
+        Self::ALL.iter().position(|s| *s == self).unwrap_or(0)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum TargetKind {
+    #[default]
+    Instance,
+    Version,
+    Directory,
+}
+
+/// What the other screens work on.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Target {
+    pub kind: TargetKind,
+    /// Name of the instance, version, or the directory as shown.
+    pub name: String,
+    /// The game directory.
+    pub dir: PathBuf,
+    pub version: Option<String>,
+    /// `fabric` or `neoforge`.
+    pub loader: Option<&'static str>,
+    /// The directory has its launch settings in `rml.json`.
+    pub saved: bool,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct LibraryRow {
+    pub target: Target,
+    pub pack: String,
+    /// The settings cannot be read.
+    pub broken: bool,
+    /// Time played, for the row.
+    pub played: String,
+    pub details: Vec<(&'static str, String)>,
+    pub icon: Option<Source>,
+}
+
+impl Row for LibraryRow {
+    fn id(&self) -> String {
+        format!("{:?} {}", self.target.kind, self.target.name)
+    }
+
+    fn text(&self) -> String {
+        let t = &self.target;
+        format!(
+            "{} {} {} {}",
+            t.name,
+            t.version.as_deref().unwrap_or(""),
+            t.loader.unwrap_or(""),
+            self.pack
+        )
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum ContentKind {
+    #[default]
+    Mods,
+    #[cfg(feature = "resman-resourcepacks")]
+    Packs,
+    #[cfg(feature = "resman-shaders")]
+    Shaders,
+    #[cfg(feature = "resman-worlds")]
+    Worlds,
+}
+
+impl ContentKind {
+    pub const ALL: &[ContentKind] = &[
+        Self::Mods,
+        #[cfg(feature = "resman-resourcepacks")]
+        Self::Packs,
+        #[cfg(feature = "resman-shaders")]
+        Self::Shaders,
+        #[cfg(feature = "resman-worlds")]
+        Self::Worlds,
+    ];
+
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Mods => "Mods",
+            #[cfg(feature = "resman-resourcepacks")]
+            Self::Packs => "Resource packs",
+            #[cfg(feature = "resman-shaders")]
+            Self::Shaders => "Shaders",
+            #[cfg(feature = "resman-worlds")]
+            Self::Worlds => "Worlds",
+        }
+    }
+
+    /// The word of `rml resman`.
+    pub fn group(self) -> &'static str {
+        match self {
+            Self::Mods => "mods",
+            #[cfg(feature = "resman-resourcepacks")]
+            Self::Packs => "resourcepacks",
+            #[cfg(feature = "resman-shaders")]
+            Self::Shaders => "shaders",
+            #[cfg(feature = "resman-worlds")]
+            Self::Worlds => "worlds",
+        }
+    }
+
+    /// The project type to look for on Modrinth.
+    pub fn project_type(self) -> &'static str {
+        match self {
+            Self::Mods => "mod",
+            #[cfg(feature = "resman-resourcepacks")]
+            Self::Packs => "resourcepack",
+            #[cfg(feature = "resman-shaders")]
+            Self::Shaders => "shader",
+            #[cfg(feature = "resman-worlds")]
+            Self::Worlds => "datapack",
+        }
+    }
+
+    pub fn is_worlds(self) -> bool {
+        self.group() == "worlds"
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct ContentRow {
+    pub path: PathBuf,
+    /// The file or folder name, without `.disabled`.
+    pub file: String,
+    /// The name it gives itself.
+    pub name: String,
+    pub version: String,
+    pub about: String,
+    pub enabled: bool,
+    /// Short facts: loader, format, size.
+    pub badges: Vec<String>,
+    pub details: Vec<(&'static str, String)>,
+    pub icon: Option<Source>,
+}
+
+impl Row for ContentRow {
+    fn id(&self) -> String {
+        self.file.clone()
+    }
+
+    fn text(&self) -> String {
+        format!("{} {} {}", self.file, self.name, self.about)
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Hit {
+    pub id: String,
+    pub kind: String,
+    pub title: String,
+    pub author: String,
+    pub description: String,
+    pub categories: Vec<String>,
+    pub downloads: u64,
+    pub follows: u64,
+    pub updated: String,
+    pub icon: Option<Source>,
+}
+
+impl Row for Hit {
+    fn id(&self) -> String {
+        self.id.clone()
+    }
+}
+
+/// Filters of a Modrinth search; an empty text filters nothing.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SearchRequest {
+    pub query: String,
+    pub kind: String,
+    pub game_version: String,
+    pub loader: String,
+    pub category: String,
+    pub client_side: String,
+    pub server_side: String,
+    pub index: String,
+    pub page: u32,
+    pub limit: u32,
+}
+
+#[derive(Debug, Clone)]
+pub struct SnapshotRow {
+    pub id: u64,
+    pub label: String,
+}
+
+impl Row for SnapshotRow {
+    fn id(&self) -> String {
+        self.id.to_string()
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct BackupRow {
+    pub id: String,
+    pub label: String,
+}
+
+impl Row for BackupRow {
+    fn id(&self) -> String {
+        self.id.clone()
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct VersionRow {
+    pub id: String,
+    /// `release`, `snapshot`, ...; empty when only the installed ones are known.
+    pub kind: String,
+    pub date: String,
+    pub installed: bool,
+    pub loaders: Vec<String>,
+}
+
+impl Row for VersionRow {
+    fn id(&self) -> String {
+        self.id.clone()
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct LoaderRow {
+    pub version: String,
+    pub installed: bool,
+}
+
+impl Row for LoaderRow {
+    fn id(&self) -> String {
+        self.version.clone()
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct JavaRow {
+    pub name: String,
+    pub version: String,
+    pub managed: bool,
+    pub path: String,
+}
+
+impl Row for JavaRow {
+    fn id(&self) -> String {
+        self.name.clone()
+    }
+
+    fn text(&self) -> String {
+        format!("{} {}", self.name, self.version)
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct AccountRow {
+    /// `ms` or `ely`.
+    pub provider: &'static str,
+    pub name: String,
+    pub uuid: String,
+    pub license: Option<bool>,
+    pub icon: Option<Source>,
+}
+
+impl Row for AccountRow {
+    fn id(&self) -> String {
+        format!("{} {}", self.provider, self.name)
+    }
+}
+
+/// The login of the Ely.by website, which only the skins use.
+#[derive(Debug, Clone, Default)]
+pub struct SiteRow {
+    /// Empty if the site was not asked, or did not say.
+    pub nickname: String,
+    pub id: Option<u64>,
+    /// The key comes from `ELY_COOKIE`, not from the saved session.
+    pub variable: bool,
+    pub problem: Option<String>,
+    pub icon: Option<Source>,
+}
+
+impl Row for SiteRow {
+    fn id(&self) -> String {
+        self.nickname.clone()
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct SkinRow {
+    pub id: u64,
+    pub slim: bool,
+    pub tags: Vec<String>,
+    pub wearers: u64,
+    pub views: u64,
+    pub icon: Option<Source>,
+}
+
+impl Row for SkinRow {
+    fn id(&self) -> String {
+        self.id.to_string()
+    }
+
+    fn text(&self) -> String {
+        format!("{} {}", self.id, self.tags.join(" "))
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct SettingRow {
+    /// A key of `paths.json`.
+    pub key: &'static str,
+    pub about: &'static str,
+    pub configured: String,
+    pub effective: String,
+    pub default: String,
+    /// The value comes from a flag or a variable of this run.
+    pub overridden: bool,
+    pub exists: bool,
+    pub writable: bool,
+}
+
+impl Row for SettingRow {
+    fn id(&self) -> String {
+        self.key.into()
+    }
+}
+
+impl Row for Spec {
+    fn id(&self) -> String {
+        self.title()
+    }
+
+    fn text(&self) -> String {
+        format!("{} {}", self.title(), self.about)
+    }
+}
+
+/// A text shown over the screen.
+#[derive(Debug, Clone, Default)]
+pub struct Page {
+    pub title: String,
+    pub lines: Vec<String>,
+    pub scroll: usize,
+}
+
+impl Page {
+    pub fn new(title: impl Into<String>, lines: Vec<String>) -> Self {
+        Self {
+            title: title.into(),
+            lines,
+            scroll: 0,
+        }
+    }
+
+    pub fn key(&mut self, code: KeyCode, page: usize) -> bool {
+        let to = moved(code, self.scroll, page, self.lines.len());
+        if let Some(to) = to {
+            self.scroll = to;
+        }
+        to.is_some()
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct PlanView {
+    pub page: Page,
+    pub empty: bool,
+    pub blocked: bool,
+    /// Absent only in tests.
+    pub plan: Option<Arc<UpgradePlan>>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct ProjectView {
+    pub hit: Hit,
+    pub facts: Vec<(&'static str, String)>,
+    pub page: Page,
+    /// Pictures and their captions.
+    pub gallery: Vec<(Source, String)>,
+    /// The picture shown instead of the text.
+    pub picture: Option<usize>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct CreateForm {
+    pub field: usize,
+    pub name: Input,
+    pub version: Input,
+    pub loader: usize,
+    pub loader_version: Input,
+}
+
+pub const FORM_FIELDS: usize = 4;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Prompt {
+    Clone(String),
+    Snapshot(String),
+    Directory,
+    Setting(&'static str),
+}
+
+/// What a line of a menu does.
+#[derive(Debug, Clone)]
+pub enum Act {
+    /// Opens the form of a command, with these arguments filled in.
+    Form(&'static str, Vec<(&'static str, String)>),
+    Exec(Invocation),
+}
+
+#[derive(Debug, Clone)]
+pub struct MenuItem {
+    pub label: String,
+    pub act: Act,
+}
+
+impl Row for MenuItem {
+    fn id(&self) -> String {
+        self.label.clone()
+    }
+}
+
+#[derive(Debug, Default)]
+pub enum Overlay {
+    #[default]
+    None,
+    Help(Page),
+    Confirm {
+        lines: Page,
+        action: Box<Effect>,
+        /// What a no leads back to.
+        back: Box<Overlay>,
+    },
+    Create(CreateForm),
+    Prompt {
+        kind: Prompt,
+        input: Input,
+    },
+    Snapshots {
+        instance: String,
+        list: List<SnapshotRow>,
+    },
+    Backups {
+        dir: PathBuf,
+        world: String,
+        list: List<BackupRow>,
+    },
+    Project(Box<ProjectView>),
+    Plan(PlanView),
+    Menu {
+        title: String,
+        list: List<MenuItem>,
+    },
+    Form(Box<Form>),
+    /// The filters of the search, as the arguments of `rml modrinth search`.
+    Filters(Box<Form>),
+    /// The output of the last command.
+    Console,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LogSource {
+    #[default]
+    Launcher,
+    Game,
+    /// The newest file of `crash-reports`.
+    Report,
+}
+
+impl LogSource {
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Launcher => "rml-latest.log",
+            Self::Game => "latest.log",
+            Self::Report => "crash report",
+        }
+    }
+
+    pub fn next(self) -> Self {
+        match self {
+            Self::Launcher => Self::Game,
+            Self::Game => Self::Report,
+            Self::Report => Self::Launcher,
+        }
+    }
+}
+
+/// Length and time of a log, to skip reading one that did not change.
+pub type Stamp = (u64, std::time::SystemTime);
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SkinSource {
+    #[default]
+    Catalogue,
+    Mine,
+    Stored,
+}
+
+impl SkinSource {
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Catalogue => "catalogue",
+            Self::Mine => "uploaded by me",
+            Self::Stored => "my wardrobe",
+        }
+    }
+
+    pub fn next(self) -> Self {
+        match self {
+            Self::Catalogue => Self::Mine,
+            Self::Mine => Self::Stored,
+            Self::Stored => Self::Catalogue,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub enum Effect {
+    Quit,
+    Redraw,
+    /// Forget keys typed before a question was on screen.
+    FlushInput,
+    LoadLibrary(u64),
+    AddDirectory(PathBuf),
+    ForgetDirectory(PathBuf),
+    /// Make the missing instances directory.
+    MakeDirectory(PathBuf),
+    LoadContent(u64, Target, ContentKind),
+    Toggle(ContentKind, PathBuf),
+    Remove(PathBuf),
+    BackupWorld(PathBuf, String),
+    LoadBackups(u64, PathBuf, String),
+    RestoreWorld {
+        dir: PathBuf,
+        world: String,
+        backup: String,
+    },
+    Create {
+        name: String,
+        version: String,
+        loader: &'static str,
+        loader_version: String,
+    },
+    Clone(String, String),
+    Delete(String),
+    Snapshot(String, String),
+    LoadSnapshots(u64, String),
+    Recover(String),
+    PlanRollback(u64, String, u64),
+    Rollback(String, u64),
+    PlanUpgrade(u64, String),
+    PlanInstall(u64, String, String),
+    Apply(Option<Arc<UpgradePlan>>),
+    /// A modpack as a new instance, for this game version if one is given.
+    InstallPack(String, String),
+    Search(u64, SearchRequest),
+    Project(u64, String),
+    /// Drop the plan or details still being fetched.
+    CancelFetch,
+    CancelSearch,
+    /// The flag leaves the network out.
+    LoadVersions(u64, bool),
+    LoadLoaders(u64, &'static str, String, bool),
+    LoadJava(u64),
+    RemoveVersion(String),
+    LoadAccounts(u64),
+    /// With `true` the site is not asked.
+    LoadSite(u64, bool),
+    LoadSkins(u64, SkinSource, u32),
+    LoadSettings(u64),
+    SetPath(&'static str, Option<String>),
+    LoadLog(u64, PathBuf, LogSource, Option<Stamp>),
+    Crash(u64, Target),
+    /// Run `rml` in the background and show its output.
+    Exec(Invocation),
+    StopExec,
+    /// Run `rml` on the normal screen; the name is for messages.
+    Terminal(Invocation, String),
+}
+
+pub type Outcome<T> = Result<T, String>;
+
+#[derive(Debug)]
+pub enum Reply {
+    Library(u64, Outcome<Vec<LibraryRow>>),
+    Content(u64, Outcome<Vec<ContentRow>>),
+    Backups(u64, Outcome<(PathBuf, String, Vec<BackupRow>)>),
+    /// Hits and how many there are in all.
+    Search(u64, Outcome<(Vec<Hit>, u64)>),
+    Project(u64, Outcome<Box<ProjectView>>),
+    Plan(u64, Outcome<PlanView>),
+    /// Snapshots, newest first, and whether a change was interrupted.
+    Snapshots(u64, Outcome<(Vec<SnapshotRow>, bool)>),
+    RollbackPlan(u64, Outcome<(String, u64, Vec<String>)>),
+    /// The versions, and why only the installed ones are there.
+    Versions(u64, Outcome<(Vec<VersionRow>, Option<String>)>),
+    Loaders(u64, Outcome<Vec<LoaderRow>>),
+    Java(u64, Outcome<Vec<JavaRow>>),
+    Accounts(u64, Outcome<Vec<AccountRow>>),
+    /// Nothing without a login.
+    Site(u64, Outcome<Option<SiteRow>>),
+    /// The skins and how many pages there are.
+    Skins(u64, Outcome<(Vec<SkinRow>, u32)>),
+    Settings(u64, Outcome<Vec<SettingRow>>),
+    Log(u64, Outcome<Option<(Vec<String>, Option<Stamp>)>>),
+    Crash(u64, Vec<String>),
+    Output(Vec<String>),
+    Exited(Outcome<String>),
+    Progress(String),
+    JobDone(Outcome<String>),
+}

@@ -1,6 +1,6 @@
 # rml + rmlib: от набора команд к крутому лаунчеру
 
-**Цель:** `rml instance install pack.mrpack --name fun && rml play fun`, дальше всё само.
+**Цель:** `rml instance install pack.mrpack --name fun && rml run fun`, дальше всё само.
 
 Пункт отмечается только после проверки тестировщиком.
 
@@ -13,15 +13,15 @@
 
 ## Этап 1. Сборки и запуск одной командой
 - [x] `rml instance create|list|show|edit|clone|delete`, папка `~/rml/instances/<имя>`, формат `rml.json` совместим
-- [x] `rml play <имя>`: доустанавливает игру, загрузчик и Java, затем запускает; `rml run` не меняется
+- [x] `rml run <имя>`: доустанавливает игру, загрузчик и Java, затем запускает
 - [x] `rml instance install <файл.mrpack>`: учитывает версию игры, загрузчик и `client-overrides`
 - [x] `--server`, `--world`, `--width/--height`
 
 ## Этап 2. Безопасность и диагностика
 - [x] `rml instance snapshot|rollback`, автоматический снимок перед обновлением
-- [x] `rml mods upgrade --all`: показ изменений, зависимости и конфликты, откат при сбое
+- [x] `rml resman mods upgrade --all`: показ изменений, зависимости и конфликты, откат при сбое
 - [x] `rml crash [имя]`: разбор лога и crash-report с подсказкой исправления
-- [x] `rml world backup|restore|list`: ротация и опция «перед запуском»
+- [x] `rml resman worlds backup|restore|list`: ротация и опция «перед запуском»
 
 ## Этап 3. Удобство
 - [x] `rml tui`: сборки, моды, поиск Modrinth, логи (отдельная feature)

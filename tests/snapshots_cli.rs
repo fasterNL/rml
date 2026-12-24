@@ -169,23 +169,30 @@ mod upgrade {
         std::fs::write(mods.join("own.jar"), "own").unwrap();
 
         // Which mods to upgrade has to be said
-        home.run(&["mods", "upgrade", "fun"], 2);
-        home.run(&["mods", "upgrade", "fun", "a-1.jar", "--all"], 2);
-        let plan = home.json(&["mods", "upgrade", "fun", "--check", "-j"], 0);
+        home.run(&["resman", "mods", "upgrade", "fun"], 2);
+        home.run(&["resman", "mods", "upgrade", "fun", "a-1.jar", "--all"], 2);
+        let plan = home.json(&["resman", "mods", "upgrade", "fun", "--check", "-j"], 0);
         assert_eq!(plan["upgrades"][0]["new_file"], "a-2.jar");
         assert_eq!(plan["unknown"], json!(["own.jar"]));
         assert_eq!(plan["applied"], false);
-        let shown = text(&home.run(&["mods", "upgrade", "fun", "--check"], 0).stdout);
+        let shown = text(
+            &home
+                .run(&["resman", "mods", "upgrade", "fun", "--check"], 0)
+                .stdout,
+        );
         assert!(shown.contains("a-1.jar (a1) -> a-2.jar (a2)"), "{shown}");
 
-        let refused = home.run(&["mods", "upgrade", "fun", "--all"], 1);
+        let refused = home.run(&["resman", "mods", "upgrade", "fun", "--all"], 1);
         assert!(text(&refused.stderr).contains("--yes"));
-        home.run(&["mods", "upgrade", "fun", "--all", "--yes"], 1);
+        home.run(&["resman", "mods", "upgrade", "fun", "--all", "--yes"], 1);
         assert_eq!(std::fs::read(mods.join("a-1.jar")).unwrap(), b"a-1.jar");
         assert!(!mods.join("a-2.jar").exists());
 
         broken.store(false, Ordering::SeqCst);
-        let done = home.json(&["mods", "upgrade", "fun", "a-1.jar", "--yes", "-j"], 0);
+        let done = home.json(
+            &["resman", "mods", "upgrade", "fun", "a-1.jar", "--yes", "-j"],
+            0,
+        );
         assert_eq!(done["applied"], true);
         assert!(!mods.join("a-1.jar").exists());
         assert_eq!(std::fs::read(mods.join("a-2.jar")).unwrap(), b"a-2.jar");

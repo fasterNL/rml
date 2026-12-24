@@ -7,9 +7,11 @@ rml instance shortcut <NAME> [--desktop]
 rml instance shortcut <NAME> --remove
 ```
 
-Adds the instance to the application menu (`$XDG_DATA_HOME/applications`, default `~/.local/share/applications`); `--desktop` also puts the entry on the desktop. The entry runs `rml play <NAME>` with the full path of the `rml` that made it: run the command again if you move `rml`.
+Adds the instance to the application menu (`$XDG_DATA_HOME/applications`, default `~/.local/share/applications`); `--desktop` also puts the entry on the desktop. The entry runs `rml run <NAME>` with the full path of the `rml` that made it: run the command again if you move `rml`.
 
-Only entries made for the instance are replaced or removed. `instance delete` removes them. Without a terminal the messages of `play` are not visible; the game log is in `<instance>/logs/rml-latest.log`.
+Shortcuts made by an earlier development build must be created again.
+
+Only entries made for the instance are replaced or removed. `instance delete` removes them. Without a terminal the messages of `rml run` are not visible; the game log is in `<instance>/logs/rml-latest.log`.
 
 Shortcuts follow the freedesktop.org standard: Linux and BSD only.
 
@@ -19,7 +21,7 @@ Shortcuts follow the freedesktop.org standard: Linux and BSD only.
 rml instance playtime [NAME] [-j]
 ```
 
-`rml play` counts how often and how long each instance was played. `instance show` and `instance list` show it too.
+`rml run` counts how often and how long each instance was played. `instance show` and `instance list` show it too.
 
 With `-j`: `launches`, `total_seconds`, `last_session_seconds` (of the session started last) and `last_played` (seconds since 1970, or `null`).
 

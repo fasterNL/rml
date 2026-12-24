@@ -1,75 +1,73 @@
 # tui
 
 ```sh
-rml tui
+rml tui [SCREEN] [options]
+rml tui --instances ~/mcinstances
+rml tui content --instance-name fun
+rml tui --query sodium
 ```
 
-A full-screen interface for instances, their mods, Modrinth and logs. It needs a terminal on standard input and output. `rml` without a command still prints the help.
+A full-screen interface for everything `rml` does. It needs a terminal on standard input and output. `rml` without a command still prints the help.
+
+## Options
+
+| Option | Meaning |
+| --- | --- |
+| `SCREEN` | Screen to open: `library`, `content`, `modrinth`, `versions`, `accounts`, `logs`, `settings`, `commands` |
+| `--instance-name`, `--game-path`, `--version-id` | What to select (one of them) |
+| `--query TEXT` | Search for this on the screen, by default on Modrinth |
+| `--offline` | Do not use the network, also when playing |
+| `--no-images` | No icons and other images |
+| `--instances`, `--versions`, `--assets`, `--libs`, `--runtime`, `--auth-path` | Directories for this run only; commands and games started from the interface use them too |
+
+A missing `--instances` directory is created after a `y`.
 
 ## Screens
 
 | Screen | What it does |
 | --- | --- |
-| Instances (`1`) | List and details; play, create, copy, delete, snapshot and roll back. |
-| Mods (`2`) | Mods of the selected instance, marked `[on]` or `[off]`: enable, disable, remove, check and apply upgrades. |
-| Search (`3`) | Modrinth mods for the instance's Minecraft version and loader; details, install with required dependencies. |
-| Logs (`4`) | `rml-latest.log` and `latest.log`: scroll, follow, search, and the [crash analysis](crash.md) of the last run. |
+| Library (`1`) | Instances, installed versions and game directories. The selected one is what the other screens work on |
+| Content (`2`) | Its mods, resource packs, shaders and worlds: switch on and off, remove, [upgrade](resman/mods.md#upgrade), back up and restore |
+| Modrinth (`3`) | Search all project types with filters, see details and pictures, install; a modpack becomes a new instance |
+| Versions (`4`) | Minecraft versions, mod loaders and Java: install, verify, remove |
+| Accounts (`5`) | **Game accounts**: Microsoft and Ely.by, to play with. **Skin site login**: the separate login of the website ely.by, used only for **Skins** |
+| Logs (`6`) | `rml-latest.log`, `latest.log`, the newest crash report and the [crash analysis](crash.md) |
+| Settings (`7`) | The directories of `paths.json`. Changing one does not move its files |
+| Commands (`8`) | A form for every command of `rml`, with all its arguments |
 
-The instance selected on the first screen is the one the other screens work on.
+Parts that this build of `rml` does not have are left out.
 
-Upgrades and installations show their plan first and take a [snapshot](snapshots.md) before changing anything; only releases are considered. A plan with problems (an incompatibility or an unmet dependency) is not applied here: see [`mods upgrade`](mods.md). A removed mod stays next to the others as `*.removed`, as with [`resman mods remove`](resman/mods.md). Deleting, removing, restoring and applying a plan ask for `y`.
+`~/.minecraft` is listed if it exists; `a` adds other directories. The list is kept in `tui.json` in the configuration directory of `rml`; `d` takes a directory off it and leaves its files alone.
 
-Changes run in the background, one at a time. Quitting while one runs waits for it to finish; `Ctrl+C` again abandons it, and an interrupted upgrade or rollback is then undone with `r`.
+Mods for an instance show their plan first and take a [snapshot](snapshots.md) before changing anything. Changes run one at a time; quitting waits for a running one, and `Ctrl+C` abandons it.
+
+## Commands
+
+A form is filled in for the selection and shows the command line it makes. The output appears in the interface; `Esc` stops the command, `b` leaves it running and `!` shows the output again. What deletes something asks for a `y` first. Commands that ask questions get the normal screen.
+
+Tokens and passwords are not shown. Where a command only takes one as an argument, other programs on the computer can see it while the command runs; the form says so.
 
 ## Playing
 
-`p` leaves the interface and runs [`rml play`](play.md) on the normal screen, so installation progress and game output look and scroll as they do there, and nothing can draw over the interface. `Ctrl+C` stops the game as usual; pressed again, it kills a game that does not end. When it ends, `Enter` returns to the interface. `P` plays offline. The instance's wrapper, environment variables and window size apply, and the time counts towards its playtime, which the details show.
+`p` runs [`rml run`](run.md) on the normal screen; `Ctrl+C` stops the game and `Enter` returns to the interface. `P` plays offline, and `o` opens a form with all options.
 
-## Closing and signals
+Closing the terminal ends the interface with status 129. `SIGTERM` and `SIGHUP` are passed on to a running game.
 
-Closing the terminal ends the interface, with status 129. `SIGTERM` and `SIGHUP` are passed on to a running game, which is given a few seconds before it is killed, and the time played is recorded; the status is then 128 plus the signal (143 for `SIGTERM`). A change still running gets a few seconds to finish.
+## Images
+
+Icons, screenshots and skins need a terminal with 24-bit colour. At the start the terminal is asked what it can show, whatever `TERM` says: Kitty, Ghostty, WezTerm, iTerm2 and terminals with Sixel (foot, Konsole and others) show pictures in full resolution, the rest as coloured half blocks. `RML_TUI_GRAPHICS` set to `kitty`, `sixel`, `iterm2` or `blocks` overrides the choice. With `NO_COLOR` there are no colours and no images.
 
 ## Keys
 
-| Screen | Key | Action |
-| --- | --- | --- |
-| Everywhere | `1`–`4`, `Tab`, `Shift+Tab` | Switch screen |
-| | `j`/`k`, arrows | Move |
-| | `PgUp`/`PgDn` | Move a page |
-| | `g`/`G`, `Home`/`End` | First, last |
-| | `Esc` | Close, cancel (also a running search), back |
-| | `?` | Help |
-| | `Ctrl+L` | Redraw |
-| | `q`, `Ctrl+C` | Quit |
-| Instances | `p` / `P` | Play / play offline |
-| | `Enter` | Show its mods |
-| | `n` | New instance |
-| | `c` | Copy |
-| | `d` | Delete |
-| | `s` | Take a snapshot |
-| | `r` | Roll back to a snapshot |
-| | `R` | Reload |
-| Mods | `Space`, `Enter` | Enable or disable |
-| | `d` | Remove, keeping a backup |
-| | `u` | Check for upgrades |
-| | `y` | Apply the shown plan |
-| | `R` | Reload |
-| Search | `/` | Edit the query |
-| | `Enter` | Search; in the results, show details |
-| | `i` | Install with required dependencies |
-| Logs | `f` | Follow the end |
-| | `/` | Search, ignoring case |
-| | `n` / `N` | Next / previous match |
-| | `h`/`l`, `←`/`→` | Scroll sideways |
-| | `s` | Switch between `rml-latest.log` and `latest.log` |
-| | `c` | Show or hide the crash analysis |
-| | `R` | Reload |
+`?` lists the keys of every screen, and the last line shows the most useful ones. Everywhere:
 
-In a text field `Ctrl+U` clears it. In the new instance form `Tab` moves between fields and `←`/`→` choose the loader; an empty loader version means the latest.
-
-## Notes
-
-- Logs show their last 1 MiB. Escape sequences and control characters are removed from logs and from text received from Modrinth, and access tokens are hidden, including values after `token=`, `token:`, `session token` and `Bearer`.
-- With `NO_COLOR` set, no colours are used.
-- The terminal has to be at least 30×8; the layout is made for 80×24 and larger.
-- `tui` is a build feature, on by default. It enables `instances`, `modrinth` and `resman-mods`.
+| Key | Action |
+| --- | --- |
+| `1`–`8`, `Tab`, `Shift+Tab` | Switch screen |
+| `j`/`k`, arrows, `PgUp`/`PgDn`, `g`/`G` | Move |
+| `h`/`l`, left, right | Switch the kind shown |
+| `/` | Filter or search |
+| `m` | More actions |
+| `Esc` | Close, cancel, back |
+| `Ctrl+L` | Redraw |
+| `q`, `Ctrl+C` | Quit |

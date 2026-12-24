@@ -15,10 +15,12 @@ Thanks for your interest in the project!
 - `src/cli/handler.rs` — top-level dispatch. `handle_cli()` matches `Commands` and calls the appropriate `commands::<area>::<action>::handle/handler`. No business logic here.
 - `src/cli/commands/` — one directory per command group, one file per action:
   - `init.rs`
-  - `run.rs`
-  - `play.rs`, `launch_args.rs`, `instance/` — gated behind `#[cfg(feature = "instances")]` (`launch_args.rs` is shared with `run`)
-  - `mods/` — `rml mods upgrade`, gated behind `instances`, `modrinth` and `resman-mods`
-  - `crash.rs`, `world/`, `clean.rs` — gated behind `#[cfg(feature = "instances")]`
+  - `run/` — `mod.rs`, `version.rs`, `instance.rs` (`rml run <VERSION|INSTANCE>`; `instance.rs` gated behind `instances`)
+  - `launch_args.rs`, `instance/` — gated behind `#[cfg(feature = "instances")]` (`launch_args.rs` is shared with `run`)
+  - `config.rs` — `rml config path|show|set|unset`
+  - `resman/mods/` — `rml resman mods …`, gated behind `resman-mods`; `upgrade.rs` also needs `instances` and `modrinth`
+  - `resman/worlds/` — `rml resman worlds …`, gated behind `resman-worlds`
+  - `crash.rs`, `clean.rs` — gated behind `#[cfg(feature = "instances")]`
   - `login/` — `ely.rs`, `mod.rs` — gated behind `#[cfg(feature = "ely")]`
   - `versions/` — `fetch_list.rs`, `install.rs`, `mod.rs`
   - `modloaders/` — gated behind `#[cfg(any(feature = "fabric", feature = "neoforge"))]`
@@ -72,7 +74,10 @@ The CLI is a thin layer on top of `rmlib`. `rml` must not re-implement launcher 
    | `ely` | `rml login ely …` subcommand; `rml ely …` command; `-e, --ely` flag on `rml run` |
    | `fabric` | `rml modloaders fabric …` subcommands; `--fabric` flag on `rml run` |
    | `neoforge` | `rml modloaders neoforge …` subcommands; `--neoforge` flag on `rml run` |
-   | `instances` | `rml instance …`, `rml play`, `rml crash`, `rml clean` and `rml world …` (on by default; implies `profiles`) |
+   | `instances` | `rml instance …`, `rml run <INSTANCE>`, `rml crash`, `rml clean` (on by default; implies `profiles`) |
+   | `resman` | `rml resman …` command group |
+   | `resman-mods` | `rml resman mods …`; `rml resman mods upgrade` also needs `instances` and `modrinth` |
+   | `resman-worlds` | `rml resman worlds …` (on by default; implies `resman`) |
    | `tui` | `rml tui` (on by default; implies `instances`, `modrinth` and `resman-mods`) |
 
    Without a feature, the corresponding command / flag is **absent** from `rml --help`, and the underlying `rmlib` module is not compiled into the binary. `rml --no-default-features` is a minimal launcher: vanilla only, no `login`, no `modloaders`.
@@ -192,10 +197,12 @@ Questions and suggestions — in Issues.
 - `src/cli/handler.rs` — верхнеуровневая диспетчеризация. `handle_cli()` матчит `Commands` и вызывает нужный `commands::<area>::<action>::handle/handler`. Бизнес-логики здесь нет.
 - `src/cli/commands/` — каталог на группу команд, файл на действие:
   - `init.rs`
-  - `run.rs`
-  - `play.rs`, `launch_args.rs`, `instance/` — под `#[cfg(feature = "instances")]` (`launch_args.rs` общий с `run`)
-  - `mods/` — `rml mods upgrade`, под `instances`, `modrinth` и `resman-mods`
-  - `crash.rs`, `world/`, `clean.rs` — под `#[cfg(feature = "instances")]`
+  - `run/` — `mod.rs`, `version.rs`, `instance.rs` (`rml run <VERSION|INSTANCE>`; `instance.rs` под `instances`)
+  - `launch_args.rs`, `instance/` — под `#[cfg(feature = "instances")]` (`launch_args.rs` общий с `run`)
+  - `config.rs` — `rml config path|show|set|unset`
+  - `resman/mods/` — `rml resman mods …`, под `resman-mods`; `upgrade.rs` также требует `instances` и `modrinth`
+  - `resman/worlds/` — `rml resman worlds …`, под `resman-worlds`
+  - `crash.rs`, `clean.rs` — под `#[cfg(feature = "instances")]`
   - `login/` — `ely.rs`, `mod.rs` — под `#[cfg(feature = "ely")]`
   - `versions/` — `fetch_list.rs`, `install.rs`, `mod.rs`
   - `modloaders/` — под `#[cfg(any(feature = "fabric", feature = "neoforge"))]`
@@ -249,6 +256,9 @@ CLI — тонкий слой над `rmlib`. `rml` не должен занов
    | `ely` | подкоманда `rml login ely …`; команда `rml ely …`; флаг `-e, --ely` у `rml run` |
    | `fabric` | подкоманды `rml modloaders fabric …`; флаг `--fabric` у `rml run` |
    | `neoforge` | подкоманды `rml modloaders neoforge …`; флаг `--neoforge` у `rml run` |
+   | `resman` | группа команд `rml resman …` |
+   | `resman-mods` | `rml resman mods …`; `rml resman mods upgrade` также требует `instances` и `modrinth` |
+   | `resman-worlds` | `rml resman worlds …` (по умолчанию; подразумевает `resman`) |
 
    Без фичи соответствующая команда/флаг **отсутствует** в `rml --help`, а соответствующий модуль `rmlib` не компилируется в бинарь. `rml --no-default-features` — минимальный лаунчер: только vanilla, без `login` и `modloaders`.
 

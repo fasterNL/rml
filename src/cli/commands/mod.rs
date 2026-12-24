@@ -15,23 +15,18 @@ pub mod login;
 pub mod modloaders;
 #[cfg(feature = "modrinth")]
 pub mod modrinth;
-#[cfg(all(feature = "instances", feature = "modrinth", feature = "resman-mods"))]
-pub mod mods;
-#[cfg(feature = "instances")]
-pub mod play;
 #[cfg(feature = "profiles")]
 pub mod profiles;
 #[cfg(any(
     feature = "resman-mods",
     feature = "resman-resourcepacks",
-    feature = "resman-shaders"
+    feature = "resman-shaders",
+    feature = "resman-worlds"
 ))]
 pub mod resman;
 pub mod run;
 pub mod verify;
 pub mod versions;
-#[cfg(feature = "instances")]
-pub mod world;
 
 use clap::{Subcommand, ValueEnum};
 use login::LoginCommands;
@@ -42,7 +37,8 @@ use modrinth::ModrinthArgs;
 #[cfg(any(
     feature = "resman-mods",
     feature = "resman-resourcepacks",
-    feature = "resman-shaders"
+    feature = "resman-shaders",
+    feature = "resman-worlds"
 ))]
 use resman::ResmanArgs;
 use run::RunArgs;
@@ -62,7 +58,7 @@ pub enum Commands {
         #[arg(long, help = "Also check access to the Minecraft manifest")]
         network: bool,
     },
-    /// Inspect launcher configuration
+    /// Inspect and change launcher configuration
     Config {
         #[command(subcommand)]
         command: config::ConfigCommand,
@@ -82,7 +78,7 @@ pub enum Commands {
         #[command(subcommand)]
         subcommand: VersionsCommands,
     },
-    /// Launch an installed version or save an instance
+    /// Start an instance or an installed version, or save launch settings
     Run(RunArgs),
     #[cfg(feature = "instances")]
     /// Manage instances: game directories with their own settings
@@ -91,38 +87,24 @@ pub enum Commands {
         command: instance::InstanceCommands,
     },
     #[cfg(feature = "instances")]
-    /// Install what an instance is missing and start it
-    Play(play::PlayArgs),
-    #[cfg(feature = "instances")]
     /// Find out why the game crashed
     Crash(crash::CrashArgs),
-    #[cfg(feature = "instances")]
-    /// List, back up and restore worlds
-    World {
-        #[command(subcommand)]
-        command: world::WorldCommands,
-    },
     #[cfg(feature = "instances")]
     /// Remove shared files that no version or instance needs
     Clean(clean::CleanArgs),
     #[cfg(feature = "tui")]
-    /// Manage instances, mods and logs in a full-screen interface
-    Tui,
+    /// Do everything here in a full-screen interface
+    Tui(crate::tui::args::TuiArgs),
     /// Diagnose and optionally repair installed Minecraft files
     Verify(VerifyArgs),
     #[cfg(any(
         feature = "resman-mods",
         feature = "resman-resourcepacks",
-        feature = "resman-shaders"
+        feature = "resman-shaders",
+        feature = "resman-worlds"
     ))]
-    /// Inspect and manage local mods and resource packs
+    /// Manage mods, resource packs, shaders and worlds
     Resman(ResmanArgs),
-    #[cfg(all(feature = "instances", feature = "modrinth", feature = "resman-mods"))]
-    /// Upgrade the mods of instances
-    Mods {
-        #[command(subcommand)]
-        command: mods::ModsCommands,
-    },
     /// Authenticate with an account provider
     Login {
         #[command(subcommand)]

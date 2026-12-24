@@ -89,6 +89,7 @@ pub struct EditArgs {
     #[arg(long, allow_hyphen_values = true, help = "Additional game arguments")]
     pub game_args: Option<String>,
 
+    #[cfg(feature = "resman-worlds")]
     #[arg(
         long,
         value_name = "KEEP",
@@ -211,6 +212,7 @@ pub fn handle(args: EditArgs) {
         config.game_args = Some(game_args);
     }
 
+    #[cfg(feature = "resman-worlds")]
     if args.backup_worlds.is_some() {
         keep = args.backup_worlds;
     }

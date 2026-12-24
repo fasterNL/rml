@@ -26,7 +26,7 @@ pub fn handle(args: ImportArgs) {
                 eprintln!("{}: JVM arguments: {args}", Status::Inf.for_stderr());
             }
             println!(
-                "{}: created '{}' ({}) with {} files; start it with `rml play`",
+                "{}: created '{}' ({}) with {} files; start it with `rml run`",
                 Status::Ok.as_colored_str(),
                 done.instance.name,
                 super::summary(&done.instance),

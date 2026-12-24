@@ -18,6 +18,23 @@ pub struct Cli {
     pub version: bool,
 }
 
+/// Takes the directories named by `RML_*_PATH` over those of `paths.json`.
+pub fn apply_path_environment() {
+    let read = |name: &str| {
+        std::env::var_os(name)
+            .filter(|value| !value.is_empty())
+            .map(musutils::fs::expand)
+    };
+    rmlib::core::config::set_path_overrides(rmlib::core::config::PathOverrides {
+        versions: read("RML_VERSIONS_PATH"),
+        libs: read("RML_LIBS_PATH"),
+        assets: read("RML_ASSETS_PATH"),
+        auth: read("RML_AUTH_PATH"),
+        runtime: read("RML_RUNTIME_PATH"),
+        instances: read("RML_INSTANCES_PATH"),
+    });
+}
+
 pub fn fail(error: impl std::fmt::Display) -> ! {
     eprintln!("error: {error}");
     std::process::exit(1)

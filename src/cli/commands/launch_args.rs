@@ -1,4 +1,4 @@
-//! Options shared by `rml run` and `rml play`.
+//! Options of `rml run` for the running game.
 
 use clap::Args;
 use rmlib::core::run::{

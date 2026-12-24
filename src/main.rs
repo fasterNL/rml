@@ -12,6 +12,8 @@ fn main() {
 #[tokio::main]
 async fn run() {
     use clap::CommandFactory;
+    // Before anything reads the config, completion included
+    cli::apply_path_environment();
     clap_complete::CompleteEnv::with_factory(cli::Cli::command).complete();
     if !cli::handle_cli().await {
         // Fails only if the output is gone

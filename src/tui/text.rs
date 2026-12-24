@@ -74,3 +74,23 @@ pub fn clean_lines(text: &str) -> Vec<String> {
         .map(str::to_string)
         .collect()
 }
+
+/// [`clean_lines`] for text that comes in pieces.
+#[derive(Default)]
+pub struct Cleaner {
+    /// The line before: a secret may follow its name after it.
+    last: String,
+}
+
+impl Cleaner {
+    pub fn clean(&mut self, lines: &[String]) -> Vec<String> {
+        let mut text = std::mem::take(&mut self.last);
+        for line in lines {
+            text.push('\n');
+            text.push_str(&sanitize(line));
+        }
+        self.last = text.rsplit('\n').next().unwrap_or("").to_string();
+        let out = mask(&text);
+        out.split('\n').skip(1).map(str::to_string).collect()
+    }
+}

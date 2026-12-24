@@ -1,0 +1,342 @@
+//! What the keys do: the help and the line at the bottom.
+
+use super::super::app::{AccountTab, App, ContentKind, Overlay, Page, Screen, VersionTab};
+use super::super::form::{Kind, Value};
+
+type Keys = &'static [(&'static str, &'static str)];
+
+const EVERYWHERE: Keys = &[
+    ("1-8, Tab", "switch screen"),
+    ("j/k, arrows", "move"),
+    ("PgUp/PgDn", "move a page"),
+    ("g/G", "first, last"),
+    ("/", "filter the list or search"),
+    ("m", "more actions"),
+    ("Esc", "close, cancel, back"),
+    ("!", "output of the last command"),
+    ("?", "this help"),
+    ("Ctrl+L", "redraw"),
+    ("q, Ctrl+C", "quit"),
+];
+
+fn screen_keys(screen: Screen) -> Keys {
+    match screen {
+        Screen::Library => &[
+            ("p / P", "play / play offline"),
+            ("o", "launch with options"),
+            ("Enter", "mods, packs, shaders and worlds"),
+            ("n", "new instance"),
+            ("e", "edit the instance"),
+            ("c", "copy"),
+            ("s", "snapshot"),
+            ("r", "roll back to a snapshot"),
+            ("d", "delete, or take a directory off the list"),
+            ("a", "add a game directory"),
+            ("R", "reload"),
+        ],
+        Screen::Content => &[
+            ("h/l, [ ]", "mods, resource packs, shaders, worlds"),
+            ("Space, Enter", "enable or disable"),
+            ("d", "remove, keeping a backup"),
+            ("u", "check for upgrades"),
+            ("i", "find more on Modrinth"),
+            ("p", "play; on a world, open it"),
+            ("b", "back up a world"),
+            ("r, Enter", "backups of a world"),
+            ("R", "reload"),
+        ],
+        Screen::Modrinth => &[
+            ("/", "edit the query; Enter searches"),
+            ("t / T", "next, previous project type"),
+            ("s", "sort"),
+            ("f", "all filters"),
+            ("n / N", "next, previous page"),
+            ("Enter", "details and pictures"),
+            ("i", "install into the selection"),
+        ],
+        Screen::Versions => &[
+            ("h/l, [ ]", "Minecraft, loaders, Java"),
+            ("s", "releases, snapshots, all, installed"),
+            ("i, Enter", "install"),
+            ("n", "new instance of the version"),
+            ("v / V", "verify / verify and repair"),
+            ("d", "remove"),
+            ("R", "reload"),
+        ],
+        Screen::Accounts => &[
+            ("h/l, [ ]", "game accounts, skin site login, skins"),
+            ("n", "game: sign in with Microsoft"),
+            ("e / b", "game: sign in to Ely.by here / in a browser"),
+            ("u, Enter", "game: play the selected instance with it"),
+            ("b", "skin site: take the login from a browser"),
+            ("k", "skin site: enter a key"),
+            ("d", "delete the account, login or skin"),
+            ("s", "skins: catalogue, mine, wardrobe"),
+            ("n / N", "skins: next, previous page"),
+            ("a, Enter", "skins: wear"),
+            ("U, e, D", "skins: upload, edit, download"),
+            ("t", "skins: take off"),
+        ],
+        Screen::Logs => &[
+            ("f", "follow the end"),
+            ("/", "search"),
+            ("n / N", "next, previous match"),
+            ("h/l", "scroll sideways"),
+            ("s", "rml-latest.log, latest.log, crash report"),
+            ("c", "crash analysis"),
+            ("R", "reload"),
+        ],
+        Screen::Settings => &[
+            ("e, Enter", "change a directory"),
+            ("u", "back to the default"),
+            ("w", "keep a directory given for this session"),
+            ("R", "reload"),
+        ],
+        Screen::Commands => &[
+            ("/", "find a command"),
+            ("Enter", "open its form"),
+            ("Up/Down, Tab", "form: move between arguments"),
+            ("Left/Right, Space", "form: switch or choose"),
+            ("Enter", "form: run"),
+            ("Esc", "output: stop the command"),
+            ("b", "output: leave it running in the background"),
+        ],
+    }
+}
+
+pub fn help(screen: Screen) -> Page {
+    let mut lines = Vec::new();
+    let mut section = |title: &str, keys: Keys| {
+        if !lines.is_empty() {
+            lines.push(String::new());
+        }
+        lines.push(format!("# {title}"));
+        lines.extend(keys.iter().map(|(key, what)| format!("{key:<18} {what}")));
+    };
+    // The screen it was asked for comes first
+    section(screen.title(), screen_keys(screen));
+    section("Everywhere", EVERYWHERE);
+    for other in Screen::ALL.into_iter().filter(|s| *s != screen) {
+        section(other.title(), screen_keys(other));
+    }
+    Page::new("Help", lines)
+}
+
+/// The keys that matter now, the most useful first.
+pub fn hints(app: &App) -> Keys {
+    match &app.overlay {
+        Overlay::Confirm { .. } => &[("y", "yes"), ("n", "no")],
+        Overlay::Create(_) => &[
+            ("Enter", "create"),
+            ("Tab", "field"),
+            ("←/→", "loader"),
+            ("Ctrl+O", "all options"),
+            ("Esc", "cancel"),
+        ],
+        Overlay::Prompt { .. } => &[("Enter", "ok"), ("Esc", "cancel")],
+        Overlay::Snapshots { .. } => &[
+            ("Enter", "roll back to it"),
+            ("d", "delete"),
+            ("Esc", "close"),
+        ],
+        Overlay::Backups { .. } => &[("Enter", "restore"), ("Esc", "close")],
+        Overlay::Project(view) if view.picture.is_some() => {
+            &[("←/→", "pictures"), ("i", "install"), ("Esc", "text")]
+        }
+        Overlay::Project(_) => &[
+            ("i", "install"),
+            ("g", "pictures"),
+            ("v", "versions"),
+            ("j/k", "scroll"),
+            ("Esc", "close"),
+        ],
+        Overlay::Plan(view) if !view.empty && !view.blocked => &[("y", "apply"), ("n", "cancel")],
+        Overlay::Plan(_) | Overlay::Help(_) => &[("j/k", "scroll"), ("Esc", "close")],
+        Overlay::Menu { .. } => &[("Enter", "open"), ("/", "find"), ("Esc", "close")],
+        Overlay::Form(form) | Overlay::Filters(form) => {
+            let run = matches!(app.overlay, Overlay::Form(_));
+            let chosen = matches!(
+                form.values.get(form.at),
+                Some(Value::Flag(_) | Value::Choice(_))
+            );
+            let optional = form
+                .spec
+                .fields
+                .get(form.at)
+                .is_some_and(|f| f.kind == Kind::Optional);
+            match (run, chosen || optional) {
+                (true, true) => &[
+                    ("Enter", "run"),
+                    ("←/→", "change"),
+                    ("↑/↓", "argument"),
+                    ("Esc", "close"),
+                ],
+                (true, false) => &[
+                    ("Enter", "run"),
+                    ("↑/↓", "argument"),
+                    ("Ctrl+U", "clear"),
+                    ("Esc", "close"),
+                ],
+                (false, true) => &[
+                    ("Enter", "search"),
+                    ("←/→", "change"),
+                    ("↑/↓", "filter"),
+                    ("Esc", "close"),
+                ],
+                (false, false) => &[
+                    ("Enter", "search"),
+                    ("↑/↓", "filter"),
+                    ("Ctrl+U", "clear"),
+                    ("Esc", "close"),
+                ],
+            }
+        }
+        Overlay::Console if app.console.outcome.is_none() => {
+            &[("Esc", "stop"), ("b", "background"), ("j/k", "scroll")]
+        }
+        Overlay::Console => &[("Esc", "close"), ("j/k", "scroll"), ("g/G", "start, end")],
+        Overlay::None if app.typing() => match app.screen {
+            Screen::Modrinth => &[
+                ("Enter", "search"),
+                ("↓", "results"),
+                ("Esc", "stop typing"),
+                ("Tab", "next screen"),
+            ],
+            Screen::Logs => &[("Enter", "find"), ("Esc", "cancel")],
+            Screen::Commands => &[("Enter", "open"), ("↑/↓", "move"), ("Esc", "clear")],
+            _ => &[("Enter", "keep"), ("↑/↓", "move"), ("Esc", "clear")],
+        },
+        Overlay::None => match app.screen {
+            Screen::Library if app.library.is_empty() => {
+                &[("n", "new instance"), ("a", "add directory"), ("?", "help")]
+            }
+            Screen::Library => &[
+                ("p", "play"),
+                ("o", "options"),
+                ("n", "new"),
+                ("e", "edit"),
+                ("s", "snapshot"),
+                ("d", "delete"),
+                ("m", "more"),
+                ("/", "filter"),
+                ("?", "help"),
+            ],
+            Screen::Content if app.kind.is_worlds() => &[
+                ("p", "play it"),
+                ("b", "back up"),
+                ("r", "restore"),
+                ("←/→", "kind"),
+                ("m", "more"),
+                ("?", "help"),
+            ],
+            Screen::Content if app.kind == ContentKind::Mods => &[
+                ("Space", "on/off"),
+                ("u", "upgrades"),
+                ("i", "install"),
+                ("d", "remove"),
+                ("←/→", "kind"),
+                ("m", "more"),
+                ("/", "filter"),
+                ("?", "help"),
+            ],
+            Screen::Content => &[
+                ("Space", "on/off"),
+                ("i", "install"),
+                ("d", "remove"),
+                ("←/→", "kind"),
+                ("m", "more"),
+                ("/", "filter"),
+                ("?", "help"),
+            ],
+            Screen::Modrinth => &[
+                ("/", "search"),
+                ("Enter", "details"),
+                ("i", "install"),
+                ("t", "type"),
+                ("s", "sort"),
+                ("f", "filters"),
+                ("n", "next page"),
+                ("m", "more"),
+                ("?", "help"),
+            ],
+            Screen::Versions => match app.versions.tab {
+                VersionTab::Game => &[
+                    ("i", "install"),
+                    ("s", "show"),
+                    ("n", "new instance"),
+                    ("v", "verify"),
+                    ("d", "remove"),
+                    ("←/→", "kind"),
+                    ("/", "filter"),
+                    ("?", "help"),
+                ],
+                VersionTab::Java => &[
+                    ("i", "install"),
+                    ("v", "verify"),
+                    ("d", "remove"),
+                    ("←/→", "kind"),
+                    ("m", "more"),
+                    ("?", "help"),
+                ],
+                #[allow(unreachable_patterns)]
+                _ => &[
+                    ("i", "install"),
+                    ("←/→", "kind"),
+                    ("/", "filter"),
+                    ("?", "help"),
+                ],
+            },
+            Screen::Accounts if app.accounts.tab == AccountTab::Profiles => &[
+                ("n", "Microsoft"),
+                #[cfg(feature = "ely")]
+                ("e", "Ely.by"),
+                ("u", "use"),
+                ("d", "delete"),
+                #[cfg(feature = "ely")]
+                ("←/→", "skin site"),
+                ("m", "more"),
+                ("?", "help"),
+            ],
+            #[cfg(feature = "ely")]
+            Screen::Accounts if app.accounts.tab == AccountTab::Site => &[
+                ("b", "from a browser"),
+                ("k", "enter a key"),
+                ("d", "forget"),
+                ("←/→", "game, skins"),
+                ("m", "more"),
+                ("?", "help"),
+            ],
+            Screen::Accounts => &[
+                ("a", "wear"),
+                ("s", "source"),
+                ("n", "next page"),
+                ("U", "upload"),
+                ("t", "take off"),
+                ("←/→", "accounts"),
+                ("m", "more"),
+                ("?", "help"),
+            ],
+            Screen::Logs => &[
+                ("f", "follow"),
+                ("/", "find"),
+                ("s", "source"),
+                ("c", "crash"),
+                ("←/→", "sideways"),
+                ("?", "help"),
+            ],
+            Screen::Settings => &[
+                ("e", "change"),
+                ("u", "default"),
+                ("w", "keep"),
+                ("m", "more"),
+                ("?", "help"),
+            ],
+            Screen::Commands => &[
+                ("Enter", "open"),
+                ("/", "find"),
+                ("!", "last output"),
+                ("?", "help"),
+            ],
+        },
+    }
+}

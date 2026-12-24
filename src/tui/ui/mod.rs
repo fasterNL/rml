@@ -1,0 +1,223 @@
+//! Drawing. Reads the state and never changes it.
+
+mod keys;
+mod overlays;
+mod screens;
+mod theme;
+mod widgets;
+
+use ratatui::Frame;
+use ratatui::layout::{Alignment, Rect};
+use ratatui::text::{Line, Span};
+use ratatui::widgets::{Paragraph, Wrap};
+use rmlib::core::config::path_overrides;
+
+use super::app::{App, Overlay, Screen, TargetKind};
+use super::images::Images;
+use widgets::{cut, split_top, width};
+
+pub use keys::help;
+pub use theme::{Colors, Theme, Tone};
+#[cfg(test)]
+pub use widgets::{cut as cut_text, wrap as wrap_text};
+
+/// Below this nothing but a notice is drawn.
+pub const MIN_SIZE: (u16, u16) = (30, 8);
+
+/// What the drawing looks at.
+pub struct Ui<'a> {
+    pub app: &'a App,
+    pub theme: Theme,
+    pub images: &'a Images,
+}
+
+pub fn draw(frame: &mut Frame, app: &App, theme: Theme, images: &Images) {
+    let area = frame.area();
+    if area.width < MIN_SIZE.0 || area.height < MIN_SIZE.1 {
+        let text = format!(
+            "Terminal too small: {}x{} needed. q quits.",
+            MIN_SIZE.0, MIN_SIZE.1
+        );
+        frame.render_widget(Paragraph::new(text).wrap(Wrap { trim: true }), area);
+        return;
+    }
+    // Pictures would shine through what is shown over them
+    let covered = !matches!(app.overlay, Overlay::None);
+    let nothing = Images::none();
+    let ui = Ui {
+        app,
+        theme,
+        images: if covered { &nothing } else { images },
+    };
+    let chrome = app.chrome();
+    let [tabs, rest] = split_top(area, 1);
+    let [target, rest] = split_top(rest, chrome - 3);
+    let [body, below] = split_top(rest, rest.height.saturating_sub(2));
+    let [status, hints] = split_top(below, 1);
+    ui.top(frame, tabs);
+    if target.height > 0 {
+        ui.target(frame, target);
+    }
+    // What covers everything needs nothing behind it
+    let full = matches!(
+        app.overlay,
+        Overlay::Help(_)
+            | Overlay::Project(_)
+            | Overlay::Form(_)
+            | Overlay::Filters(_)
+            | Overlay::Console
+    );
+    if !full {
+        match app.screen {
+            Screen::Library => ui.library(frame, body),
+            Screen::Content => ui.content(frame, body),
+            Screen::Modrinth => ui.modrinth(frame, body),
+            Screen::Versions => ui.versions(frame, body),
+            Screen::Accounts => ui.accounts(frame, body),
+            Screen::Logs => ui.logs(frame, body),
+            Screen::Settings => ui.settings(frame, body),
+            Screen::Commands => ui.commands(frame, body),
+        }
+    }
+    let ui = Ui { app, theme, images };
+    ui.overlay(frame, body);
+    ui.status(frame, status);
+    ui.hints(frame, hints);
+}
+
+impl Ui<'_> {
+    fn top(&self, frame: &mut Frame, area: Rect) {
+        let room = usize::from(area.width);
+        let title = |screen: Screen, short: bool| match screen {
+            Screen::Commands if short => "CLI",
+            screen => screen.title(),
+        };
+        let long = |short: bool| -> usize {
+            let one = |s: Screen| title(s, short).len() + 3;
+            Screen::ALL.into_iter().map(one).sum::<usize>() + 1
+        };
+        let brand = " ▞ rml ";
+        let with_brand = long(false) + 7 + width(brand) < room;
+        let short = !with_brand && long(false) > room;
+        let all = long(short) <= room;
+        let air = if long(short) + 7 <= room { " " } else { "" };
+        let mut spans = Vec::new();
+        if with_brand {
+            spans.push(Span::styled(brand, self.theme.strong(Tone::Accent)));
+            spans.push(Span::raw(" "));
+        }
+        for (i, screen) in Screen::ALL.into_iter().enumerate() {
+            let active = screen == self.app.screen;
+            let number = i + 1;
+            if active {
+                let text = format!(" {number} {} ", title(screen, short));
+                spans.push(Span::styled(text, self.theme.active()));
+                continue;
+            }
+            spans.push(Span::styled(
+                format!(" {number}"),
+                self.theme.tone(Tone::Accent),
+            ));
+            spans.push(if all {
+                Span::styled(format!(" {}{air}", title(screen, short)), self.theme.dim())
+            } else {
+                Span::raw("")
+            });
+        }
+        frame.render_widget(Paragraph::new(Line::from(spans)), area);
+    }
+
+    /// What the screens work on, and what is special about this session.
+    fn target(&self, frame: &mut Frame, area: Rect) {
+        let mut right = Vec::new();
+        if self.app.offline {
+            right.push(self.theme.badge("offline", Tone::Warn));
+        }
+        if let Some(dir) = path_overrides().instances {
+            let dir = super::tasks::short(&dir);
+            let dir = cut(&super::text::sanitize(&dir), usize::from(area.width / 3));
+            right.push(self.theme.badge(&dir, Tone::Special));
+        }
+        let taken: usize = right.iter().map(|s| s.width() + 1).sum();
+        let room = usize::from(area.width).saturating_sub(taken + 4);
+        let line = match self.app.target() {
+            Some(target) => {
+                let (mark, tone) = target_mark(target.kind);
+                let name = cut(&target.name, room);
+                let mut spans = vec![
+                    Span::styled(format!(" {mark} "), self.theme.tone(tone)),
+                    Span::styled(name.clone(), self.theme.strong(tone)),
+                ];
+                let mut about = Vec::new();
+                if target.kind != TargetKind::Version {
+                    about.extend(target.version.clone());
+                }
+                about.extend(target.loader.map(str::to_string));
+                let about = cut(
+                    &format!("  {}", about.join(" · ")),
+                    room.saturating_sub(width(&name)),
+                );
+                spans.push(Span::styled(about, self.theme.dim()));
+                Line::from(spans)
+            }
+            None => Line::styled("   nothing selected", self.theme.dim()),
+        };
+        frame.render_widget(Paragraph::new(line), area);
+        let mut spans = Vec::new();
+        for badge in right {
+            spans.push(badge);
+            spans.push(Span::raw(" "));
+        }
+        let right = Paragraph::new(Line::from(spans)).alignment(Alignment::Right);
+        frame.render_widget(right, area);
+    }
+
+    fn status(&self, frame: &mut Frame, area: Rect) {
+        let app = self.app;
+        let (mark, tone) = if app.busy() {
+            (self.spinner(), Tone::Info)
+        } else if app.status.error {
+            ("✗", Tone::Bad)
+        } else if app.status.text.is_empty() {
+            (" ", Tone::Quiet)
+        } else {
+            ("✓", Tone::Accent)
+        };
+        let text_tone = if app.status.error {
+            Tone::Bad
+        } else {
+            Tone::Accent
+        };
+        let room = usize::from(area.width).saturating_sub(3);
+        let line = Line::from(vec![
+            Span::styled(format!(" {mark} "), self.theme.strong(tone)),
+            Span::styled(cut(&app.status.text, room), self.theme.tone(text_tone)),
+        ]);
+        frame.render_widget(Paragraph::new(line), area);
+    }
+
+    fn hints(&self, frame: &mut Frame, area: Rect) {
+        let mut spans = vec![Span::raw(" ")];
+        let mut used = 1;
+        for (key, what) in keys::hints(self.app) {
+            let wide = width(key) + 1 + width(what) + 3;
+            // Whole ones only
+            if used + wide > usize::from(area.width) + 2 {
+                continue;
+            }
+            used += wide;
+            spans.push(Span::styled(*key, self.theme.strong(Tone::Accent)));
+            spans.push(Span::styled(format!(" {what}   "), self.theme.dim()));
+        }
+        frame.render_widget(Paragraph::new(Line::from(spans)), area);
+    }
+}
+
+/// How the kinds of targets look.
+fn target_mark(kind: TargetKind) -> (&'static str, Tone) {
+    match kind {
+        TargetKind::Instance => ("◆", Tone::Accent),
+        TargetKind::Version => ("●", Tone::Info),
+        TargetKind::Directory => ("■", Tone::Warn),
+    }
+}

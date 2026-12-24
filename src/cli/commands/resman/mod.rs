@@ -6,6 +6,8 @@ pub mod mods;
 pub mod resourcepacks;
 #[cfg(feature = "resman-shaders")]
 pub mod shaders;
+#[cfg(feature = "resman-worlds")]
+pub mod worlds;
 
 use clap::{Args, Subcommand};
 
@@ -26,6 +28,9 @@ pub enum ResmanCommands {
     #[cfg(feature = "resman-shaders")]
     /// Manage installed shader packs
     Shaders(shaders::ShadersArgs),
+    #[cfg(feature = "resman-worlds")]
+    /// List, back up and restore worlds
+    Worlds(worlds::WorldsArgs),
 }
 
 #[derive(clap::ValueEnum, Clone, Copy, Debug)]

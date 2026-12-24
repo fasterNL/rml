@@ -68,6 +68,7 @@ impl Home {
             .env("XDG_CONFIG_HOME", root.join("config"))
             .env("XDG_DATA_HOME", root.join("data"))
             .env("TERM", "xterm")
+            .env("COLORTERM", "truecolor")
             // Nothing may reach the real service
             .env("RML_MODRINTH_API", &self.api)
             .args(args);
@@ -148,7 +149,7 @@ impl Tui {
     /// Without a controlling terminal no `SIGHUP` tells of a closed one.
     fn start(home: &Home, controlling: bool) -> Self {
         let mut tui = Self::spawn(home, &["tui"], controlling);
-        tui.wait_for("Instances");
+        tui.wait_for("Library");
         tui
     }
 
@@ -232,10 +233,15 @@ impl Tui {
         }
     }
 
+    /// Unstyled spaces are skipped by moving the cursor, so none are compared.
     fn wait_for(&mut self, text: &str) {
-        self.until(text, |seen| {
-            seen.windows(text.len()).any(|w| w == text.as_bytes())
-        });
+        let wanted = text.replace(' ', "");
+        self.until(text, |seen| shown(seen).contains(&wanted));
+    }
+
+    /// [`Self::send`], and draws everything again: a frame is only what changed.
+    fn press(&mut self, keys: &str) {
+        self.send(&format!("{keys}\x0c"));
     }
 
     fn send(&mut self, keys: &str) {
@@ -273,6 +279,21 @@ impl Drop for Tui {
     }
 }
 
+/// The text of the output, without control sequences and spaces.
+fn shown(seen: &[u8]) -> String {
+    let text = String::from_utf8_lossy(seen);
+    let mut out = String::new();
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        if c != '\x1b' {
+            out.extend(Some(c).filter(|c| *c != ' '));
+        } else if chars.next() == Some('[') {
+            chars.by_ref().find(|c| c.is_ascii_alphabetic());
+        }
+    }
+    out
+}
+
 fn wait_until(what: &str, mut done: impl FnMut() -> bool) {
     let start = Instant::now();
     while !done() {
@@ -288,6 +309,32 @@ fn alive(pid: i32) -> bool {
 }
 
 const SOON: Duration = Duration::from_secs(5);
+
+/// Kitty is often run with another `TERM`: what it answers counts.
+#[cfg(feature = "resman-worlds")]
+#[test]
+fn a_terminal_that_says_it_is_kitty_gets_whole_pictures() {
+    let home = Home::new();
+    home.playable("exit 0", &[]);
+    home.write("rml/instances/fun/saves/W/level.dat", "x");
+    let icon = image::RgbaImage::from_pixel(64, 64, image::Rgba([200, 30, 30, 255]));
+    icon.save(home.path("rml/instances/fun/saves/W/icon.png"))
+        .unwrap();
+    let args = ["tui", "content", "--instance-name", "fun"];
+    let mut tui = Tui::spawn(&home, &args, true);
+    let has = |wanted: &'static str| {
+        move |seen: &[u8]| seen.windows(wanted.len()).any(|w| w == wanted.as_bytes())
+    };
+    tui.until("question", has("\x1b[c"));
+    tui.send("\x1bP>|kitty(0.40.0)\x1b\\\x1b[6;40;20t\x1b[?62;52;c");
+    tui.wait_for("Worlds");
+    tui.send("h");
+    // The picture itself, then the characters that stand for its parts
+    tui.until("picture", has("\x1b_G"));
+    tui.until("placeholder", has("\u{10EEEE}"));
+    tui.send("q");
+    assert_eq!(tui.exit(SOON).code(), Some(0));
+}
 
 #[test]
 fn a_closed_terminal_ends_it() {
@@ -339,7 +386,7 @@ fn stalling_modrinth() -> (String, Arc<AtomicBool>) {
                         {{"filename":"cool.jar","primary":true,"url":"{url}/files/cool.jar",
                         "hashes":{{"sha1":"00","sha512":"00"}}}}]}}]"#
                     )
-                } else if request.contains(" /files/") {
+                } else if request.contains(" /files/") || request.contains("/STALL") {
                     flag.store(true, Ordering::SeqCst);
                     std::thread::sleep(Duration::from_secs(600));
                     return;
@@ -385,7 +432,7 @@ fn a_closed_terminal_ends_it_and_the_game() {
     let home = Home::new();
     home.endless_game();
     let mut tui = Tui::start(&home, false);
-    tui.wait_for("[fun]");
+    tui.wait_for("never played");
     tui.send("P");
     wait_until("no game", || home.path("pid").is_file());
     std::thread::sleep(Duration::from_millis(200));
@@ -400,7 +447,7 @@ fn termination_is_passed_to_the_game_and_the_time_is_kept() {
     let home = Home::new();
     home.endless_game();
     let mut tui = Tui::start(&home, true);
-    tui.wait_for("[fun]");
+    tui.wait_for("never played");
     tui.send("P");
     wait_until("no game", || home.path("pid").is_file());
     std::thread::sleep(Duration::from_millis(1200));
@@ -431,7 +478,7 @@ fn playtime(home: &Home) -> (u64, u64) {
 fn start_game(home: &Home, args: &[&str], controlling: bool) -> (Tui, i32) {
     let mut tui = Tui::spawn(home, args, controlling);
     if args == ["tui"] {
-        tui.wait_for("[fun]");
+        tui.wait_for("never played");
         tui.send("P");
     }
     wait_until("no game", || home.path("pid").is_file());
@@ -441,9 +488,9 @@ fn start_game(home: &Home, args: &[&str], controlling: bool) -> (Tui, i32) {
 
 #[test]
 fn closing_the_terminal_keeps_the_time_played() {
-    for args in [&["tui"][..], &["play", "fun", "--offline"]] {
+    for args in [&["tui"][..], &["run", "fun", "--offline"]] {
         for controlling in [false, true] {
-            // Without a controlling terminal nothing tells `play` of it
+            // Without a controlling terminal nothing tells `run` of it
             if args != ["tui"] && !controlling {
                 continue;
             }
@@ -481,7 +528,7 @@ fn ctrl_c_during_the_game_keeps_the_time_played() {
     assert!(tui.exit(SOON).success());
 
     std::fs::remove_file(home.path("pid")).unwrap();
-    let (mut tui, game) = start_game(&home, &["play", "fun", "--offline"], true);
+    let (mut tui, game) = start_game(&home, &["run", "fun", "--offline"], true);
     tui.send("\x03");
     assert_eq!(tui.exit(SOON).code(), Some(130));
     assert!(!alive(game));
@@ -502,7 +549,7 @@ fn playing_uses_the_settings_and_counts_the_time() {
         &["--wrapper", &wrapper, "--env", "GREETING=hello"],
     );
     let mut tui = Tui::start(&home, true);
-    tui.wait_for("[fun]");
+    tui.wait_for("never played");
     tui.send("P");
     tui.wait_for("Press Enter");
     let seen = String::from_utf8_lossy(&tui.seen).into_owned();
@@ -518,4 +565,89 @@ fn playing_uses_the_settings_and_counts_the_time() {
         std::fs::read_to_string(home.path("ran")).unwrap(),
         "wrapped hello\n"
     );
+}
+
+#[test]
+fn directories_given_as_flags_reach_the_children_and_are_not_saved() {
+    let home = Home::new();
+    home.write("mc/there/rml.json", r#"{"version_id":"1.21.1"}"#);
+    let args = ["tui", "commands", "--instances", "~/mc", "--offline"];
+    let mut tui = Tui::spawn(&home, &args, true);
+    tui.wait_for("there");
+    // A command run from its form sees the same instances
+    tui.press("/instance list");
+    tui.wait_for("list");
+    tui.press("\r");
+    tui.wait_for("Command");
+    tui.press("\r");
+    tui.wait_for("done");
+    let seen = shown(&tui.seen);
+    assert!(seen.contains("there"), "{seen}");
+    tui.press("\x03");
+    assert!(tui.exit(SOON).success());
+    for file in ["config/rml/paths.json", ".config/rml/paths.json"] {
+        let saved = std::fs::read_to_string(home.path(file)).unwrap_or_default();
+        assert!(!saved.contains("/mc"), "{saved}");
+    }
+}
+
+#[test]
+fn a_missing_instances_directory_is_made_after_a_yes() {
+    let home = Home::new();
+    let mut tui = Tui::spawn(&home, &["tui", "--instances", "new"], true);
+    tui.wait_for("does not exist");
+    assert!(!home.path("new").exists());
+    tui.press("y");
+    wait_until("no directory", || home.path("new").is_dir());
+    tui.press("q");
+    assert!(tui.exit(SOON).success());
+}
+
+#[test]
+fn a_running_command_ends_with_the_interface() {
+    let mut home = Home::new();
+    let (api, downloading) = stalling_modrinth();
+    home.api = api;
+    home.write(
+        "rml/instances/fun/rml.json",
+        r#"{"version_id":"1.21.1","fabric":"0.16.0"}"#,
+    );
+    let mut tui = Tui::spawn(&home, &["tui", "commands"], false);
+    tui.wait_for("completions");
+    tui.press("/modrinth install");
+    tui.wait_for("/ modrinth install");
+    tui.press("\r");
+    tui.wait_for("$ rml modrinth install");
+    tui.press("STALL\r");
+    wait_until("no download", || downloading.load(Ordering::SeqCst));
+    tui.close();
+    assert_eq!(tui.exit(Duration::from_secs(12)).code(), Some(129));
+    let root = home.root.path().to_str().unwrap().as_bytes().to_vec();
+    let ours = |entry: std::fs::DirEntry| {
+        let env = std::fs::read(entry.path().join("environ")).unwrap_or_default();
+        env.windows(root.len()).any(|w| w == root)
+    };
+    let left = || std::fs::read_dir("/proc").unwrap().flatten().any(ours);
+    wait_until("the command still runs", || !left());
+}
+
+#[test]
+fn directories_and_versions_are_listed_and_settings_saved() {
+    let home = Home::new();
+    home.write(".minecraft/mods/readme.txt", "x");
+    home.write("rml/versions/1.20.4/1.20.4.json", "{}");
+    let mut tui = Tui::start(&home, true);
+    tui.wait_for("installed version");
+    tui.press("7");
+    tui.wait_for("Minecraft versions");
+    tui.press("e");
+    tui.wait_for("Change versions_path");
+    tui.press("\x15~/elsewhere\r");
+    tui.wait_for("moved");
+    tui.press("y");
+    tui.wait_for("saved versions_path");
+    tui.press("q");
+    assert!(tui.exit(SOON).success());
+    let shown = home.run(&["config", "show"]);
+    assert!(String::from_utf8_lossy(&shown).contains("elsewhere"));
 }

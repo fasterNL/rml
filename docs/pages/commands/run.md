@@ -1,14 +1,14 @@
 ```sh
-rml run [OPTIONS] [VERSION_ID]
+rml run [OPTIONS] [VERSION|INSTANCE]
 ```
 
-run Minecraft client
+Run Minecraft client, or start an [instance](instance.md).
 
 ### Arguments
 
 | Argument       | Description                               |
 | -------------- | ----------------------------------------- |
-| `[VERSION_ID]` | Game version ID to run (e.g., `1.20.4`). Optional when loading an instance. |
+| `[VERSION\|INSTANCE]` | Installed version ID (e.g., `1.20.4`) or instance name. A version wins over an instance of the same name, with a warning. Optional when loading an instance file. |
 
 ### Options
 
@@ -26,13 +26,17 @@ run Minecraft client
 | `--auth-path <DIR>` | Directory holding saved profiles. | Config (`auth_path`) |
 | `--instance <DIR>` | Load launch settings from `<DIR>/rml.json`; `DIR` also becomes `game_path` when unset. | — |
 | `--instance-file <PATH>` | Load launch settings from an explicit JSON file. | — |
+| `--instance-name <NAME>` | Start this [instance](#starting-an-instance), installing what it is missing. | — |
+| `--instances <DIR>` | Directory holding the instances, for this process. | `instances_path` (config) |
+| `--offline` | Instances only: neither refresh tokens nor install anything. | — |
+| `--wrapper <COMMAND>`, `--env <KEY=VALUE>` | [Wrapper and environment](#wrapper-and-environment). | — |
 | `--instance-output [<PATH>]` | Save the launch settings to a JSON file and exit. Without a value → `<game_path>/rml.json`. | — |
 | `-b, --betafix` | Apply Betacraft/ely.by fix for pre-1.6 versions. | — |
 | `--no-betafix` | Disable the Betacraft fix for this launch (conflicts with `-b`). | — |
 | `--server <HOST[:PORT]>` | Join a server on start (conflicts with `--world`). | — |
-| `--world <NAME>` | Open a world from `saves` on start; Minecraft 1.20 or newer. | — |
+| `--world <NAME>` | Open a world from `saves` on start; Minecraft 1.20 or newer. Conflicts with `--server`. | — |
 | `--width <W>`, `--height <H>` | Window size; both are required together. | — |
-| `--just-command` | Print the launch command instead of starting the game. | — |
+| `--just-command` | Print the launch command instead of starting the game. An instance first gets what it is missing; the printed line includes the access token: do not share it. Stdout carries only the command. | — |
 | `--log-file <PATH>` | Capture game stdout and stderr in this file while the game runs. | — |
 | `--jvm-args <JVM_ARGS>` | **Optional.** Additional JVM arguments. | — |
 | `--game-args <GAME_ARGS>` | **Optional.** Additional game arguments. | — |
@@ -79,9 +83,9 @@ A Microsoft profile is refreshed before the launch: if its token expires within 
 
 Profiles are created at login time with `rml login ely --save` / `rml login ms --save`.
 
-### Instances
+### Settings files
 
-An **instance** is a JSON file with launch settings — version, RAM, loader, paths, flags. It contains **no** account secrets: no UUID, token or XUID; at most `username` and the `profile` flag.
+A **settings file** (`rml.json`) holds launch settings — version, RAM, loader, paths, flags. It contains **no** account secrets: no UUID, token or XUID; at most `username` and the `profile` flag.
 
 **Save the current settings:**
 
@@ -191,11 +195,23 @@ rml run 26.2 --jvm-args "'-Dpath=C:\My Folder' -Xss2M"
 
 ### Exit code
 
-`rml run` exits with the exit code of the game.
+`rml run` exits with the exit code of the game. For an instance, the game's exit code is kept (see [Signals](#signals)); if the game exits with a failure, `rml run` prints the status and suggests [`rml crash`](crash.md).
 
-If no version is given, a quote in the custom arguments is not closed, the game directory cannot be created, the launch command cannot be built or Java cannot be started, an error is printed and the exit code is `1`. The same applies to `--just-command` and to a failed `--instance-output`.
+If no version or instance is given, a quote in the custom arguments is not closed, the game directory cannot be created, the launch command cannot be built, an instance cannot be installed or Java cannot be started, an error is printed and the exit code is `1`. The same applies to `--just-command` and to a failed `--instance-output`.
 
 ### Examples
+
+Start an instance, installing what it is missing:
+
+```sh
+rml run fun
+```
+
+Start an instance with a different RAM and wrapper for one launch, offline:
+
+```sh
+rml run --instance-name fun --offline -r 8G --wrapper gamemoderun
+```
 
 Run Minecraft version `26.2`:
 
@@ -335,6 +351,42 @@ rml run --jvm-args "-Dorg.lwjgl.glfw.libname=/usr/lib/libglfw.so" -u Musek -e -p
 ```
 > **UPD**: minecraft 26.3 works great without this fix, but I'll leave it here just in case
 
+## Starting an instance
+
+```sh
+rml run fun
+rml run --instance-name fun
+rml run fun --offline
+```
+
+`rml run <NAME>` (or `--instance-name NAME`) starts an [instance](instance.md) with its settings. What it is missing (version, mod loader, Java) is installed first. `--instances <DIR>` looks in another directory for this process; the default is `instances_path` from the [config](../getting-started/init.md#config).
+
+If an installed version and an instance have the same name, the version starts and a warning is printed; use `--instance-name` for the instance.
+
+Every launch flag (`--ram`, `--username`, `--profile`, `--jvm-args`, `--wrapper`, `--env`, `--width`, ...) applies to that one launch and does not change the instance's `rml.json`. `--game-path` and `--instance-output` do not work with an instance: the instance is played in its own directory, and `rml instance edit` changes its settings.
+
+`--offline` does not refresh tokens and does not install anything; a warning says when files are incomplete.
+
+With Ely.by the `authlib-injector` patch must be installed (`rml login ely --patch`).
+
+If the instance names an account profile that does not exist, `rml run` stops; it does not switch to offline play.
+
+The game output is written to `<instance>/logs/rml-latest.log`, with the access token masked, unless `--log-file` is given.
+
+An instance can [back up its worlds](resman/worlds.md#before-every-launch) before every launch. If a backup fails, the game is not started.
+
+Each launch of an instance is [counted](shortcuts.md#playtime).
+
+## Signals
+
+For an instance, on `SIGINT` (`Ctrl+C`), `SIGHUP` (the terminal is closed) and `SIGTERM`, `rml run` asks the game to end, waits for it, records the time played and exits with 128 plus the signal (130, 129, 143). The same signal again kills the game at once. After `SIGHUP` or `SIGTERM` a game still running 30 seconds later is killed; after one `Ctrl+C` it is waited for, so it can finish saving. A signal ignored when `rml run` starts, as under `nohup`, stays ignored.
+
 ## Wrapper and environment
 
-`--wrapper <COMMAND>` and `--env <KEY=VALUE>` work as for [`play`](play.md#wrapper-and-environment). With `--instance` or `--instance-file` the stored `wrapper`, `env` and `window` are used. `--instance-output` does not save them.
+```sh
+rml run fun --wrapper "gamemoderun mangohud" --env MANGOHUD_CONFIG=fps_only=1
+```
+
+`--wrapper` puts a command before Java; quotes work as in `--jvm-args`. It replaces the wrapper [stored with the instance](instance.md#create), and `--wrapper ""` starts Java directly. `--env` may be repeated and wins over a stored variable of the same name. With `--instance` or `--instance-file` the stored `wrapper`, `env` and `window` are used; `--instance-output` does not save them.
+
+The command must be on `PATH` or an absolute path, else nothing starts. With `--just-command` the printed line includes the variables and the wrapper, quoted for a POSIX shell. The exit code is that of the wrapper, which normally passes on the code of the game.

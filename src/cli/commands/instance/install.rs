@@ -27,7 +27,7 @@ pub async fn handle(args: InstallArgs) {
         .await;
     match result {
         Ok(done) => println!(
-            "{}: created '{}' ({}) with {} pack files; start it with `rml play`",
+            "{}: created '{}' ({}) with {} pack files; start it with `rml run`",
             Status::Ok.as_colored_str(),
             done.instance.name,
             super::summary(&done.instance),
