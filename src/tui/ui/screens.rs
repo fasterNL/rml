@@ -218,7 +218,7 @@ impl Ui<'_> {
         if !row.version.is_empty() {
             under.push(Line::raw(cut(&row.version, self.room(inner))));
         }
-        if !worlds {
+        if !worlds && !servers {
             let (text, tone) = if row.enabled {
                 ("enabled", Tone::Accent)
             } else {
