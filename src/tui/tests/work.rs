@@ -245,7 +245,13 @@ fn printed_lines_keep_their_colours() {
 #[tokio::test]
 async fn files_and_what_the_shell_completes_are_suggested() {
     let temp = tempfile::tempdir().unwrap();
-    for name in ["mods", "saves/World", "other"] {
+    for name in [
+        "mods",
+        "saves/World",
+        "other",
+        "my games/fun",
+        "home/someone/x",
+    ] {
         std::fs::create_dir_all(temp.path().join(name)).unwrap();
     }
     std::fs::write(temp.path().join("mods/a.jar"), "").unwrap();
@@ -261,7 +267,7 @@ async fn files_and_what_the_shell_completes_are_suggested() {
     };
     // Relative to the instance, and directories only
     let dirs = ask("instance edit", "spawn_path", "").await;
-    assert_eq!(dirs, ["mods/", "other/", "saves/"]);
+    assert_eq!(dirs, ["home/", "mods/", "my games/", "other/", "saves/"]);
     let typed = format!("{}/mo", temp.path().display());
     let found = ask("instance import", "source", &typed).await;
     assert!(
@@ -272,6 +278,13 @@ async fn files_and_what_the_shell_completes_are_suggested() {
         found.contains(&format!("{}/file", temp.path().display())),
         "{found:?}"
     );
+    // Names that logs hide are still offered
+    let typed = format!("{}/home/someone/", temp.path().display());
+    let found = ask("instance import", "source", &typed).await;
+    assert_eq!(found, [format!("{typed}x/")]);
+    let typed = format!("{}/my games/f", temp.path().display());
+    let found = ask("instance import", "source", &typed).await;
+    assert_eq!(found, [format!("{typed}un/")]);
     assert!(
         ask("instance create", "ram", "")
             .await

@@ -43,7 +43,7 @@ check-all: check-default check-no-default check-ely check-fabric check-neoforge
 check: fmt-check clippy clippy-no-default check-all
 
 check-windows:
-	cargo check --all-targets --target x86_64-pc-windows-gnu
+	CARGO_BUILD_WARNINGS=deny cargo check --all-targets --target x86_64-pc-windows-gnu
 
 build:
 	cargo build --release

@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use super::super::suggest::{Ask, Candidate};
-use super::super::text::clean;
+use super::super::text::{clean, sanitize};
 use super::versions;
 
 /// More are of no use in a list.
@@ -44,7 +44,7 @@ pub async fn find(ask: Ask) -> Vec<Candidate> {
     };
     found.truncate(MOST);
     // It is typed as it is, so one that cannot be shown is not offered
-    found.retain(|c| !c.value.is_empty() && clean(&c.value) == c.value);
+    found.retain(|c| !c.value.is_empty() && sanitize(&c.value) == c.value);
     for candidate in &mut found {
         candidate.help = clean(&candidate.help);
     }

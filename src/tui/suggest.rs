@@ -116,7 +116,9 @@ impl Form {
         let text = self.base().filter(|_| !field.secret)?;
         let written = |id: &str| self.value(id).unwrap_or_default();
         let about = match field.id.as_str() {
-            _ if field.path => parent(&text[last_word(text)..]).to_string(),
+            // Only a list has several words: a path can contain spaces
+            _ if field.path && self.several() => parent(&text[last_word(text)..]).to_string(),
+            _ if field.path => parent(text.trim_start()).to_string(),
             "fabric" | "neoforge" => written("version_id"),
             "backup" => written("world"),
             "tag" | "uploader" | "term" if command.starts_with("ely") => {

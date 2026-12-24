@@ -700,7 +700,9 @@ pub enum Effect {
     Terminal(Invocation, String),
     Suggest(u64, Box<Ask>),
     /// Keys for the program in the terminal, and its rows and columns.
+    #[cfg_attr(not(unix), allow(dead_code))]
     Type(Vec<u8>),
+    #[cfg_attr(not(unix), allow(dead_code))]
     Resize((u16, u16)),
 }
 
@@ -736,9 +738,11 @@ pub enum Reply {
     Output(Vec<Output>),
     Exited(Outcome<String>),
     /// What the program in the terminal wrote, and how it ended.
+    #[cfg_attr(not(unix), allow(dead_code))]
     Printed(Vec<u8>),
     /// What fits the field of a form.
     Suggested(u64, Vec<Candidate>),
+    #[cfg_attr(not(unix), allow(dead_code))]
     Returned(Outcome<String>),
     Progress(String),
     JobDone(Outcome<String>),

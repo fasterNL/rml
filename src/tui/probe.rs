@@ -19,6 +19,7 @@ pub struct Answers {
 const QUESTIONS: &[u8] = b"\x1b[>q\x1b[16t\x1b[c";
 
 /// Reads the answers; `None` until the last one is there.
+#[cfg_attr(not(unix), allow(dead_code))]
 pub fn parse(bytes: &[u8]) -> Option<Answers> {
     let text = String::from_utf8_lossy(bytes);
     let mut answers = Answers::default();

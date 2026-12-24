@@ -66,6 +66,12 @@ fn slashed(path: &Path) -> String {
     path.to_string_lossy().replace('\\', "/")
 }
 
+/// Output with such paths: Windows separators are escaped in it.
+#[cfg(feature = "instances")]
+fn command_text(out: &Output) -> String {
+    text(&out.stdout).replace("//", "/")
+}
+
 #[cfg(feature = "instances")]
 fn create(home: &Home, args: &[&str]) {
     let base = ["instance", "create"];
@@ -81,14 +87,14 @@ fn an_installed_version_wins_over_an_instance_of_that_name() {
     let instance = slashed(&home.path("rml/instances/test"));
 
     let out = home.run(&["run", "test", "--just-command", "--java", "java"], 0);
-    assert!(!text(&out.stdout).contains(&instance), "{out:?}");
+    assert!(!command_text(&out).contains(&instance), "{out:?}");
     assert!(
         text(&out.stderr).contains("--instance-name test"),
         "{out:?}"
     );
 
     let out = home.run(&["run", "--instance-name", "test", "--just-command"], 0);
-    assert!(text(&out.stdout).contains(&instance), "{out:?}");
+    assert!(command_text(&out).contains(&instance), "{out:?}");
 
     // Elsewhere there is no such version: the name is the instance
     let out = home.run(&["run", "test", "--versions", "none", "--just-command"], 1);
@@ -178,7 +184,7 @@ fn instances_can_be_in_another_directory() {
             ],
             0,
         );
-        assert!(text(&out.stdout).contains(&expected), "{dir}: {out:?}");
+        assert!(command_text(&out).contains(&expected), "{dir}: {out:?}");
     }
     // An empty variable is no directory
     let out = home
@@ -186,7 +192,7 @@ fn instances_can_be_in_another_directory() {
         .env("RML_INSTANCES_PATH", "")
         .output()
         .unwrap();
-    assert!(text(&out.stdout).contains("rml/instances"), "{out:?}");
+    assert!(command_text(&out).contains("rml/instances"), "{out:?}");
 
     let complete = |args: &[&str]| {
         let out = home
