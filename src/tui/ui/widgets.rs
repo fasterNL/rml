@@ -660,7 +660,7 @@ impl Ui<'_> {
                 "add" | "restore" => tone(Tone::Accent),
                 "upgrade" | "replace" | "fix:" | "run:" => tone(Tone::Info),
                 "remove" | "problem" => tone(Tone::Bad),
-                "kept" | "unknown" | "read:" => self.theme.dim(),
+                "kept" | "left" | "unknown" | "read:" => self.theme.dim(),
                 _ => Style::new(),
             };
             let text = match line.trim_start().strip_prefix("- ") {

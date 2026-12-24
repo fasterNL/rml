@@ -77,6 +77,9 @@ fn lines(plan: &UpgradePlan) -> Vec<String> {
     for m in &plan.skipped {
         out.push(format!("  kept     {}: {}", m.file, m.reason));
     }
+    for m in &plan.other_loaders {
+        out.push(format!("  left out {m}"));
+    }
     for problem in &plan.problems {
         out.push(format!("  problem  {problem}"));
     }
@@ -102,6 +105,9 @@ fn to_json(plan: &UpgradePlan, applied: bool, snapshot: Option<u64>) -> serde_js
         "kept": plan.skipped.iter()
             .map(|m| json!({"file": m.file, "reason": m.reason}))
             .collect::<Vec<_>>(),
+        "other_loaders": plan.other_loaders.iter().map(|m| json!({
+            "file": m.file, "project_id": m.project_id, "title": m.title, "loaders": m.loaders,
+        })).collect::<Vec<_>>(),
         "problems": plan.problems.iter().map(ToString::to_string).collect::<Vec<_>>(),
         "applied": applied,
         "snapshot": snapshot,
