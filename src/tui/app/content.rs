@@ -155,10 +155,7 @@ impl App {
                 self.start_job(what, Effect::Toggle(self.kind, row.path))
             }
             KeyCode::Char('d') => {
-                let lines = vec![
-                    format!("Remove {}?", row.file),
-                    "A copy stays next to it as *.removed.".into(),
-                ];
+                let lines = vec![format!("Delete {} for good?", row.file)];
                 self.confirm("Remove file", lines, Effect::Remove(row.path));
                 Vec::new()
             }

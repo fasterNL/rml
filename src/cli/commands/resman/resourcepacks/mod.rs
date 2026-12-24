@@ -14,7 +14,7 @@ pub struct ResourcepacksArgs {
 
 #[derive(Subcommand, Debug, Clone)]
 pub enum ResourcepacksCommands {
-    /// Remove a file, keeping a .removed backup
+    /// Delete a file
     Remove(super::manage::RemoveArgs),
     #[cfg(feature = "modrinth")]
     /// Check or install a compatible Modrinth release
