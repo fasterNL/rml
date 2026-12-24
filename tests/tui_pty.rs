@@ -651,7 +651,8 @@ fn directories_and_versions_are_listed_and_settings_saved() {
     tui.press("\x15~/elsewhere\r");
     tui.wait_for("moved");
     tui.press("y");
-    tui.wait_for("saved versions_path");
+    // Only this part is new after "save to paths.json"
+    tui.wait_for("versions_path = ");
     tui.press("q");
     assert!(tui.exit(SOON).success());
     let shown = home.run(&["config", "show"]);
