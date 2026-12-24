@@ -309,3 +309,55 @@ fn every_setting_of_an_instance_can_be_edited() {
     }
     assert_eq!(args.len(), 7, "{args:?}");
 }
+
+#[tokio::test]
+async fn a_run_takes_files_for_the_selection() {
+    use super::super::tasks::suggest;
+
+    for context in [
+        Context {
+            version: Some("1.21.1".into()),
+            ..Context::default()
+        },
+        Context {
+            instance: Some("fun".into()),
+            ..Context::default()
+        },
+    ] {
+        let mut form = Form::of("run").unwrap();
+        form.prefill(&context);
+        assert!(form.set("jar", "~/patched.jar"));
+        assert!(form.set("version_json", "/srv/my.json"));
+        let args = form.build().unwrap().args;
+        let jar = musutils::fs::expand("~/patched.jar");
+        for word in [
+            format!("--jar={}", jar.display()),
+            "--version-json=/srv/my.json".into(),
+        ] {
+            assert!(args.contains(&word.into()), "{args:?}");
+        }
+    }
+    // A JSON alone needs no version
+    let mut form = Form::of("run").unwrap();
+    form.set("version_json", "my.json");
+    assert_eq!(
+        form.build().unwrap().args,
+        ["run", "--version-json=my.json"]
+    );
+
+    let temp = tempfile::tempdir().unwrap();
+    std::fs::create_dir(temp.path().join("in")).unwrap();
+    for name in ["a.jar", "a.json", "a.txt"] {
+        std::fs::write(temp.path().join(name), "").unwrap();
+    }
+    let typed = format!("{}/", temp.path().display());
+    for (id, file) in [("jar", "a.jar"), ("version_json", "a.json")] {
+        let mut form = Form::of("run").unwrap();
+        form.at = form.position(id).unwrap();
+        assert!(!form.spec.fields[form.at].help.is_empty());
+        form.paste(&typed);
+        let found = suggest::find(form.ask(None, true).unwrap()).await;
+        let found: Vec<String> = found.into_iter().map(|c| c.value).collect();
+        assert_eq!(found, [format!("{typed}in/"), format!("{typed}{file}")]);
+    }
+}

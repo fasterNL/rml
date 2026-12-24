@@ -10,7 +10,7 @@ use rmlib::extra::instances::{Instances, LaunchOutput, PlayEvent, PlayOptions, l
 use rmlib::extra::profiles::DEFAULT_INSTANCE_FILE;
 use tokio::sync::mpsc;
 
-use super::RunArgs;
+use super::{RunArgs, file_arg, quoted, warn_missing_libraries};
 
 /// Like `eprintln!`, but a closed terminal is no reason to fail: the game may
 /// still be running, and its end still has to be handled.
@@ -52,20 +52,6 @@ fn report(event: PlayEvent, show_progress: bool) {
             path.display()
         ),
         _ => {}
-    }
-}
-
-/// An instance name as one shell word.
-fn quoted(name: &str) -> String {
-    if name
-        .chars()
-        .all(|c| c.is_alphanumeric() || "-_.".contains(c))
-    {
-        name.to_string()
-    } else if cfg!(windows) {
-        format!("\"{name}\"")
-    } else {
-        format!("'{}'", name.replace('\'', r"'\''"))
     }
 }
 
@@ -178,8 +164,13 @@ fn is_installed(args: &RunArgs, version: &str) -> bool {
 
 /// Ends with a clear message if the positional names nothing that can be started.
 pub fn check_target(args: &RunArgs) {
-    // With a file the versions directory can be another; saving settings starts nothing
-    if args.instance.is_some() || args.instance_file.is_some() || args.instance_output.is_some() {
+    // With a file the versions directory can be another, and a given JSON needs no
+    // installed one; saving settings starts nothing
+    if args.instance.is_some()
+        || args.instance_file.is_some()
+        || args.instance_output.is_some()
+        || args.version_json.is_some()
+    {
         return;
     }
     if let Some(target) = &args.target
@@ -240,11 +231,16 @@ pub async fn run(name: &str, args: RunArgs) {
     options.uuid = args.uuid;
     options.token = args.token;
     options.xuid = args.xuid;
+    options.version_json = file_arg(args.version_json.as_deref());
+    options.client_jar = file_arg(args.jar.as_deref());
     let show_progress = std::io::stderr().is_terminal();
     let prepared = instances
         .prepare(name, &options, |event| report(event, show_progress))
         .await
         .unwrap_or_else(|e| crate::cli::fail(e));
+    if let Some(json) = &prepared.options.version_json {
+        warn_missing_libraries(json, &prepared.options.libs_path);
+    }
 
     if args.just_command {
         // `true` keeps messages off stdout: it carries only the command

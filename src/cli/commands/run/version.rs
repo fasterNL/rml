@@ -5,11 +5,11 @@ use std::path::PathBuf;
 use musutils::types::Status;
 use rmlib::core::config;
 use rmlib::core::run::{
-    LaunchExtras, LaunchOptions, build_command_with, run_client_to_log_with, run_client_with,
-    split_args,
+    LaunchExtras, LaunchFiles, LaunchOptions, build_command_with, launch_files,
+    run_client_to_log_with, run_client_with, split_args,
 };
 
-use super::RunArgs;
+use super::{RunArgs, file_arg, warn_missing_libraries};
 
 #[cfg(feature = "profiles")]
 use rmlib::extra::profiles::{
@@ -39,6 +39,25 @@ struct LaunchValues {
     fabric: Option<String>,
     quilt: Option<String>,
     neoforge: Option<String>,
+    version_json: Option<String>,
+    client_jar: Option<String>,
+}
+
+/// The version to start and the files given for it; `None` if neither says which.
+fn files(args: &RunArgs, version_id: Option<String>) -> Option<LaunchFiles> {
+    if args.jar.is_none() && args.version_json.is_none() {
+        return version_id.map(|version_id| LaunchFiles {
+            version_id,
+            version_json: None,
+            client_jar: None,
+        });
+    }
+    let files = launch_files(
+        version_id.as_deref(),
+        file_arg(args.version_json.as_deref()).as_deref(),
+        file_arg(args.jar.as_deref()).as_deref(),
+    );
+    Some(files.unwrap_or_else(|e| crate::cli::fail(e)))
 }
 
 pub async fn run(args: RunArgs) {
@@ -76,7 +95,12 @@ fn with_stored_settings(args: &RunArgs, mut extras: LaunchExtras) -> LaunchExtra
 
 #[cfg(not(feature = "profiles"))]
 fn resolve_plain(args: &RunArgs) -> Option<LaunchValues> {
-    let Some(version_id) = args.target.clone() else {
+    let Some(LaunchFiles {
+        version_id,
+        version_json,
+        client_jar,
+    }) = files(args, args.target.clone())
+    else {
         eprintln!("{}: version id is required", Status::Err.as_colored_str());
         std::process::exit(1);
     };
@@ -145,6 +169,8 @@ fn resolve_plain(args: &RunArgs) -> Option<LaunchValues> {
         fabric,
         quilt,
         neoforge,
+        version_json,
+        client_jar,
     })
 }
 
@@ -197,6 +223,12 @@ async fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
                 Status::Warn.as_colored_str()
             );
         }
+        if args.jar.is_some() || args.version_json.is_some() {
+            eprintln!(
+                "{}: --jar and --version-json are not saved: they are for one launch",
+                Status::Warn.as_colored_str()
+            );
+        }
         let game_path = cfg
             .game_path
             .clone()
@@ -224,7 +256,12 @@ async fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
         return None;
     }
 
-    let Some(version_id) = cfg.version_id.clone() else {
+    let Some(LaunchFiles {
+        version_id,
+        version_json,
+        client_jar,
+    }) = files(args, cfg.version_id.clone())
+    else {
         eprintln!(
             "{}: no version id (pass <VERSION_ID> or use --instance)",
             Status::Err.as_colored_str()
@@ -334,6 +371,8 @@ async fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
         fabric,
         quilt,
         neoforge,
+        version_json,
+        client_jar,
     })
 }
 
@@ -392,8 +431,13 @@ async fn do_launch(
         runtime_path: configured_runtime.map(|path| path.to_string_lossy().into_owned()),
         custom_jvm_args,
         custom_game_args,
+        version_json: v.version_json,
+        client_jar: v.client_jar,
     };
 
+    if let Some(json) = &opts.version_json {
+        warn_missing_libraries(json, &opts.libs_path);
+    }
     if let Some(path) = &log_file {
         eprintln!(
             "{}: game log: {}",

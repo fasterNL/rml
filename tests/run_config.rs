@@ -334,3 +334,132 @@ fn the_game_starts_in_the_directory_of_its_settings() {
         std::fs::remove_file(&mark).unwrap();
     }
 }
+
+/// `--just-command` with these arguments, and what was said.
+fn command_line(home: &Home, args: &[&str]) -> (String, String) {
+    let base = ["run", "--just-command", "--java", "java"];
+    let out = home.run(&[&base[..], args].concat(), 0);
+    (
+        text(&out.stdout).replace("//", "/"),
+        text(&out.stderr).replace("//", "/"),
+    )
+}
+
+#[test]
+fn a_launch_takes_a_jar_and_a_version_json_as_files() {
+    let home = Home::new();
+    home.write("my.jar", "");
+    home.write(
+        "my.json",
+        r#"{"id":"mine","mainClass":"Mine","libraries":[{"name":"a:b:1"}]}"#,
+    );
+    home.write("patched.jar", "");
+    let here = |name: &str| slashed(&home.path(name));
+    // The home directory can be reached through a link, as on macOS
+    let ends = |line: &str, name: &str| line.contains(&format!("/{name} "));
+
+    let (line, said) = command_line(&home, &["--jar", "my.jar", "--version-json", "my.json"]);
+    assert!(ends(&line, "my.jar") && line.contains(" Mine"), "{line}");
+    assert!(line.contains("libs/natives/mine"), "{line}");
+    assert!(
+        said.contains("1 libraries") && said.contains("versions install --version-json"),
+        "{said}"
+    );
+
+    // The JSON of the version, the JAR in place of its own, once
+    let (line, said) = command_line(&home, &["test", "--jar", "patched.jar"]);
+    assert!(ends(&line, "patched.jar"), "{line}");
+    assert_eq!(line.matches(".jar").count(), 1, "{line}");
+    assert!(!said.contains("libraries"), "{said}");
+
+    // Relative and `~` paths, `--json`, and the JAR beside the JSON
+    for json in ["my.json", "~/my.json", &here("my.json")] {
+        let (line, _) = command_line(&home, &["--json", json]);
+        assert!(ends(&line, "my.jar"), "{line}");
+        assert!(!line.contains(" my.jar") && !line.contains('~'), "{line}");
+    }
+    // The JSON beside the JAR
+    let (line, _) = command_line(&home, &["--jar", "my.jar"]);
+    assert!(line.contains(" Mine"), "{line}");
+}
+
+#[cfg(feature = "fabric")]
+#[test]
+fn a_loader_is_added_to_a_given_version_json() {
+    let home = Home::new();
+    home.write(
+        "custom.json",
+        r#"{"id":"custom","inheritsFrom":"test","mainClass":"Custom"}"#,
+    );
+    home.write(
+        "rml/versions/modloaders/fabric/custom/0.16.0.json",
+        r#"{"mainClass":"Fabric","libraries":[]}"#,
+    );
+    let (line, _) = command_line(
+        &home,
+        &["--version-json", "custom.json", "--fabric", "0.16.0"],
+    );
+    assert!(line.contains(" Fabric "), "{line}");
+    assert!(line.contains("versions/test/test.jar"), "{line}");
+}
+
+#[cfg(feature = "instances")]
+#[test]
+fn an_instance_takes_files_for_one_launch() {
+    let home = Home::new();
+    create(&home, &["fun"]);
+    home.write("patched.jar", "");
+    home.write(
+        "my.json",
+        r#"{"id":"mine","mainClass":"Mine","libraries":[]}"#,
+    );
+    let file = home.path("rml/instances/fun/rml.json");
+    let before = std::fs::read(&file).unwrap();
+
+    let (line, _) = command_line(&home, &["fun", "--jar", "patched.jar"]);
+    assert!(line.contains("/patched.jar "), "{line}");
+    assert!(!line.contains("test.jar"), "{line}");
+    let (line, _) = command_line(&home, &["fun", "--version-json", "my.json"]);
+    assert!(line.trim_end().ends_with(" Mine"), "{line}");
+    assert_eq!(std::fs::read(&file).unwrap(), before);
+}
+
+#[test]
+fn wrong_files_are_named_and_files_are_not_saved() {
+    let home = Home::new();
+    home.write("alone.jar", "");
+    let error = |args: &[&str]| {
+        let base = ["run", "--just-command"];
+        let out = home.run(&[&base[..], args].concat(), 1);
+        assert!(out.stdout.is_empty(), "{out:?}");
+        text(&out.stderr)
+    };
+    assert!(error(&["test", "--jar", "none.jar"]).contains("none.jar"));
+    assert!(error(&["--version-json", "none.json"]).contains("none.json"));
+    assert!(error(&["test", "--jar", "rml"]).contains("not a file"));
+    let said = error(&["--jar", "alone.jar"]);
+    assert!(
+        said.contains("alone.json") && said.contains("--version-json"),
+        "{said}"
+    );
+    #[cfg(feature = "neoforge")]
+    assert!(error(&["test", "--jar", "alone.jar", "--neoforge", "21.0.0"]).contains("NeoForge"));
+
+    #[cfg(feature = "profiles")]
+    {
+        let out = home.run(
+            &[
+                "run",
+                "test",
+                "--jar",
+                "alone.jar",
+                "--instance-output",
+                "saved.json",
+            ],
+            0,
+        );
+        assert!(text(&out.stderr).contains("not saved"), "{out:?}");
+        let saved = std::fs::read_to_string(home.path("saved.json")).unwrap();
+        assert!(!saved.contains("alone"), "{saved}");
+    }
+}
