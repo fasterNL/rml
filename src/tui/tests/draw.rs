@@ -353,6 +353,22 @@ fn shows_the_state_at_80x24() {
 }
 
 #[test]
+fn the_current_tab_and_a_neighbour_fit_at_80x24() {
+    let mut app = app();
+    press(&mut app, KeyCode::Char('2'));
+    for (at, kind) in ContentKind::ALL.iter().enumerate() {
+        app.kind = *kind;
+        let text = text(&mut app, 80, 24);
+        let row = text.lines().find(|l| l.contains(kind.title())).unwrap();
+        let before = at.checked_sub(1).map(|i| ContentKind::ALL[i]);
+        let after = ContentKind::ALL.get(at + 1).copied();
+        let alone = ContentKind::ALL.len() == 1;
+        let mut near = before.into_iter().chain(after);
+        assert!(alone || near.any(|k| row.contains(k.title())), "{row}");
+    }
+}
+
+#[test]
 fn no_color_uses_none() {
     for (name, mut app) in states() {
         let buffer = frame(&mut app, 80, 24, Colors::None);

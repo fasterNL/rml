@@ -167,20 +167,30 @@ impl Ui<'_> {
         inner
     }
 
-    /// The parts of a screen as the title of its panel.
+    /// The parts of a screen as the title of its panel. Without room for all of
+    /// them, those around the current one, with arrows to where there are more.
     pub fn tabs(&self, names: &[&str], at: usize, room: u16) -> Line<'static> {
-        let all: usize = names.iter().map(|n| width(n) + 3).sum();
-        let mut spans = vec![Span::raw(" ")];
-        if all + 4 > usize::from(room) {
-            let name = names.get(at).copied().unwrap_or("");
-            let name = cut(name, usize::from(room.saturating_sub(10)));
-            spans.push(Span::styled("‹ ", self.theme.role("tabs")));
-            spans.push(Span::styled(name, self.theme.tab()));
-            spans.push(Span::styled(" › ", self.theme.role("tabs")));
-            return Line::from(spans);
+        let room = usize::from(room);
+        let wide = |names: &[&str]| names.iter().map(|n| width(n) + 3).sum::<usize>() + 4;
+        let (mut from, mut to) = (0, names.len());
+        if wide(names) > room {
+            // The arrows
+            let room = room.saturating_sub(4);
+            to = (at + 1).min(names.len());
+            while from + 1 < to && wide(&names[from..to]) > room {
+                from += 1;
+            }
+            while to < names.len() && wide(&names[from..=to]) <= room {
+                to += 1;
+            }
         }
-        for (i, name) in names.iter().enumerate() {
-            if i > 0 {
+        let arrow = |text: &'static str| Span::styled(text, self.theme.role("tabs"));
+        let mut spans = vec![Span::raw(" ")];
+        if from > 0 {
+            spans.push(arrow("‹ "));
+        }
+        for (i, name) in names.iter().enumerate().take(to).skip(from) {
+            if i > from {
                 spans.push(Span::styled(" │ ", self.theme.component()));
             }
             let style = if i == at {
@@ -188,7 +198,10 @@ impl Ui<'_> {
             } else {
                 self.theme.role("tabs")
             };
-            spans.push(Span::styled(name.to_string(), style));
+            spans.push(Span::styled(cut(name, room.saturating_sub(10)), style));
+        }
+        if to < names.len() {
+            spans.push(arrow(" ›"));
         }
         spans.push(Span::raw(" "));
         Line::from(spans)
