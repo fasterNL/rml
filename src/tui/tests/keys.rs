@@ -564,6 +564,63 @@ fn screenshots_are_opened_and_deleted_after_a_yes() {
     ));
 }
 
+#[cfg(feature = "resman-servers")]
+#[test]
+fn servers_are_joined_added_and_removed_after_a_yes() {
+    let mut app = app();
+    press(&mut app, KeyCode::Char('2'));
+    let mut request = None;
+    while request.is_none() {
+        if let [Effect::LoadContent(n, _, ContentKind::Servers)] =
+            press(&mut app, KeyCode::Right)[..]
+        {
+            request = Some(n);
+        }
+    }
+    let server = ServerRow {
+        index: 1,
+        name: "Friends".into(),
+        address: "a.example:25566".into(),
+    };
+    let row = ContentRow {
+        name: "Friends".into(),
+        enabled: true,
+        server: Some(server.clone()),
+        ..Default::default()
+    };
+    app.on_reply(Reply::Content(request.unwrap(), Ok(vec![row])));
+    for (key, message) in [
+        (' ', "cannot be disabled"),
+        ('u', "no upgrades"),
+        ('i', "not on Modrinth"),
+        ('P', "p joins"),
+    ] {
+        assert!(press(&mut app, KeyCode::Char(key)).is_empty());
+        assert_eq!(app.screen, Screen::Content);
+        assert!(app.status.text.contains(message), "{}", app.status.text);
+    }
+    assert!(press(&mut app, KeyCode::Char('d')).is_empty());
+    assert!(matches!(
+        &press(&mut app, KeyCode::Char('y'))[..],
+        [Effect::RemoveServer(_, removed)] if *removed == server
+    ));
+    app.on_reply(Reply::JobDone(Ok("removed".into())));
+
+    press(&mut app, KeyCode::Char('n'));
+    let Overlay::Form(form) = &app.overlay else {
+        panic!("no form");
+    };
+    assert!(form.preview().contains("resman servers add"));
+    press(&mut app, KeyCode::Esc);
+
+    let effects = press(&mut app, KeyCode::Char('p'));
+    let [Effect::Terminal(invocation, _)] = &effects[..] else {
+        panic!("{effects:?}");
+    };
+    let joined = std::ffi::OsString::from("--server=a.example:25566");
+    assert!(invocation.args.contains(&joined));
+}
+
 /// Goes to a field of the open form and answers what it asks.
 fn offered(app: &mut App, id: &str, found: &[(&str, &str)]) -> Ask {
     let Overlay::Form(form) = &app.overlay else {

@@ -8,7 +8,7 @@ license = "MIT"
 repository = "https://github.com/musdev13/rml"
 
 [features]
-default = ["ely", "fabric", "neoforge", "profiles", "modrinth", "instances", "resman", "resman-mods", "resman-resourcepacks", "resman-shaders", "resman-worlds", "resman-screenshots", "tui"]
+default = ["ely", "fabric", "neoforge", "profiles", "modrinth", "instances", "resman", "resman-mods", "resman-resourcepacks", "resman-shaders", "resman-worlds", "resman-screenshots", "resman-servers", "tui"]
 ely = ["rmlib/ely", "dep:rpassword", "dep:serde"]
 fabric = ["rmlib/fabric"]
 neoforge = ["rmlib/neoforge"]
@@ -21,6 +21,7 @@ resman-resourcepacks = ["rmlib/resman-resourcepacks"]
 resman-shaders = ["rmlib/resman-shaders"]
 resman-worlds = ["resman", "rmlib/resman-worlds"]
 resman-screenshots = ["resman", "rmlib/resman-screenshots"]
+resman-servers = ["resman", "rmlib/resman-servers"]
 tui = ["instances", "modrinth", "resman-mods", "dep:ratatui", "dep:ratatui-image", "dep:image", "dep:reqwest", "dep:vt100"]
 
 [dependencies]

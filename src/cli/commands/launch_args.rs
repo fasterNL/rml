@@ -14,6 +14,10 @@ pub struct LaunchExtraArgs {
         conflicts_with = "world",
         help = "Join a server as soon as the game starts"
     )]
+    #[cfg_attr(
+        feature = "resman-servers",
+        arg(add = ArgValueCompleter::new(crate::cli::completion::server_addresses))
+    )]
     pub server: Option<ServerAddress>,
 
     #[arg(

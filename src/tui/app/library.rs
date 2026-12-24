@@ -26,8 +26,9 @@ impl App {
         Effect::LoadLibrary(self.requests.library)
     }
 
-    /// Starts the game of the target; `world` opens it at once.
-    pub(super) fn play(&mut self, offline: bool, world: Option<&str>) -> Vec<Effect> {
+    /// Starts the game of the target; `join` is `world` or `server` and its value,
+    /// to open or join at once.
+    pub(super) fn play(&mut self, offline: bool, join: Option<(&str, &str)>) -> Vec<Effect> {
         let Some(target) = self.target().cloned() else {
             return Vec::new();
         };
@@ -36,14 +37,14 @@ impl App {
         }
         let Some(rest) = run_args(&target) else {
             self.info("choose the version to run in this directory");
-            return self.launch_form();
+            return self.launch_form(join);
         };
         let mut args = vec!["run".to_string()];
         if (offline || self.offline) && target.kind == TargetKind::Instance {
             args.push("--offline".into());
         }
-        if let Some(world) = world {
-            args.push(format!("--world={world}"));
+        if let Some((flag, value)) = join {
+            args.push(format!("--{flag}={value}"));
         }
         args.extend(rest);
         let invocation = Invocation::new(args).on_terminal();
@@ -51,14 +52,12 @@ impl App {
     }
 
     /// Everything `rml run` takes.
-    fn launch_form(&mut self) -> Vec<Effect> {
-        let offline = self.offline && self.instance().is_some();
-        let extra = if offline {
-            &[("offline", "true")][..]
-        } else {
-            &[]
-        };
-        self.open_form("run", extra)
+    fn launch_form(&mut self, join: Option<(&str, &str)>) -> Vec<Effect> {
+        let mut extra: Vec<(&str, &str)> = join.into_iter().collect();
+        if self.offline && self.instance().is_some() {
+            extra.push(("offline", "true"));
+        }
+        self.open_form("run", &extra)
     }
 
     /// Opens the form of a command, filled in for the selection.
@@ -157,7 +156,7 @@ impl App {
         match key.code {
             KeyCode::Enter => return self.show(Screen::Content),
             KeyCode::Char(c @ ('p' | 'P')) => return self.play(c == 'P', None),
-            KeyCode::Char('o') => return self.launch_form(),
+            KeyCode::Char('o') => return self.launch_form(None),
             KeyCode::Char('d') => {
                 match target.kind {
                     TargetKind::Instance => self.confirm(

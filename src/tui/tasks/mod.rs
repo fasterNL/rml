@@ -267,6 +267,12 @@ impl Tasks {
             Effect::OpenPicture(path) => self.read(Reply::Opened, move || content::open(&path)),
             #[cfg(feature = "resman-screenshots")]
             Effect::DeleteScreenshot(dir, name) => self.job(move || content::delete(&dir, &name)),
+            #[cfg(feature = "resman-servers")]
+            Effect::RemoveServer(dir, server) => {
+                self.job(move || content::remove_server(&dir, &server))
+            }
+            #[cfg(not(feature = "resman-servers"))]
+            Effect::RemoveServer(..) => {}
             #[cfg(not(feature = "resman-screenshots"))]
             Effect::OpenPicture(..) | Effect::DeleteScreenshot(..) => {}
             #[cfg(feature = "resman-worlds")]

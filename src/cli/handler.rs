@@ -14,7 +14,8 @@ use crate::cli::commands::modrinth::ModrinthCommands;
     feature = "resman-resourcepacks",
     feature = "resman-shaders",
     feature = "resman-worlds",
-    feature = "resman-screenshots"
+    feature = "resman-screenshots",
+    feature = "resman-servers"
 ))]
 use crate::cli::commands::resman::ResmanCommands;
 #[cfg(feature = "resman-mods")]
@@ -157,7 +158,8 @@ pub async fn handle_cli() -> bool {
                 feature = "resman-resourcepacks",
                 feature = "resman-shaders",
                 feature = "resman-worlds",
-                feature = "resman-screenshots"
+                feature = "resman-screenshots",
+                feature = "resman-servers"
             ))]
             Commands::Resman(r) => match r.subcommand {
                 #[cfg(feature = "resman-mods")]
@@ -234,6 +236,8 @@ pub async fn handle_cli() -> bool {
                 ResmanCommands::Screenshots(s) => {
                     commands::resman::screenshots::handle(s.subcommand)
                 }
+                #[cfg(feature = "resman-servers")]
+                ResmanCommands::Servers(s) => commands::resman::servers::handle(s.subcommand),
             },
             #[cfg(feature = "ely")]
             Commands::Ely(args) => commands::ely::handle(args).await,

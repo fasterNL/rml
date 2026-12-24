@@ -105,6 +105,26 @@ async fn skin_words(ask: &Ask) -> Vec<Candidate> {
         .collect()
 }
 
+/// The server list of the form's game directory, not of the default one.
+#[cfg(feature = "resman-servers")]
+fn servers(dir: &std::path::Path, ask: &Ask) -> Vec<Candidate> {
+    use crate::cli::completion::{server_addresses_in, server_selectors_in};
+    let servers = rmlib::extra::resman::servers::Servers::at(dir);
+    let found = if ask.command == "run" {
+        server_addresses_in(&servers, OsStr::new(""))
+    } else {
+        server_selectors_in(&servers, OsStr::new(""))
+    };
+    found
+        .into_iter()
+        .map(|candidate| {
+            let help = candidate.get_help().map(|h| h.to_string());
+            let value = candidate.get_value().to_string_lossy();
+            Candidate::new(value, help.unwrap_or_default())
+        })
+        .collect()
+}
+
 fn local(ask: &Ask) -> Vec<Candidate> {
     #[cfg(feature = "resman-worlds")]
     if let Some(dir) = &ask.game_dir
@@ -123,6 +143,12 @@ fn local(ask: &Ask) -> Vec<Candidate> {
             .into_iter()
             .map(|shot| Candidate::new(shot.name, ""))
             .collect();
+    }
+    #[cfg(feature = "resman-servers")]
+    if let Some(dir) = &ask.game_dir
+        && ask.id == "server"
+    {
+        return servers(dir, ask);
     }
     let mut found: Vec<Candidate> = Vec::new();
     if let Some(completer) = &ask.completer

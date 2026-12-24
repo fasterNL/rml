@@ -157,7 +157,8 @@ pub fn installed_neoforge_versions(current: &OsStr) -> Vec<CompletionCandidate> 
 #[cfg(any(
     feature = "instances",
     feature = "resman-worlds",
-    feature = "resman-screenshots"
+    feature = "resman-screenshots",
+    feature = "resman-servers"
 ))]
 fn typed_value(words: &[String], flag: &str) -> Option<String> {
     words.iter().enumerate().find_map(|(at, word)| {
@@ -174,7 +175,8 @@ fn typed_value(words: &[String], flag: &str) -> Option<String> {
 #[cfg(any(
     feature = "instances",
     feature = "resman-worlds",
-    feature = "resman-screenshots"
+    feature = "resman-screenshots",
+    feature = "resman-servers"
 ))]
 fn typed_words() -> Vec<String> {
     std::env::args_os()
@@ -333,6 +335,102 @@ pub fn screenshot_names_in(
         .filter(|shot| shot.name.starts_with(prefix.as_ref()))
         .map(|shot| CompletionCandidate::new(shot.name))
         .collect()
+}
+
+/// The server list `rml run` or `rml resman servers` is about, going by the typed words.
+#[cfg(feature = "resman-servers")]
+fn typed_servers(words: &[String]) -> Option<rmlib::extra::resman::servers::Servers> {
+    use rmlib::extra::resman::servers::Servers;
+    #[cfg(feature = "instances")]
+    if let Some(name) = typed_value(words, "--instance-name") {
+        return Some(Servers::of(&typed_instances()?.get(&name).ok()?));
+    }
+    if let Some(dir) =
+        typed_value(words, "--game-path").or_else(|| typed_value(words, "--instance"))
+    {
+        return Some(Servers::at(musutils::fs::expand(dir)));
+    }
+    // The instance given to `rml run` as its target
+    #[cfg(feature = "instances")]
+    if let Some(at) = words.iter().position(|w| w == "run")
+        && let Some(instances) = typed_instances()
+        && let Some(instance) = words[at + 1..]
+            .iter()
+            .filter(|w| !w.starts_with('-'))
+            .find_map(|w| instances.get(w).ok())
+    {
+        return Some(Servers::of(&instance));
+    }
+    super::commands::resman::game_directory(None)
+        .ok()
+        .map(Servers::at)
+}
+
+#[cfg(feature = "resman-servers")]
+fn server_candidate(value: &str, help: &str) -> CompletionCandidate {
+    let help = help.replace(char::is_control, " ");
+    CompletionCandidate::new(value).help(Some(help.into()))
+}
+
+/// What `--server` can take from a list, each address once.
+#[cfg(feature = "resman-servers")]
+pub fn server_addresses_in(
+    servers: &rmlib::extra::resman::servers::Servers,
+    current: &OsStr,
+) -> Vec<CompletionCandidate> {
+    let prefix = current.to_string_lossy();
+    let mut seen = std::collections::HashSet::new();
+    servers
+        .list()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|s| s.address.parse::<rmlib::core::run::ServerAddress>().is_ok())
+        .filter(|s| s.address.starts_with(prefix.as_ref()) && seen.insert(s.address.clone()))
+        .map(|s| server_candidate(&s.address, &s.name))
+        .collect()
+}
+
+#[cfg(feature = "resman-servers")]
+pub fn server_addresses(current: &OsStr) -> Vec<CompletionCandidate> {
+    typed_servers(&typed_words())
+        .map(|servers| server_addresses_in(&servers, current))
+        .unwrap_or_default()
+}
+
+/// For each server the first of its name, address and number that means only it.
+#[cfg(feature = "resman-servers")]
+pub fn server_selectors_in(
+    servers: &rmlib::extra::resman::servers::Servers,
+    current: &OsStr,
+) -> Vec<CompletionCandidate> {
+    let prefix = current.to_string_lossy();
+    let list = servers.list().unwrap_or_default();
+    let only = |value: &str| {
+        let number = value.parse::<usize>().ok();
+        let fits = list
+            .iter()
+            .filter(|s| s.name == value || s.address == value || Some(s.index) == number);
+        !value.is_empty() && !value.contains(char::is_control) && fits.count() == 1
+    };
+    list.iter()
+        .filter_map(|s| {
+            let number = s.index.to_string();
+            let value = [&s.name, &s.address, &number]
+                .into_iter()
+                .find(|v| only(v))?;
+            let help = format!("{}: {} {}", s.index, s.name, s.address);
+            value
+                .starts_with(prefix.as_ref())
+                .then(|| server_candidate(value, &help))
+        })
+        .collect()
+}
+
+#[cfg(feature = "resman-servers")]
+pub fn server_selectors(current: &OsStr) -> Vec<CompletionCandidate> {
+    typed_servers(&typed_words())
+        .map(|servers| server_selectors_in(&servers, current))
+        .unwrap_or_default()
 }
 
 pub fn java_runtimes(current: &OsStr) -> Vec<CompletionCandidate> {

@@ -6,6 +6,8 @@ pub mod mods;
 pub mod resourcepacks;
 #[cfg(feature = "resman-screenshots")]
 pub mod screenshots;
+#[cfg(feature = "resman-servers")]
+pub mod servers;
 #[cfg(feature = "resman-shaders")]
 pub mod shaders;
 #[cfg(feature = "resman-worlds")]
@@ -36,6 +38,9 @@ pub enum ResmanCommands {
     #[cfg(feature = "resman-screenshots")]
     /// List, open and delete screenshots
     Screenshots(screenshots::ScreenshotsArgs),
+    #[cfg(feature = "resman-servers")]
+    /// List, add and remove multiplayer servers
+    Servers(servers::ServersArgs),
 }
 
 #[derive(clap::ValueEnum, Clone, Copy, Debug)]
