@@ -1,6 +1,7 @@
-//! Mods, resource packs, shaders, worlds and screenshots of the target.
+//! Mods, resource packs, shaders, worlds, servers and screenshots of the target.
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
+use rmlib::core::run::ServerAddress;
 
 use super::*;
 
@@ -68,6 +69,12 @@ impl App {
                 ("List all backups", form("resman worlds backups")),
                 ("Install a datapack", form("modrinth install-datapack")),
             ],
+            #[cfg(feature = "resman-servers")]
+            ContentKind::Servers => vec![
+                ("Add a server", form("resman servers add")),
+                ("Remove by name", form("resman servers remove")),
+                ("List them", form("resman servers list")),
+            ],
             #[cfg(feature = "resman-screenshots")]
             ContentKind::Screenshots => vec![
                 ("Open by name", form("resman screenshots open")),
@@ -93,7 +100,7 @@ impl App {
             }
             KeyCode::Char('i') => {
                 let Some(kind) = self.kind.project_type() else {
-                    self.info("screenshots are not on Modrinth");
+                    self.info(format!("{} are not on Modrinth", self.kind.group()));
                     return Vec::new();
                 };
                 self.search.set_kind(kind);
@@ -107,7 +114,19 @@ impl App {
                 self.info("screenshots have no upgrades");
                 return Vec::new();
             }
-            KeyCode::Char(c @ ('p' | 'P')) if !self.kind.is_worlds() => {
+            KeyCode::Char(' ') if self.kind.is_servers() => {
+                self.info("a server cannot be disabled");
+                return Vec::new();
+            }
+            KeyCode::Char('u') if self.kind.is_servers() => {
+                self.info("servers have no upgrades");
+                return Vec::new();
+            }
+            // Also with an empty list
+            KeyCode::Char('n') if self.kind.is_servers() => {
+                return self.open_form("resman servers add", &[]);
+            }
+            KeyCode::Char(c @ ('p' | 'P')) if !self.kind.is_worlds() && !self.kind.is_servers() => {
                 return self.play(c == 'P', None);
             }
             KeyCode::Char('u') if self.kind == ContentKind::Mods => {
@@ -126,6 +145,9 @@ impl App {
         };
         if self.kind.is_worlds() {
             return self.world_key(key.code, row);
+        }
+        if self.kind.is_servers() {
+            return self.server_key(key.code, row);
         }
         if self.kind.is_screenshots() {
             return self.screenshot_key(key.code, row);
@@ -146,6 +168,36 @@ impl App {
                     "A copy stays next to it as *.removed.".into(),
                 ];
                 self.confirm("Remove file", lines, Effect::Remove(row.path));
+                Vec::new()
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    fn server_key(&mut self, code: KeyCode, row: ContentRow) -> Vec<Effect> {
+        let Some(server) = row.server else {
+            return Vec::new();
+        };
+        match code {
+            KeyCode::Enter | KeyCode::Char('p') => {
+                if server.address.parse::<ServerAddress>().is_err() {
+                    self.error("the address of this server is not one the game can join");
+                    return Vec::new();
+                }
+                self.play(false, Some(("server", &server.address)))
+            }
+            KeyCode::Char('P') => {
+                self.info("offline play is not for servers: p joins this one");
+                Vec::new()
+            }
+            KeyCode::Char('d') => {
+                let Some(dir) = self.target().map(|t| t.dir.clone()) else {
+                    return Vec::new();
+                };
+                // The clean texts of the row
+                let lines = vec![format!("Remove {} ({})?", row.name, row.about)];
+                let action = Effect::RemoveServer(dir, server);
+                self.confirm("Remove server", lines, action);
                 Vec::new()
             }
             _ => Vec::new(),
@@ -178,7 +230,7 @@ impl App {
         };
         let world = row.file;
         match code {
-            KeyCode::Char(c @ ('p' | 'P')) => self.play(c == 'P', Some(&world)),
+            KeyCode::Char(c @ ('p' | 'P')) => self.play(c == 'P', Some(("world", &world))),
             KeyCode::Char('b') => self.start_job(
                 format!("backing up {world}"),
                 Effect::BackupWorld(dir, world),

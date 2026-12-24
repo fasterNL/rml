@@ -224,6 +224,24 @@ fn states() -> Vec<(&'static str, App)> {
         app.on_reply(Reply::Content(n, Ok(vec![row; rows])));
         all.push((name, app));
     }
+    #[cfg(feature = "resman-servers")]
+    for (name, rows) in [("servers", 1), ("no servers", 0)] {
+        let mut app = app();
+        press(&mut app, KeyCode::Char('2'));
+        let (kind, n) = turn_to(&mut app, ContentKind::Servers);
+        assert_eq!(kind, ContentKind::Servers);
+        let row = ContentRow {
+            name: "Friends".into(),
+            file: "play.example.org".into(),
+            about: "play.example.org".into(),
+            enabled: true,
+            badges: vec!["hidden".into()],
+            details: vec![("Address", "play.example.org".into())],
+            ..Default::default()
+        };
+        app.on_reply(Reply::Content(n, Ok(vec![row; rows])));
+        all.push((name, app));
+    }
     let mut background_picker = settings();
     press(&mut background_picker, KeyCode::End);
     press(&mut background_picker, KeyCode::Enter);
@@ -476,5 +494,17 @@ fn new_backgrounds_animate_in_empty_cells() {
             }
         }
         assert_eq!(monochrome, frame(&mut app, 80, 24, Colors::None));
+    }
+}
+
+#[cfg(feature = "resman-servers")]
+fn turn_to(app: &mut App, wanted: ContentKind) -> (ContentKind, u64) {
+    loop {
+        let effects = press(app, KeyCode::Right);
+        if let [Effect::LoadContent(n, _, kind)] = effects[..]
+            && kind == wanted
+        {
+            return (kind, n);
+        }
     }
 }

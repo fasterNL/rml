@@ -1,4 +1,4 @@
-//! Mods, packs, shaders, worlds and screenshots of a game directory.
+//! Mods, packs, shaders, worlds, servers and screenshots of a game directory.
 
 use std::path::Path;
 #[cfg(feature = "resman-worlds")]
@@ -8,6 +8,8 @@ use rmlib::extra::resman::mods as rm;
 
 #[cfg(feature = "resman-worlds")]
 use super::super::app::BackupRow;
+#[cfg(feature = "resman-servers")]
+use super::super::app::ServerRow;
 use super::super::app::{ContentKind, ContentRow, Outcome, Target};
 use super::super::images::Source;
 use super::super::text::clean;
@@ -22,6 +24,9 @@ pub fn rows(target: &Target, kind: ContentKind) -> Outcome<Vec<ContentRow>> {
         ContentKind::Shaders => shaders(&target.dir)?,
         #[cfg(feature = "resman-worlds")]
         ContentKind::Worlds => worlds(&target.dir)?,
+        // In the order of the game's list
+        #[cfg(feature = "resman-servers")]
+        ContentKind::Servers => return servers(&target.dir),
         // Already newest first
         #[cfg(feature = "resman-screenshots")]
         ContentKind::Screenshots => return screenshots(&target.dir),
@@ -81,6 +86,7 @@ fn mods(game: &Path) -> Outcome<Vec<ContentRow>> {
                 details,
                 icon: m.icon.map(Source::File),
                 path: m.path,
+                server: None,
             }
         })
         .collect())
@@ -191,6 +197,8 @@ pub fn toggle(kind: ContentKind, path: &Path) -> Outcome<String> {
         ContentKind::Worlds => return Err("a world cannot be disabled".into()),
         #[cfg(feature = "resman-screenshots")]
         ContentKind::Screenshots => return Err("a screenshot cannot be disabled".into()),
+        #[cfg(feature = "resman-servers")]
+        ContentKind::Servers => return Err("a server cannot be disabled".into()),
     };
     let state = if enabled { "enabled" } else { "disabled" };
     Ok(format!("{state} {}", shown_name(&path)))
@@ -324,4 +332,49 @@ pub fn delete(dir: &Path, name: &str) -> Outcome<String> {
     use rmlib::extra::resman::screenshots::Screenshots;
     Screenshots::at(dir).remove(&[name]).map_err(error)?;
     Ok(clean(&format!("deleted {name}")))
+}
+
+#[cfg(feature = "resman-servers")]
+fn servers(game: &Path) -> Outcome<Vec<ContentRow>> {
+    use rmlib::extra::resman::servers::Servers;
+    /// The game's icons are 64 pixels a side.
+    const MAX_ICON: usize = 256 * 1024;
+    let servers = Servers::at(game);
+    let list = servers.list().map_err(error)?;
+    Ok(list
+        .into_iter()
+        .map(|server| {
+            let address = clean(&server.address);
+            let icon = server.icon_png().filter(|png| png.len() <= MAX_ICON);
+            let mut details = vec![("Address", address.clone())];
+            if server.hidden {
+                details.push(("Hidden", "not in the game's list".into()));
+            }
+            ContentRow {
+                path: servers.path(),
+                file: address.clone(),
+                name: clean(&server.name),
+                about: address,
+                enabled: true,
+                badges: server.hidden.then(|| "hidden".into()).into_iter().collect(),
+                details,
+                icon: icon.map(|png| Source::Bytes(png.into())),
+                server: Some(ServerRow {
+                    index: server.index,
+                    name: server.name,
+                    address: server.address,
+                }),
+                ..ContentRow::default()
+            }
+        })
+        .collect())
+}
+
+#[cfg(feature = "resman-servers")]
+pub fn remove_server(dir: &Path, server: &ServerRow) -> Outcome<String> {
+    use rmlib::extra::resman::servers::Servers;
+    Servers::at(dir)
+        .remove_at(server.index, &server.name, &server.address)
+        .map_err(error)?;
+    Ok(clean(&format!("removed {}", server.name)))
 }

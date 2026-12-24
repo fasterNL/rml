@@ -82,6 +82,7 @@ fn with_mods() -> App {
         badges: vec!["fabric".into()],
         details: vec![("File", "sodium.jar".into()), ("Size", "1.2 MiB".into())],
         icon: None,
+        server: None,
     };
     let zoom = ContentRow {
         path: "/games/fun/mods/zoom.jar.disabled".into(),

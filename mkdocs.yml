@@ -65,3 +65,4 @@ nav:
           - resourcepacks: pages/commands/resman/resourcepacks.md
           - shaders: pages/commands/resman/shaders.md
           - screenshots: pages/commands/resman/screenshots.md
+          - servers: pages/commands/resman/servers.md

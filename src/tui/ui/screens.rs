@@ -144,7 +144,10 @@ impl Ui<'_> {
         let what = app.kind.title().to_lowercase();
         let head = format!("No {what} in {}", target.name);
         let shots = app.kind.is_screenshots();
-        let hint = if shots {
+        let servers = app.kind.is_servers();
+        let hint = if servers {
+            "n adds one"
+        } else if shots {
             "Press F2 in the game to take one"
         } else if app.kind.is_worlds() {
             "Worlds appear here once the game made them"
@@ -186,7 +189,7 @@ impl Ui<'_> {
                     row.about.clone()
                 },
                 off: !row.enabled,
-                mark: (!worlds && !shots).then_some(if row.enabled {
+                mark: (!worlds && !shots && !servers).then_some(if row.enabled {
                     ("●", Tone::Accent)
                 } else {
                     ("○", Tone::Quiet)

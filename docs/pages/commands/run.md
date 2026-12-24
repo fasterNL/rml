@@ -33,7 +33,7 @@ Run Minecraft client, or start an [instance](instance.md).
 | `--instance-output [<PATH>]` | Save the launch settings to a JSON file and exit. Without a value → `<game_path>/rml.json`. | — |
 | `-b, --betafix` | Apply Betacraft/ely.by fix for pre-1.6 versions. | — |
 | `--no-betafix` | Disable the Betacraft fix for this launch (conflicts with `-b`). | — |
-| `--server <HOST[:PORT]>` | Join a server on start (conflicts with `--world`). | — |
+| `--server <HOST[:PORT]>` | Join a server on start (conflicts with `--world`). [Saved servers](resman/servers.md) are offered by completion. | — |
 | `--world <NAME>` | Open a world from `saves` on start; Minecraft 1.20 or newer. Conflicts with `--server`. | — |
 | `--width <W>`, `--height <H>` | Window size; both are required together. | — |
 | `--just-command` | Print the launch command instead of starting the game. An instance first gets what it is missing; the printed line includes the access token: do not share it. Stdout carries only the command. | — |

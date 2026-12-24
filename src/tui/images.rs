@@ -36,6 +36,9 @@ pub enum Source {
     File(PathBuf),
     /// A screenshot of the game: a file that may be much larger than an icon.
     Screenshot(PathBuf),
+    /// A picture held by a file of another kind, as a server's icon.
+    #[cfg_attr(not(feature = "resman-servers"), allow(dead_code))]
+    Bytes(Arc<[u8]>),
     Url(String),
     /// A picture as it was uploaded, or its small copy if that one is too large.
     Shot {
@@ -354,7 +357,10 @@ async fn prepare(raw: &Raw, picker: Picker, key: &Key, offline: bool) -> Option<
         None => {
             let bytes = Arc::new(read(&source, offline).await?);
             // A file of the disk may change, and is read again quickly
-            if !matches!(source, Source::File(_) | Source::Screenshot(_)) {
+            if !matches!(
+                source,
+                Source::File(_) | Source::Screenshot(_) | Source::Bytes(_)
+            ) {
                 raw.put(file, Arc::clone(&bytes));
             }
             bytes
@@ -366,9 +372,11 @@ async fn prepare(raw: &Raw, picker: Picker, key: &Key, offline: bool) -> Option<
         let picture = match source {
             Source::Skin { slim, outer, .. } => player(&picture, slim, outer)?,
             Source::Face(_) | Source::Player(_) => face(&picture)?,
-            Source::File(_) | Source::Screenshot(_) | Source::Url(_) | Source::Shot { .. } => {
-                picture
-            }
+            Source::File(_)
+            | Source::Screenshot(_)
+            | Source::Bytes(_)
+            | Source::Url(_)
+            | Source::Shot { .. } => picture,
         };
         fit(&picker, picture, Size::new(width, height))
     })
@@ -443,6 +451,7 @@ async fn read(source: &Source, offline: bool) -> Option<Vec<u8>> {
                 .await
                 .ok()?
         }
+        Source::Bytes(bytes) => Some(bytes.to_vec()),
         _ if offline => None,
         Source::Url(url) | Source::Face(url) | Source::Skin { url, .. } => download(url).await,
         Source::Shot { full, small } => match download(full).await {

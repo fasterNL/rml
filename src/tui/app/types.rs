@@ -123,6 +123,8 @@ pub enum ContentKind {
     Shaders,
     #[cfg(feature = "resman-worlds")]
     Worlds,
+    #[cfg(feature = "resman-servers")]
+    Servers,
     #[cfg(feature = "resman-screenshots")]
     Screenshots,
 }
@@ -136,6 +138,8 @@ impl ContentKind {
         Self::Shaders,
         #[cfg(feature = "resman-worlds")]
         Self::Worlds,
+        #[cfg(feature = "resman-servers")]
+        Self::Servers,
         #[cfg(feature = "resman-screenshots")]
         Self::Screenshots,
     ];
@@ -151,6 +155,8 @@ impl ContentKind {
             Self::Worlds => "Worlds",
             #[cfg(feature = "resman-screenshots")]
             Self::Screenshots => "Screenshots",
+            #[cfg(feature = "resman-servers")]
+            Self::Servers => "Servers",
         }
     }
 
@@ -166,6 +172,8 @@ impl ContentKind {
             Self::Worlds => "worlds",
             #[cfg(feature = "resman-screenshots")]
             Self::Screenshots => "screenshots",
+            #[cfg(feature = "resman-servers")]
+            Self::Servers => "servers",
         }
     }
 
@@ -181,11 +189,17 @@ impl ContentKind {
             Self::Worlds => "datapack",
             #[cfg(feature = "resman-screenshots")]
             Self::Screenshots => return None,
+            #[cfg(feature = "resman-servers")]
+            Self::Servers => return None,
         })
     }
 
     pub fn is_worlds(self) -> bool {
         self.group() == "worlds"
+    }
+
+    pub fn is_servers(self) -> bool {
+        self.group() == "servers"
     }
 
     pub fn is_screenshots(self) -> bool {
@@ -207,6 +221,17 @@ pub struct ContentRow {
     pub badges: Vec<String>,
     pub details: Vec<(&'static str, String)>,
     pub icon: Option<Source>,
+    /// Set for a server of the list.
+    pub server: Option<ServerRow>,
+}
+
+/// A server as the file has it, to join it or to remove exactly it.
+#[cfg_attr(not(feature = "resman-servers"), allow(dead_code))]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServerRow {
+    pub index: usize,
+    pub name: String,
+    pub address: String,
 }
 
 impl Row for ContentRow {
@@ -681,6 +706,8 @@ pub enum Effect {
     OpenPicture(PathBuf),
     /// The game directory and the file name.
     DeleteScreenshot(PathBuf, String),
+    /// The game directory and the server that was listed there.
+    RemoveServer(PathBuf, ServerRow),
     RestoreWorld {
         dir: PathBuf,
         world: String,
