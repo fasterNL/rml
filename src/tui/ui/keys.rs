@@ -26,7 +26,7 @@ fn screen_keys(screen: Screen) -> Keys {
         Screen::Library => &[
             ("p / P", "play / play offline"),
             ("o", "launch with options"),
-            ("Enter", "mods, packs, shaders and worlds"),
+            ("Enter", "mods, packs, shaders, worlds, screenshots"),
             ("i", "all details"),
             ("n", "new instance"),
             ("e", "edit the instance"),
@@ -38,7 +38,7 @@ fn screen_keys(screen: Screen) -> Keys {
             ("R", "reload"),
         ],
         Screen::Content => &[
-            ("h/l, [ ]", "mods, resource packs, shaders, worlds"),
+            ("h/l, [ ]", "mods, packs, shaders, worlds, screenshots"),
             ("Space, Enter", "enable or disable"),
             ("d", "remove, keeping a backup"),
             ("u", "check for upgrades"),
@@ -46,6 +46,8 @@ fn screen_keys(screen: Screen) -> Keys {
             ("p", "play; on a world, open it"),
             ("b", "back up a world"),
             ("r, Enter", "backups of a world"),
+            ("Enter", "open a screenshot in a viewer"),
+            ("d", "on a screenshot: delete for good"),
             ("R", "reload"),
         ],
         Screen::Modrinth => &[
@@ -262,6 +264,14 @@ pub fn hints(app: &App) -> Keys {
                 ("r", "restore"),
                 ("←/→", "kind"),
                 ("m", "more"),
+                ("?", "help"),
+            ],
+            Screen::Content if app.kind.is_screenshots() => &[
+                ("Enter", "open"),
+                ("d", "delete"),
+                ("←/→", "kind"),
+                ("m", "more"),
+                ("/", "filter"),
                 ("?", "help"),
             ],
             Screen::Content if app.kind == ContentKind::Mods => &[

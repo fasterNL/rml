@@ -25,6 +25,7 @@ use super::probe::Answers;
 
 /// The largest file read, and the largest side of a picture in pixels.
 pub const MAX_BYTES: u64 = 8 * 1024 * 1024;
+const MAX_SCREENSHOT_BYTES: u64 = 64 * 1024 * 1024;
 pub const MAX_SIDE: u32 = 8192;
 /// Prepared pictures and raw files that are kept.
 const KEPT: usize = 160;
@@ -33,6 +34,8 @@ const KEPT_BYTES: usize = 32 * 1024 * 1024;
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Source {
     File(PathBuf),
+    /// A screenshot of the game: a file that may be much larger than an icon.
+    Screenshot(PathBuf),
     Url(String),
     /// A picture as it was uploaded, or its small copy if that one is too large.
     Shot {
@@ -351,7 +354,7 @@ async fn prepare(raw: &Raw, picker: Picker, key: &Key, offline: bool) -> Option<
         None => {
             let bytes = Arc::new(read(&source, offline).await?);
             // A file of the disk may change, and is read again quickly
-            if !matches!(source, Source::File(_)) {
+            if !matches!(source, Source::File(_) | Source::Screenshot(_)) {
                 raw.put(file, Arc::clone(&bytes));
             }
             bytes
@@ -363,7 +366,9 @@ async fn prepare(raw: &Raw, picker: Picker, key: &Key, offline: bool) -> Option<
         let picture = match source {
             Source::Skin { slim, outer, .. } => player(&picture, slim, outer)?,
             Source::Face(_) | Source::Player(_) => face(&picture)?,
-            Source::File(_) | Source::Url(_) | Source::Shot { .. } => picture,
+            Source::File(_) | Source::Screenshot(_) | Source::Url(_) | Source::Shot { .. } => {
+                picture
+            }
         };
         fit(&picker, picture, Size::new(width, height))
     })
@@ -410,7 +415,8 @@ pub fn decode(bytes: &[u8]) -> Option<DynamicImage> {
     let mut limits = image::Limits::default();
     limits.max_image_width = Some(MAX_SIDE);
     limits.max_image_height = Some(MAX_SIDE);
-    limits.max_alloc = Some(128 * 1024 * 1024);
+    // The largest sides with four bytes a pixel
+    limits.max_alloc = Some(u64::from(MAX_SIDE).pow(2) * 4);
     reader.limits(limits);
     let picture = reader.decode().ok()?;
     if picture.width() == 0 || picture.height() == 0 {
@@ -427,7 +433,13 @@ async fn read(source: &Source, offline: bool) -> Option<Vec<u8>> {
     match source {
         Source::File(path) => {
             let path = path.clone();
-            tokio::task::spawn_blocking(move || read_file(&path))
+            tokio::task::spawn_blocking(move || read_file(&path, MAX_BYTES))
+                .await
+                .ok()?
+        }
+        Source::Screenshot(path) => {
+            let path = path.clone();
+            tokio::task::spawn_blocking(move || read_file(&path, MAX_SCREENSHOT_BYTES))
                 .await
                 .ok()?
         }
@@ -450,16 +462,16 @@ async fn read(source: &Source, offline: bool) -> Option<Vec<u8>> {
     }
 }
 
-fn read_file(path: &Path) -> Option<Vec<u8>> {
+fn read_file(path: &Path, limit: u64) -> Option<Vec<u8>> {
     use std::io::Read;
     // Never a pipe or a device: reading it could block
     let metadata = std::fs::metadata(path).ok()?;
-    if !metadata.is_file() || metadata.len() > MAX_BYTES {
+    if !metadata.is_file() || metadata.len() > limit {
         return None;
     }
     let mut bytes = Vec::new();
     let file = std::fs::File::open(path).ok()?;
-    file.take(MAX_BYTES).read_to_end(&mut bytes).ok()?;
+    file.take(limit).read_to_end(&mut bytes).ok()?;
     Some(bytes)
 }
 

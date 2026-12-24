@@ -203,6 +203,27 @@ fn states() -> Vec<(&'static str, App)> {
         #[cfg(feature = "ely")]
         ("site", site(None)),
     ];
+    #[cfg(feature = "resman-screenshots")]
+    for (name, rows) in [("screenshots", 1), ("no screenshots", 0)] {
+        let mut app = app();
+        press(&mut app, KeyCode::Char('2'));
+        let effects = press(&mut app, KeyCode::Left);
+        let Effect::LoadContent(n, ..) = effects[0] else {
+            panic!("{effects:?}")
+        };
+        let row = ContentRow {
+            file: "2026-12-24_10.00.00.png".into(),
+            name: "2026-12-24_10.00.00.png".into(),
+            path: "/games/fun/screenshots/2026-12-24_10.00.00.png".into(),
+            about: "2026-12-24 10:00 UTC".into(),
+            enabled: true,
+            badges: vec!["2.0 MiB".into()],
+            details: vec![("Size", "2.0 MiB".into())],
+            ..Default::default()
+        };
+        app.on_reply(Reply::Content(n, Ok(vec![row; rows])));
+        all.push((name, app));
+    }
     let mut background_picker = settings();
     press(&mut background_picker, KeyCode::End);
     press(&mut background_picker, KeyCode::Enter);

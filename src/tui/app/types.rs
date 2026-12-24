@@ -123,6 +123,8 @@ pub enum ContentKind {
     Shaders,
     #[cfg(feature = "resman-worlds")]
     Worlds,
+    #[cfg(feature = "resman-screenshots")]
+    Screenshots,
 }
 
 impl ContentKind {
@@ -134,6 +136,8 @@ impl ContentKind {
         Self::Shaders,
         #[cfg(feature = "resman-worlds")]
         Self::Worlds,
+        #[cfg(feature = "resman-screenshots")]
+        Self::Screenshots,
     ];
 
     pub fn title(self) -> &'static str {
@@ -145,6 +149,8 @@ impl ContentKind {
             Self::Shaders => "Shaders",
             #[cfg(feature = "resman-worlds")]
             Self::Worlds => "Worlds",
+            #[cfg(feature = "resman-screenshots")]
+            Self::Screenshots => "Screenshots",
         }
     }
 
@@ -158,12 +164,14 @@ impl ContentKind {
             Self::Shaders => "shaders",
             #[cfg(feature = "resman-worlds")]
             Self::Worlds => "worlds",
+            #[cfg(feature = "resman-screenshots")]
+            Self::Screenshots => "screenshots",
         }
     }
 
-    /// The project type to look for on Modrinth.
-    pub fn project_type(self) -> &'static str {
-        match self {
+    /// The project type to look for on Modrinth, if it has such things.
+    pub fn project_type(self) -> Option<&'static str> {
+        Some(match self {
             Self::Mods => "mod",
             #[cfg(feature = "resman-resourcepacks")]
             Self::Packs => "resourcepack",
@@ -171,11 +179,17 @@ impl ContentKind {
             Self::Shaders => "shader",
             #[cfg(feature = "resman-worlds")]
             Self::Worlds => "datapack",
-        }
+            #[cfg(feature = "resman-screenshots")]
+            Self::Screenshots => return None,
+        })
     }
 
     pub fn is_worlds(self) -> bool {
         self.group() == "worlds"
+    }
+
+    pub fn is_screenshots(self) -> bool {
+        self.group() == "screenshots"
     }
 }
 
@@ -663,6 +677,10 @@ pub enum Effect {
     Remove(PathBuf),
     BackupWorld(PathBuf, String),
     LoadBackups(u64, PathBuf, String),
+    /// Show a picture in the system's viewer.
+    OpenPicture(PathBuf),
+    /// The game directory and the file name.
+    DeleteScreenshot(PathBuf, String),
     RestoreWorld {
         dir: PathBuf,
         world: String,
@@ -728,6 +746,9 @@ pub enum Reply {
     Library(u64, Outcome<Vec<LibraryRow>>),
     Content(u64, Outcome<Vec<ContentRow>>),
     Backups(u64, Outcome<(PathBuf, String, Vec<BackupRow>)>),
+    /// Whether the system's viewer took the picture.
+    #[cfg_attr(not(feature = "resman-screenshots"), allow(dead_code))]
+    Opened(Outcome<()>),
     /// Hits and how many there are in all.
     Search(u64, Outcome<(Vec<Hit>, u64)>),
     Project(u64, Outcome<Box<ProjectView>>),

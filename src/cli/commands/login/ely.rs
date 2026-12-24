@@ -245,13 +245,5 @@ pub async fn handler(mut args: ElyArgs) {
 }
 
 fn open_browser(url: &str) -> bool {
-    #[cfg(target_os = "linux")]
-    let result = std::process::Command::new("xdg-open").arg(url).spawn();
-    #[cfg(target_os = "macos")]
-    let result = std::process::Command::new("open").arg(url).spawn();
-    #[cfg(target_os = "windows")]
-    let result = std::process::Command::new("rundll32")
-        .args(["url.dll,FileProtocolHandler", url])
-        .spawn();
-    result.is_ok()
+    crate::cli::opener::command(url).spawn().is_ok()
 }

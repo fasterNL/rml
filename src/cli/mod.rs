@@ -2,7 +2,11 @@ use clap::Parser;
 
 pub(crate) mod commands;
 pub mod completion;
+#[cfg(any(feature = "instances", feature = "resman-screenshots"))]
+pub(crate) mod date;
 mod handler;
+#[cfg(any(feature = "ely", feature = "resman-screenshots"))]
+pub(crate) mod opener;
 pub mod pipe;
 mod preflight;
 

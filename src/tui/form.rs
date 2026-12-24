@@ -493,6 +493,10 @@ impl Form {
             ["ely", ..] => wanted.push(("id", context.skin.as_deref())),
             ["config", ..] | ["login", ..] => {}
             _ => {
+                if path.get(1) == Some(&"screenshots") {
+                    let shot = file.and_then(|f| Path::new(f).file_name()?.to_str());
+                    wanted.extend([("name", shot), ("names", shot)]);
+                }
                 wanted.extend([
                     ("instance_name", instance),
                     ("instance", instance),

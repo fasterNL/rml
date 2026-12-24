@@ -21,7 +21,8 @@ pub mod profiles;
     feature = "resman-mods",
     feature = "resman-resourcepacks",
     feature = "resman-shaders",
-    feature = "resman-worlds"
+    feature = "resman-worlds",
+    feature = "resman-screenshots"
 ))]
 pub mod resman;
 pub mod run;
@@ -38,7 +39,8 @@ use modrinth::ModrinthArgs;
     feature = "resman-mods",
     feature = "resman-resourcepacks",
     feature = "resman-shaders",
-    feature = "resman-worlds"
+    feature = "resman-worlds",
+    feature = "resman-screenshots"
 ))]
 use resman::ResmanArgs;
 use run::RunArgs;
@@ -101,9 +103,10 @@ pub enum Commands {
         feature = "resman-mods",
         feature = "resman-resourcepacks",
         feature = "resman-shaders",
-        feature = "resman-worlds"
+        feature = "resman-worlds",
+        feature = "resman-screenshots"
     ))]
-    /// Manage mods, resource packs, shaders and worlds
+    /// Manage mods, resource packs, shaders, worlds and screenshots
     Resman(ResmanArgs),
     /// Authenticate with an account provider
     Login {

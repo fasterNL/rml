@@ -486,7 +486,14 @@ fn settings_are_saved_after_a_yes() {
 fn a_world_is_backed_up_and_restored_after_a_yes() {
     let mut app = app();
     press(&mut app, KeyCode::Char('2'));
-    let effects = press(&mut app, KeyCode::Left);
+    let worlds = ContentKind::ALL.iter().position(|k| k.is_worlds()).unwrap();
+    let mut effects = Vec::new();
+    for _ in 0..worlds {
+        effects = press(&mut app, KeyCode::Right);
+        if let [Effect::LoadContent(n, ..)] = effects[..] {
+            app.on_reply(Reply::Content(n, Ok(Vec::new())));
+        }
+    }
     let [Effect::LoadContent(n, _, ContentKind::Worlds)] = effects[..] else {
         panic!("{effects:?}");
     };
@@ -515,6 +522,45 @@ fn a_world_is_backed_up_and_restored_after_a_yes() {
     assert!(matches!(
         &press(&mut app, KeyCode::Char('b'))[..],
         [Effect::BackupWorld(_, w)] if w == "home"
+    ));
+}
+
+#[cfg(feature = "resman-screenshots")]
+#[test]
+fn screenshots_are_opened_and_deleted_after_a_yes() {
+    let mut app = app();
+    press(&mut app, KeyCode::Char('2'));
+    let effects = press(&mut app, KeyCode::Left);
+    let [Effect::LoadContent(n, _, ContentKind::Screenshots)] = effects[..] else {
+        panic!("{effects:?}");
+    };
+    let shot = ContentRow {
+        file: "a.png".into(),
+        name: "a.png".into(),
+        path: "/games/fun/screenshots/a.png".into(),
+        enabled: true,
+        ..Default::default()
+    };
+    app.on_reply(Reply::Content(n, Ok(vec![shot])));
+    for (key, message) in [
+        (' ', "cannot be disabled"),
+        ('u', "no upgrades"),
+        ('i', "not on Modrinth"),
+    ] {
+        assert!(press(&mut app, KeyCode::Char(key)).is_empty());
+        assert_eq!(app.screen, Screen::Content);
+        assert!(app.status.text.contains(message), "{}", app.status.text);
+    }
+    assert!(matches!(
+        &press(&mut app, KeyCode::Enter)[..],
+        [Effect::OpenPicture(path)] if path.ends_with("a.png")
+    ));
+    assert!(press(&mut app, KeyCode::Char('d')).is_empty());
+    assert!(press(&mut app, KeyCode::Char('n')).is_empty());
+    assert!(press(&mut app, KeyCode::Char('d')).is_empty());
+    assert!(matches!(
+        &press(&mut app, KeyCode::Char('y'))[..],
+        [Effect::DeleteScreenshot(_, name)] if name == "a.png"
     ));
 }
 
