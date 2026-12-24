@@ -5,6 +5,7 @@
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
+use std::num::NonZeroU16;
 use std::os::fd::{AsRawFd, FromRawFd};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::CommandExt;
@@ -142,7 +143,12 @@ impl Drop for Home {
 struct Tui {
     master: Option<File>,
     child: Child,
+    /// The output since the last keys.
     seen: Vec<u8>,
+    /// All of the output, as a terminal shows it.
+    screen: vt100::Parser,
+    /// The text of the screen when the last keys were sent.
+    before: String,
 }
 
 impl Tui {
@@ -157,8 +163,8 @@ impl Tui {
     fn spawn(home: &Home, args: &[&str], controlling: bool) -> Self {
         let (mut master, mut slave) = (0, 0);
         let size = libc::winsize {
-            ws_row: 24,
-            ws_col: 80,
+            ws_row: ROWS.get(),
+            ws_col: COLUMNS.get(),
             ws_xpixel: 0,
             ws_ypixel: 0,
         };
@@ -199,6 +205,8 @@ impl Tui {
             master: Some(master),
             child,
             seen: Vec::new(),
+            screen: vt100::Parser::new(ROWS, COLUMNS, 0),
+            before: String::new(),
         }
     }
 
@@ -215,7 +223,10 @@ impl Tui {
         if unsafe { libc::poll(&mut fd, 1, 30) } > 0 {
             let mut buffer = [0; 4096];
             match master.read(&mut buffer) {
-                Ok(n) => self.seen.extend(&buffer[..n]),
+                Ok(n) => {
+                    self.seen.extend(&buffer[..n]);
+                    self.screen.process(&buffer[..n]);
+                }
                 Err(_) => std::thread::sleep(Duration::from_millis(30)),
             }
         }
@@ -233,10 +244,27 @@ impl Tui {
         }
     }
 
-    /// Unstyled spaces are skipped by moving the cursor, so none are compared.
+    fn on_screen(&self) -> String {
+        let text = self.screen.screen().contents();
+        text.split_whitespace().collect()
+    }
+
+    /// Waits until the text appears after the last keys: written at once, or on
+    /// the screen, as only the cells that changed are drawn. Unstyled spaces are
+    /// skipped by moving the cursor, so none are compared.
     fn wait_for(&mut self, text: &str) {
         let wanted = text.replace(' ', "");
-        self.until(text, |seen| shown(seen).contains(&wanted));
+        let start = Instant::now();
+        while !shown(&self.seen).contains(&wanted)
+            && (self.before.contains(&wanted) || !self.on_screen().contains(&wanted))
+        {
+            assert!(
+                start.elapsed() < Duration::from_secs(20),
+                "no {text} on\n{}",
+                self.screen.screen().contents()
+            );
+            self.pump();
+        }
     }
 
     /// [`Self::send`], and draws everything again: a frame is only what changed.
@@ -248,6 +276,7 @@ impl Tui {
         let master = self.master.as_mut().unwrap();
         master.write_all(keys.as_bytes()).unwrap();
         self.seen.clear();
+        self.before = self.on_screen();
     }
 
     fn close(&mut self) {
@@ -308,6 +337,8 @@ fn alive(pid: i32) -> bool {
         .is_ok_and(|stat| !stat.contains(") Z "))
 }
 
+const ROWS: NonZeroU16 = NonZeroU16::new(24).unwrap();
+const COLUMNS: NonZeroU16 = NonZeroU16::new(80).unwrap();
 const SOON: Duration = Duration::from_secs(5);
 
 /// Kitty is often run with another `TERM`: what it answers counts.
