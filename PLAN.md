@@ -24,13 +24,13 @@
 - [x] `rml world backup|restore|list`: ротация и опция «перед запуском»
 
 ## Этап 3. Удобство
-- [ ] `rml tui`: сборки, моды, поиск Modrinth, логи (отдельная feature)
-- [ ] Экспорт сборки в `.mrpack`
-- [ ] Импорт из Prism/MultiMC
-- [ ] Ярлыки `.desktop`
-- [ ] Учёт времени в игре
-- [ ] Обёртки и переменные окружения (`gamemoderun`, `mangohud`)
-- [ ] `rml clean --dry-run` для неиспользуемых файлов
+- [x] `rml tui`: сборки, моды, поиск Modrinth, логи (отдельная feature)
+- [x] Экспорт сборки в `.mrpack`
+- [x] Импорт из Prism/MultiMC
+- [x] Ярлыки `.desktop`
+- [x] Учёт времени в игре
+- [x] Обёртки и переменные окружения (`gamemoderun`, `mangohud`)
+- [x] `rml clean --dry-run` для неиспользуемых файлов
 
 ## Потом, по желанию (не входит в текущую работу)
 - Quilt, старый Forge, CurseForge (нужен API-ключ), токены в keyring, FFI для сборок после стабилизации

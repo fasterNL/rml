@@ -36,3 +36,8 @@ A shared directory that another launcher may use is left alone, with the reason:
 Instances, worlds, accounts, snapshots and `~/.minecraft` are never touched, and links are not followed. `clean --yes` does not run while something is being installed.
 
 `clean` knows about the instances and versions of this configuration. If you use the shared directories in other ways, such as `rml run --versions` with another directory and the shared libraries, look at the preview first. A Java runtime that only `rml run --java` uses counts as unused.
+
+!!! note "After changing `versions_path`"
+    Only versions in the configured `versions_path` are known. If you point it to another
+    directory, the libraries and assets of versions left in the old one look unused and can
+    be removed. They are downloaded again when the version is installed.
