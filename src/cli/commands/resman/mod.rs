@@ -10,6 +10,16 @@ pub mod screenshots;
 pub mod servers;
 #[cfg(feature = "resman-shaders")]
 pub mod shaders;
+#[cfg(all(
+    feature = "instances",
+    feature = "modrinth",
+    any(
+        feature = "resman-mods",
+        feature = "resman-resourcepacks",
+        feature = "resman-shaders"
+    )
+))]
+pub mod upgrade;
 #[cfg(feature = "resman-worlds")]
 pub mod worlds;
 

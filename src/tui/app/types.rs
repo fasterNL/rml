@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use rmlib::extra::instances::UpgradePlan;
+use rmlib::extra::instances::{UpgradeKind, UpgradePlan};
 
 use super::super::background::BackgroundEffect;
 use super::super::form::{Form, Invocation, Spec};
@@ -191,6 +191,16 @@ impl ContentKind {
             Self::Screenshots => return None,
             #[cfg(feature = "resman-servers")]
             Self::Servers => return None,
+        })
+    }
+
+    /// What to upgrade here, if there are upgrades.
+    pub fn upgrade_kind(self) -> Option<UpgradeKind> {
+        Some(match self.group() {
+            "mods" => UpgradeKind::Mods,
+            "resourcepacks" => UpgradeKind::ResourcePacks,
+            "shaders" => UpgradeKind::Shaders,
+            _ => return None,
         })
     }
 
@@ -720,7 +730,7 @@ pub enum Effect {
     Recover(String),
     PlanRollback(u64, String, u64),
     Rollback(String, u64),
-    PlanUpgrade(u64, String),
+    PlanUpgrade(u64, String, UpgradeKind),
     /// Versions of a project for this Minecraft version and loader, if known.
     Releases(u64, Box<Hit>, String, String),
     /// What a project needs: of this version, or of the newest that fits.

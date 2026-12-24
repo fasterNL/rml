@@ -1,6 +1,6 @@
 //! What the keys do: the help and the line at the bottom.
 
-use super::super::app::{AccountTab, App, ContentKind, Overlay, Page, Screen, VersionTab};
+use super::super::app::{AccountTab, App, Overlay, Page, Screen, VersionTab};
 use super::super::form::{Kind, Value};
 
 type Keys = &'static [(&'static str, &'static str)];
@@ -41,7 +41,7 @@ fn screen_keys(screen: Screen) -> Keys {
             ("h/l, [ ]", "mods, packs, worlds, servers and more"),
             ("Space, Enter", "enable or disable"),
             ("d", "remove, keeping a backup"),
-            ("u", "check for upgrades"),
+            ("u", "check mods, packs or shaders for upgrades"),
             ("i", "find more on Modrinth"),
             ("p", "play; on a world, open it"),
             ("b", "back up a world"),
@@ -285,18 +285,9 @@ pub fn hints(app: &App) -> Keys {
                 ("/", "filter"),
                 ("?", "help"),
             ],
-            Screen::Content if app.kind == ContentKind::Mods => &[
-                ("Space", "on/off"),
-                ("u", "upgrades"),
-                ("i", "install"),
-                ("d", "remove"),
-                ("←/→", "kind"),
-                ("m", "more"),
-                ("/", "filter"),
-                ("?", "help"),
-            ],
             Screen::Content => &[
                 ("Space", "on/off"),
+                ("u", "upgrades"),
                 ("i", "install"),
                 ("d", "remove"),
                 ("←/→", "kind"),

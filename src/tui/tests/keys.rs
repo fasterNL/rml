@@ -1,4 +1,5 @@
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use rmlib::extra::instances::UpgradeKind;
 
 use super::super::form::Value;
 use super::super::suggest::{Ask, Candidate};
@@ -251,10 +252,49 @@ fn the_command_line_chooses_screen_target_and_query() {
 
 fn plan_request(app: &mut App) -> u64 {
     let effects = press(app, KeyCode::Char('u'));
-    let [Effect::PlanUpgrade(n, _)] = effects[..] else {
+    let [Effect::PlanUpgrade(n, _, UpgradeKind::Mods)] = effects[..] else {
         panic!("{effects:?}");
     };
     n
+}
+
+#[cfg(all(feature = "resman-resourcepacks", feature = "resman-shaders"))]
+#[test]
+fn packs_and_shaders_of_an_instance_have_upgrades_too() {
+    let mut app = with_mods();
+    for wanted in [UpgradeKind::ResourcePacks, UpgradeKind::Shaders] {
+        press(&mut app, KeyCode::Right);
+        // Also before they are listed
+        let effects = press(&mut app, KeyCode::Char('u'));
+        let [Effect::PlanUpgrade(n, ref name, kind)] = effects[..] else {
+            panic!("{effects:?}");
+        };
+        assert_eq!((name.as_str(), kind), ("fun", wanted));
+        app.on_reply(Reply::Plan(n, Ok(PlanView::default())));
+        assert!(matches!(
+            press(&mut app, KeyCode::Char('y'))[..],
+            [Effect::Apply(_)]
+        ));
+        app.on_reply(Reply::JobDone(Ok(String::new())));
+    }
+
+    // A game directory has no plan
+    let mut app = self::app();
+    list(
+        &mut app,
+        vec![target(TargetKind::Directory, "~/.minecraft", None)],
+    );
+    press(&mut app, KeyCode::Char('2'));
+    press(&mut app, KeyCode::Right);
+    assert!(press(&mut app, KeyCode::Char('u')).is_empty());
+    let Overlay::Form(form) = &app.overlay else {
+        panic!("no form");
+    };
+    assert!(form.preview().contains("resman resourcepacks update"));
+    press(&mut app, KeyCode::Esc);
+    press(&mut app, KeyCode::Right);
+    assert!(press(&mut app, KeyCode::Char('u')).is_empty());
+    assert!(app.status.text.contains("of an instance"));
 }
 
 #[test]

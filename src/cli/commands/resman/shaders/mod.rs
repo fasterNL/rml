@@ -10,6 +10,9 @@ pub struct ShadersArgs {
 }
 #[derive(Subcommand, Debug, Clone)]
 pub enum ShaderCommands {
+    #[cfg(all(feature = "instances", feature = "modrinth"))]
+    /// Upgrade the Modrinth shaders of an instance
+    Upgrade(super::upgrade::UpgradeArgs),
     List(list::ListArgs),
     Info(info::InfoArgs),
     Enable(toggle::ToggleArgs),

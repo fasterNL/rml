@@ -1,9 +1,11 @@
+//! `rml resman <mods|resourcepacks|shaders> upgrade`.
+
 use std::io::IsTerminal;
 
 use clap::{Args, ValueEnum};
 use clap_complete::engine::ArgValueCompleter;
 use musutils::types::Status;
-use rmlib::extra::instances::{UpgradeEvent, UpgradeOptions, UpgradePlan};
+use rmlib::extra::instances::{UpgradeEvent, UpgradeKind, UpgradeOptions, UpgradePlan};
 use rmlib::extra::modrinth::VersionType;
 use serde_json::json;
 
@@ -24,11 +26,11 @@ pub struct UpgradeArgs {
     #[arg(
         value_name = "FILE",
         required_unless_present_any = ["all", "check"],
-        help = "Jar names in the mods folder"
+        help = "Names of the files to upgrade, without their folder"
     )]
     pub files: Vec<String>,
 
-    #[arg(long, conflicts_with = "files", help = "Upgrade every mod")]
+    #[arg(long, conflicts_with = "files", help = "Upgrade every file")]
     pub all: bool,
 
     #[arg(long, help = "Only print the plan")]
@@ -56,7 +58,7 @@ pub struct UpgradeArgs {
 }
 
 fn lines(plan: &UpgradePlan) -> Vec<String> {
-    let mut out = vec![format!("Minecraft {}, {}", plan.game_version, plan.loader)];
+    let mut out = vec![plan.target()];
     for m in &plan.upgrades {
         out.push(format!(
             "  upgrade  {} ({}) -> {} ({})",
@@ -106,9 +108,10 @@ fn to_json(plan: &UpgradePlan, applied: bool, snapshot: Option<u64>) -> serde_js
     })
 }
 
-pub async fn handle(args: UpgradeArgs) {
+pub async fn handle(args: UpgradeArgs, kind: UpgradeKind) {
     let instances = crate::cli::commands::instance::instances();
     let mut options = UpgradeOptions::default();
+    options.kind = kind;
     options.files = args.files;
     options.channel = match args.channel {
         Channel::Release => VersionType::Release,

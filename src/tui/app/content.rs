@@ -2,6 +2,7 @@
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use rmlib::core::run::ServerAddress;
+use rmlib::extra::instances::UpgradeKind;
 
 use super::*;
 
@@ -53,12 +54,14 @@ impl App {
             ],
             #[cfg(feature = "resman-resourcepacks")]
             ContentKind::Packs => vec![
+                ("Upgrade with options", form("resman resourcepacks upgrade")),
                 ("Update this file", form("resman resourcepacks update")),
                 ("All facts of this pack", form("resman resourcepacks info")),
                 ("List with other fields", form("resman resourcepacks list")),
             ],
             #[cfg(feature = "resman-shaders")]
             ContentKind::Shaders => vec![
+                ("Upgrade with options", form("resman shaders upgrade")),
                 ("All facts of this shader", form("resman shaders info")),
                 ("List with other sources", form("resman shaders list")),
             ],
@@ -129,14 +132,7 @@ impl App {
             KeyCode::Char(c @ ('p' | 'P')) if !self.kind.is_worlds() && !self.kind.is_servers() => {
                 return self.play(c == 'P', None);
             }
-            KeyCode::Char('u') if self.kind == ContentKind::Mods => {
-                return match self.instance() {
-                    Some(name) => {
-                        self.fetch("checking for upgrades", |n| Effect::PlanUpgrade(n, name))
-                    }
-                    None => self.open_form("resman mods update", &[]),
-                };
-            }
+            KeyCode::Char('u') if !self.kind.is_worlds() => return self.upgrades(),
             KeyCode::Esc => return self.other_key(key.code),
             _ => {}
         }
@@ -158,10 +154,6 @@ impl App {
                 let what = format!("{verb} {}", row.file);
                 self.start_job(what, Effect::Toggle(self.kind, row.path))
             }
-            KeyCode::Char('u') => {
-                let path = format!("resman {} update", self.kind.group());
-                self.open_form(&path, &[])
-            }
             KeyCode::Char('d') => {
                 let lines = vec![
                     format!("Remove {}?", row.file),
@@ -172,6 +164,23 @@ impl App {
             }
             _ => Vec::new(),
         }
+    }
+
+    /// Plans the upgrades of an instance; elsewhere only single files are updated.
+    fn upgrades(&mut self) -> Vec<Effect> {
+        let Some(kind) = self.kind.upgrade_kind() else {
+            return Vec::new();
+        };
+        if let Some(name) = self.instance() {
+            return self.fetch("checking for upgrades", |n| {
+                Effect::PlanUpgrade(n, name, kind)
+            });
+        }
+        if kind == UpgradeKind::Shaders {
+            self.info("only the shaders of an instance have upgrades");
+            return Vec::new();
+        }
+        self.open_form(&format!("resman {} update", self.kind.group()), &[])
     }
 
     fn server_key(&mut self, code: KeyCode, row: ContentRow) -> Vec<Effect> {

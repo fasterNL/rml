@@ -12,6 +12,7 @@ rml resman resourcepacks <COMMAND>
 |---|---|
 | `list` | List installed resource packs. |
 | `info` | Show info for one resource pack. |
+| `upgrade` | Upgrade the Modrinth resource packs of an [instance](#upgrade). |
 
 Backed by `rmlib::extra::resman::resourcepacks`.
 
@@ -75,6 +76,26 @@ Same options as `list` (`--game-path`, `--dir`, `--file`, `--priority`, `--skip`
 rml resman resourcepacks info "Faithful 32x - 1.21.1" --game-path ./game
 rml resman resourcepacks info --file "./game/resourcepacks/Faithful 32x - 1.21.1.zip"
 ```
+
+## upgrade
+
+*Also needs the `instances` and `modrinth` features.*
+
+```sh
+rml resman resourcepacks upgrade <INSTANCE> (--all | <FILE>... | --check) [OPTIONS]
+```
+
+Upgrades the resource packs of an [instance](../instance.md) that Modrinth knows, for its Minecraft version. The options, the plan, the JSON output and the confirmation are those of [mods upgrade](mods.md#upgrade); `<FILE>...` are names in the `resourcepacks` folder.
+
+```sh
+rml resman resourcepacks upgrade fun --check
+rml resman resourcepacks upgrade fun --all
+rml resman resourcepacks upgrade fun faithful-1.0.zip --yes
+```
+
+If a file gets another name, `options.txt` is changed to match, so the packs you chose stay chosen, in the same order. Disabled ones stay disabled. Unpacked folders, and files that are not the main file of their version, are kept. Dependencies are not installed, so `--allow-incompatible` changes nothing here.
+
+As with mods, a failure restores the state before, including the settings, and `rml instance rollback <INSTANCE>` undoes a finished upgrade. Close the game first: the upgrade is refused while a game started by `rml` runs in the instance.
 
 ## Examples
 
