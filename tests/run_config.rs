@@ -335,12 +335,15 @@ fn the_game_starts_in_the_directory_of_its_settings() {
     }
 }
 
-/// `--just-command` with these arguments, and what was said.
+/// `--just-command` with these arguments, without quotes, and what was said.
 fn command_line(home: &Home, args: &[&str]) -> (String, String) {
     let base = ["run", "--just-command", "--java", "java"];
     let out = home.run(&[&base[..], args].concat(), 0);
     (
-        text(&out.stdout).replace("//", "/"),
+        // A path is quoted if it needs it, as that of `RUNNER~1` on Windows
+        text(&out.stdout)
+            .replace("//", "/")
+            .replace(['"', '\''], ""),
         text(&out.stderr).replace("//", "/"),
     )
 }
@@ -376,7 +379,7 @@ fn a_launch_takes_a_jar_and_a_version_json_as_files() {
     for json in ["my.json", "~/my.json", &here("my.json")] {
         let (line, _) = command_line(&home, &["--json", json]);
         assert!(ends(&line, "my.jar"), "{line}");
-        assert!(!line.contains(" my.jar") && !line.contains('~'), "{line}");
+        assert!(!line.contains(" my.jar") && !line.contains("~/"), "{line}");
     }
     // The JSON beside the JAR
     let (line, _) = command_line(&home, &["--jar", "my.jar"]);
