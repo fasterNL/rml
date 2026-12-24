@@ -15,7 +15,8 @@ Then check your `~/.config` or `%AppData%` directory for rml configuration
   "libs_path": "~/rml/libs",
   "versions_path": "~/rml/versions",
   "auth_path": "~/rml/auth",
-  "runtime_path": "~/rml/runtime"
+  "runtime_path": "~/rml/runtime",
+  "instances_path": "~/rml/instances"
 }
 ```
 - **assets_path** - where game assets will be downloaded
@@ -23,17 +24,36 @@ Then check your `~/.config` or `%AppData%` directory for rml configuration
 - **versions_path** - where game versions will be...
 - **auth_path** - where authentication data will be stored
 - **runtime_path** - where Java for the game versions will be installed
+- **instances_path** - where [instances](../commands/instance.md) are stored (optional)
+
+# config
+
+```sh
+rml config path
+rml config show
+rml config set <KEY> <PATH>
+rml config unset <KEY>
+```
+
+`<KEY>` is one of `versions`, `assets`, `libs`, `auth`, `runtime`, `instances`.
+
+- `path` prints the location of `paths.json`.
+- `show` prints the effective directories as JSON, environment overrides included.
+- `set` stores a directory in `paths.json`; a relative path is made absolute. Files are not moved.
+- `unset` puts the default back in `paths.json`.
+
+For one process, these variables override `paths.json`: `RML_VERSIONS_PATH`, `RML_ASSETS_PATH`, `RML_LIBS_PATH`, `RML_AUTH_PATH`, `RML_RUNTIME_PATH`, `RML_INSTANCES_PATH`. `rml run --instances DIR` sets the instances directory for one launch.
 
 # Checking the config
 
 Before running any command, `rml` validates `paths.json` and prints a warning to stderr if it is invalid — the command still runs, so a stale config never blocks you.
 
-To check your config without side effects, run:
+To check your config without changing anything, run a command that only reads, for example:
 
 ```sh
-rml test
+rml java list
 ```
 
-`rml test` only prints an ASCII cat, so it is the safe way to trigger the validation. If nothing but the cat is printed, the config is valid.
+If no config warning is printed, the config is valid.
 
-**After updating `rml`, run `rml test` once.** New releases may add config fields (for example, `auth_path` appeared in `rmlib` 0.10); an older `paths.json` will then produce a warning. Run `rml init --force` to rewrite it with the current defaults — this discards any custom paths you set.
+**After updating `rml`, check the config once.** New releases may add config fields (for example, `auth_path` appeared in `rmlib` 0.10); an older `paths.json` will then produce a warning. Run `rml init --force` to rewrite it with the current defaults — this discards any custom paths you set.

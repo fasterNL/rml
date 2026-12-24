@@ -1,0 +1,259 @@
+//! Mods, packs, shaders and worlds of a game directory.
+
+use std::path::Path;
+#[cfg(feature = "resman-worlds")]
+use std::path::PathBuf;
+
+use rmlib::extra::resman::mods as rm;
+
+#[cfg(feature = "resman-worlds")]
+use super::super::app::BackupRow;
+use super::super::app::{ContentKind, ContentRow, Outcome, Target};
+use super::super::images::Source;
+use super::super::text::clean;
+use super::{error, file_name, size};
+
+pub fn rows(target: &Target, kind: ContentKind) -> Outcome<Vec<ContentRow>> {
+    let mut rows = match kind {
+        ContentKind::Mods => mods(&target.dir)?,
+        #[cfg(feature = "resman-resourcepacks")]
+        ContentKind::Packs => packs(&target.dir)?,
+        #[cfg(feature = "resman-shaders")]
+        ContentKind::Shaders => shaders(&target.dir)?,
+        #[cfg(feature = "resman-worlds")]
+        ContentKind::Worlds => worlds(&target.dir)?,
+    };
+    rows.sort_by_cached_key(|row| {
+        let name = if row.name.is_empty() {
+            &row.file
+        } else {
+            &row.name
+        };
+        name.to_lowercase()
+    });
+    Ok(rows)
+}
+
+fn shown_name(path: &Path) -> String {
+    let name = file_name(path);
+    name.strip_suffix(".disabled").unwrap_or(&name).to_string()
+}
+
+fn mods(game: &Path) -> Outcome<Vec<ContentRow>> {
+    let mods = rm::scan_dir(&rm::mods_dir(game)).map_err(error)?;
+    Ok(mods
+        .into_iter()
+        .map(|m| {
+            let text = |value: &Option<String>| clean(value.as_deref().unwrap_or(""));
+            let loader = m.loader.as_ref().map(|l| l.as_str().to_string());
+            let needs: Vec<String> = m
+                .dependencies
+                .iter()
+                .filter(|d| d.kind == "depends" || d.kind == "required")
+                .map(|d| clean(&d.id))
+                .collect();
+            let mut details = vec![("File", shown_name(&m.path)), ("Size", size(m.size))];
+            for (label, value) in [
+                ("Id", text(&m.id)),
+                ("Loader", loader.clone().unwrap_or_default()),
+                (
+                    "Minecraft",
+                    m.minecraft.clone().unwrap_or_default().join(", "),
+                ),
+                ("Authors", m.authors.clone().unwrap_or_default().join(", ")),
+                ("License", text(&m.license)),
+                ("Needs", needs.join(", ")),
+            ] {
+                if !value.is_empty() {
+                    details.push((label, clean(&value)));
+                }
+            }
+            ContentRow {
+                file: shown_name(&m.path),
+                name: text(&m.name),
+                version: text(&m.version),
+                about: text(&m.description),
+                enabled: m.enabled,
+                badges: loader.into_iter().collect(),
+                details,
+                icon: m.icon.map(Source::File),
+                path: m.path,
+            }
+        })
+        .collect())
+}
+
+#[cfg(feature = "resman-resourcepacks")]
+fn packs(game: &Path) -> Outcome<Vec<ContentRow>> {
+    use rmlib::extra::resman::resourcepacks as rp;
+    let packs = rp::scan(game).map_err(error)?;
+    Ok(packs
+        .into_iter()
+        .map(|p| {
+            let format = p.pack_format.map(|f| format!("format {f}"));
+            let mut details = vec![("File", shown_name(&p.path)), ("Size", size(p.size))];
+            details.extend(format.clone().map(|f| ("Pack", f)));
+            ContentRow {
+                file: shown_name(&p.path),
+                about: clean(p.description.as_deref().unwrap_or("")),
+                enabled: p.enabled,
+                badges: format.into_iter().collect(),
+                details,
+                icon: p.icon.map(Source::File),
+                path: p.path,
+                ..ContentRow::default()
+            }
+        })
+        .collect())
+}
+
+#[cfg(feature = "resman-shaders")]
+fn shaders(game: &Path) -> Outcome<Vec<ContentRow>> {
+    use rmlib::extra::resman::shaders;
+    let found = shaders::scan(game).map_err(error)?;
+    Ok(found
+        .into_iter()
+        .map(|s| ContentRow {
+            file: shown_name(&s.path),
+            about: clean(s.description.as_deref().unwrap_or("")),
+            enabled: s.enabled,
+            badges: vec![size(s.size)],
+            details: vec![("File", shown_name(&s.path)), ("Size", size(s.size))],
+            path: s.path,
+            ..ContentRow::default()
+        })
+        .collect())
+}
+
+#[cfg(feature = "resman-worlds")]
+fn worlds(game: &Path) -> Outcome<Vec<ContentRow>> {
+    use rmlib::extra::resman::worlds::Worlds;
+    let worlds = Worlds::at(game);
+    let mut rows: Vec<ContentRow> = worlds
+        .list()
+        .map_err(error)?
+        .into_iter()
+        .map(|w| {
+            let modified = w.modified.map(super::date_of).unwrap_or_default();
+            let mut badges = vec![size(w.size)];
+            if w.in_use {
+                badges.push("open".into());
+            }
+            let icon = w.path.join("icon.png");
+            ContentRow {
+                about: format!("{} backups, saved {modified} UTC", w.backups),
+                enabled: true,
+                badges,
+                details: vec![
+                    ("Size", size(w.size)),
+                    ("Saved", format!("{modified} UTC")),
+                    ("Backups", w.backups.to_string()),
+                    ("In use", if w.in_use { "yes" } else { "no" }.into()),
+                    ("Folder", clean(&super::library::short(&w.path))),
+                ],
+                icon: icon.is_file().then_some(Source::File(icon)),
+                file: w.name,
+                path: w.path,
+                ..ContentRow::default()
+            }
+        })
+        .collect();
+    // A deleted world can still be put back
+    for name in worlds.backed_up_names().map_err(error)? {
+        if rows.iter().any(|row| row.file == name) {
+            continue;
+        }
+        let count = worlds.backups(&name).map_err(error)?.len();
+        if count > 0 {
+            rows.push(ContentRow {
+                about: format!("only {count} backups are left; Enter restores one"),
+                badges: vec!["deleted".into()],
+                details: vec![("Backups", count.to_string())],
+                file: name,
+                ..ContentRow::default()
+            });
+        }
+    }
+    Ok(rows)
+}
+
+pub fn toggle(kind: ContentKind, path: &Path) -> Outcome<String> {
+    let (path, enabled) = match kind {
+        ContentKind::Mods => rm::toggle(path).map_err(error)?,
+        #[cfg(feature = "resman-resourcepacks")]
+        ContentKind::Packs => rmlib::extra::resman::resourcepacks::toggle(path).map_err(error)?,
+        #[cfg(feature = "resman-shaders")]
+        ContentKind::Shaders => rmlib::extra::resman::shaders::toggle(path).map_err(error)?,
+        #[cfg(feature = "resman-worlds")]
+        ContentKind::Worlds => return Err("a world cannot be disabled".into()),
+    };
+    let state = if enabled { "enabled" } else { "disabled" };
+    Ok(format!("{state} {}", shown_name(&path)))
+}
+
+/// Like `rml resman mods remove`: a copy stays as `*.removed`.
+pub fn remove(path: &Path) -> Outcome<String> {
+    if path.is_symlink() || !path.is_file() {
+        return Err("only a regular file can be removed here".into());
+    }
+    let copy = crate::cli::commands::resman::manage::backup(path)
+        .map_err(|e| error(format!("cannot create backup: {e}")))?;
+    std::fs::remove_file(path).map_err(error)?;
+    Ok(format!("moved to {}", file_name(&copy)))
+}
+
+#[cfg(feature = "resman-worlds")]
+pub fn backup(dir: &Path, world: &str) -> Outcome<String> {
+    use rmlib::extra::resman::worlds::{BackupOptions, Worlds};
+    let made = Worlds::at(dir)
+        .backup(world, &BackupOptions::default())
+        .map_err(error)?;
+    let skipped = match made.skipped.len() {
+        0 => String::new(),
+        n => format!("; {n} links or special files were left out"),
+    };
+    Ok(clean(&format!(
+        "backed up {world} as {} ({}){skipped}",
+        made.id,
+        size(made.size)
+    )))
+}
+
+#[cfg(feature = "resman-worlds")]
+pub fn backups(dir: PathBuf, world: String) -> Outcome<(PathBuf, String, Vec<BackupRow>)> {
+    use rmlib::extra::resman::worlds::Worlds;
+    let rows = Worlds::at(&dir)
+        .backups(&world)
+        .map_err(error)?
+        .into_iter()
+        .map(|b| BackupRow {
+            label: clean(&format!(
+                "{}  {} UTC  {:>9}  {}",
+                b.id,
+                super::date_of(b.created),
+                size(b.size),
+                b.reason.as_str()
+            )),
+            id: b.id,
+        })
+        .collect();
+    Ok((dir, world, rows))
+}
+
+#[cfg(feature = "resman-worlds")]
+pub fn restore(dir: &Path, world: &str, backup: String) -> Outcome<String> {
+    use rmlib::extra::resman::worlds::{RestoreOptions, Worlds};
+    let mut options = RestoreOptions::default();
+    options.backup = Some(backup);
+    // It was asked for
+    options.replace = true;
+    let done = Worlds::at(dir).restore(world, &options).map_err(error)?;
+    let before = done
+        .replaced
+        .map(|b| format!("; the world before is backup {}", b.id))
+        .unwrap_or_default();
+    Ok(clean(&format!(
+        "restored {} from {}{before}",
+        done.world, done.from.id
+    )))
+}

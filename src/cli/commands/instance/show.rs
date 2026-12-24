@@ -1,0 +1,70 @@
+use clap::Args;
+use clap_complete::engine::ArgValueCompleter;
+
+#[derive(Args, Debug)]
+pub struct ShowArgs {
+    #[arg(add = ArgValueCompleter::new(crate::cli::completion::instance_names))]
+    pub name: String,
+
+    #[arg(short, long, help = "Print machine-readable JSON output")]
+    pub json: bool,
+}
+
+pub fn handle(args: ShowArgs) {
+    let instances = super::instances();
+    let instance = instances
+        .get(&args.name)
+        .unwrap_or_else(|e| crate::cli::fail(e));
+    let mut json = super::json(&instance);
+    if let Ok(Some(keep)) = instances.world_backup_keep(&args.name) {
+        json["config"]["backup_worlds"] = keep.into();
+    }
+    match instances.launch_settings(&args.name) {
+        Ok(stored) => {
+            if let Some(wrapper) = stored.wrapper {
+                json["config"]["wrapper"] = wrapper.into();
+            }
+            if !stored.env.is_empty() {
+                json["config"]["env"] = serde_json::json!(stored.env);
+            }
+            if let Some(size) = stored.window {
+                json["config"]["window"] = format!("{}x{}", size.width, size.height).into();
+            }
+        }
+        Err(e) => eprintln!("warning: {e}"),
+    }
+    let played = instances.playtime(&args.name);
+    if let Ok(played) = &played {
+        json["playtime"] = super::playtime::json(played);
+    }
+    if args.json {
+        println!("{json}");
+        return;
+    }
+    println!("name: {}", instance.name);
+    println!("path: {}", instance.dir.display());
+    if let Some(pack) = &instance.pack {
+        println!("pack: {} {}", pack.name, pack.version);
+    }
+    for (key, value) in json["config"].as_object().into_iter().flatten() {
+        match value.as_str() {
+            Some(text) => println!("{key}: {text}"),
+            None => println!("{key}: {value}"),
+        }
+    }
+    match played {
+        Ok(played) if played.launches > 0 => {
+            if let Some(last) = played.last_played {
+                println!("last played: {} UTC", super::snapshot::date(last));
+            }
+            println!(
+                "playtime: {} (last session {}, launches: {})",
+                super::playtime::duration(played.total_seconds),
+                super::playtime::duration(played.last_session_seconds),
+                played.launches
+            );
+        }
+        Ok(_) => {}
+        Err(e) => eprintln!("warning: playtime: {e}"),
+    }
+}

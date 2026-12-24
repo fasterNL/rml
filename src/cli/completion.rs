@@ -32,6 +32,264 @@ pub fn installed_versions(current: &OsStr) -> Vec<CompletionCandidate> {
     installed_versions_in(&paths.versions_pathbuf(), current)
 }
 
+#[cfg(feature = "modrinth")]
+/// Return the supported Modrinth loader tags matching the current shell word.
+pub fn modrinth_loaders(current: &OsStr) -> Vec<CompletionCandidate> {
+    const LOADERS: &[&str] = &[
+        "bukkit",
+        "bungeecord",
+        "canvas",
+        "fabric",
+        "folia",
+        "forge",
+        "iris",
+        "liteloader",
+        "minecraft",
+        "modloader",
+        "modloaderlegacy",
+        "neoforge",
+        "paper",
+        "purpur",
+        "quilt",
+        "rift",
+        "spigot",
+        "sponge",
+        "velocity",
+        "waterfall",
+    ];
+    let prefix = current.to_string_lossy();
+    LOADERS
+        .iter()
+        .copied()
+        .filter(|loader| loader.starts_with(prefix.as_ref()))
+        .map(CompletionCandidate::new)
+        .collect()
+}
+
+#[cfg(feature = "resman-shaders")]
+pub fn installed_shaders(current: &OsStr) -> Vec<CompletionCandidate> {
+    let Ok(game_path) = super::commands::resman::game_directory(None) else {
+        return Vec::new();
+    };
+    installed_shaders_in(
+        &rmlib::extra::resman::shaders::shaders_dir(&game_path),
+        current,
+    )
+}
+
+#[cfg(feature = "resman-shaders")]
+pub fn installed_shaders_in(dir: &Path, current: &OsStr) -> Vec<CompletionCandidate> {
+    let prefix = current.to_string_lossy();
+    rmlib::extra::resman::shaders::scan_dir(dir)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|shader| shader.filename.starts_with(prefix.as_ref()))
+        .map(|shader| CompletionCandidate::new(shader.filename))
+        .collect()
+}
+
+#[cfg(any(feature = "fabric", feature = "neoforge"))]
+/// Return installed versions of a modloader matching the current shell word.
+pub fn installed_modloader_versions_in(
+    versions_dir: &Path,
+    modloader: &str,
+    current: &OsStr,
+) -> Vec<CompletionCandidate> {
+    let prefix = current.to_string_lossy();
+    let loader_dir = versions_dir.join("modloaders").join(modloader);
+    let Ok(game_versions) = std::fs::read_dir(loader_dir) else {
+        return Vec::new();
+    };
+
+    let mut versions = Vec::new();
+    for game_version in game_versions.filter_map(Result::ok) {
+        if !game_version.file_type().is_ok_and(|kind| kind.is_dir()) {
+            continue;
+        }
+        let Ok(entries) = std::fs::read_dir(game_version.path()) else {
+            continue;
+        };
+        for entry in entries.filter_map(Result::ok) {
+            let id = entry.file_name();
+            let Some(id) = id.to_str() else {
+                continue;
+            };
+            if !id.starts_with(prefix.as_ref()) {
+                continue;
+            }
+            // Fabric stores <loader-version>.json directly under the Minecraft
+            // version directory; NeoForge stores it one directory deeper.
+            let direct_json = entry.path().is_file() && id.ends_with(".json");
+            let nested_json = entry.file_type().is_ok_and(|kind| kind.is_dir())
+                && entry.path().join(format!("{id}.json")).is_file();
+            if direct_json {
+                versions.push(id.trim_end_matches(".json").to_owned());
+            } else if nested_json {
+                versions.push(id.to_owned());
+            }
+        }
+    }
+    if "latest".starts_with(prefix.as_ref()) {
+        versions.push("latest".to_owned());
+    }
+    versions.sort();
+    versions.dedup();
+    versions.into_iter().map(CompletionCandidate::new).collect()
+}
+
+#[cfg(feature = "fabric")]
+pub fn installed_fabric_versions(current: &OsStr) -> Vec<CompletionCandidate> {
+    let Ok(paths) = rmlib::core::config::Paths::load() else {
+        return Vec::new();
+    };
+    installed_modloader_versions_in(&paths.versions_pathbuf(), "fabric", current)
+}
+
+#[cfg(feature = "neoforge")]
+pub fn installed_neoforge_versions(current: &OsStr) -> Vec<CompletionCandidate> {
+    let Ok(paths) = rmlib::core::config::Paths::load() else {
+        return Vec::new();
+    };
+    installed_modloader_versions_in(&paths.versions_pathbuf(), "neoforge", current)
+}
+
+/// The value of `flag` in the command line being completed.
+#[cfg(any(feature = "instances", feature = "resman-worlds"))]
+fn typed_value(words: &[String], flag: &str) -> Option<String> {
+    words.iter().enumerate().find_map(|(at, word)| {
+        if word == flag {
+            words.get(at + 1).cloned()
+        } else {
+            word.strip_prefix(flag)?
+                .strip_prefix('=')
+                .map(str::to_string)
+        }
+    })
+}
+
+#[cfg(any(feature = "instances", feature = "resman-worlds"))]
+fn typed_words() -> Vec<String> {
+    std::env::args_os()
+        .filter_map(|w| w.into_string().ok())
+        .collect()
+}
+
+/// The instances, in the directory of a typed `--instances` if there is one.
+#[cfg(feature = "instances")]
+fn typed_instances() -> Option<rmlib::extra::instances::Instances> {
+    use rmlib::extra::instances::Instances;
+    match typed_value(&typed_words(), "--instances") {
+        Some(dir) => Some(Instances::at(dir)),
+        None => Instances::load().ok(),
+    }
+}
+
+#[cfg(feature = "instances")]
+pub fn instance_names(current: &OsStr) -> Vec<CompletionCandidate> {
+    let prefix = current.to_string_lossy();
+    typed_instances()
+        .and_then(|instances| instances.names().ok())
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|name| name.starts_with(prefix.as_ref()))
+        .map(CompletionCandidate::new)
+        .collect()
+}
+
+/// What `rml run` takes: installed versions and instances.
+#[cfg(feature = "instances")]
+pub fn run_targets(current: &OsStr) -> Vec<CompletionCandidate> {
+    let mut targets = match typed_value(&typed_words(), "--versions") {
+        Some(dir) => installed_versions_in(&musutils::fs::expand(dir), current),
+        None => installed_versions(current),
+    };
+    for instance in instance_names(current) {
+        if !targets
+            .iter()
+            .any(|t| t.get_value() == instance.get_value())
+        {
+            targets.push(instance);
+        }
+    }
+    targets
+}
+
+/// The positional words typed after `rml resman worlds <command>`.
+#[cfg(feature = "resman-worlds")]
+fn world_words(words: &[String]) -> Vec<&str> {
+    let Some(at) = words.iter().position(|w| w == "worlds") else {
+        return Vec::new();
+    };
+    let mut found = Vec::new();
+    let mut rest = words.iter().skip(at + 2);
+    while let Some(word) = rest.next() {
+        match word.as_str() {
+            "--as" | "--keep" | "--instance-name" | "--game-path" => {
+                rest.next();
+            }
+            _ if word.starts_with('-') => {}
+            _ => found.push(word.as_str()),
+        }
+    }
+    found
+}
+
+/// The worlds the typed `--instance-name` or `--game-path` names, else the default.
+#[cfg(feature = "resman-worlds")]
+fn typed_worlds(words: &[String]) -> Option<rmlib::extra::resman::worlds::Worlds> {
+    use rmlib::extra::resman::worlds::Worlds;
+    #[cfg(feature = "instances")]
+    if let Some(name) = typed_value(words, "--instance-name") {
+        return Some(Worlds::of(&typed_instances()?.get(&name).ok()?));
+    }
+    let game_path = typed_value(words, "--game-path").map(std::path::PathBuf::from);
+    super::commands::resman::game_directory(game_path.as_deref())
+        .ok()
+        .map(Worlds::at)
+}
+
+/// Worlds in `saves` and worlds that only have backups.
+#[cfg(feature = "resman-worlds")]
+pub fn world_names_in(
+    worlds: &rmlib::extra::resman::worlds::Worlds,
+    current: &OsStr,
+) -> Vec<CompletionCandidate> {
+    let prefix = current.to_string_lossy();
+    let mut names = worlds.names().unwrap_or_default();
+    names.extend(worlds.backed_up_names().unwrap_or_default());
+    names.sort();
+    names.dedup();
+    names
+        .into_iter()
+        .filter(|name| name.starts_with(prefix.as_ref()))
+        .map(CompletionCandidate::new)
+        .collect()
+}
+
+#[cfg(feature = "resman-worlds")]
+pub fn world_names(current: &OsStr) -> Vec<CompletionCandidate> {
+    typed_worlds(&typed_words())
+        .map(|worlds| world_names_in(&worlds, current))
+        .unwrap_or_default()
+}
+
+#[cfg(feature = "resman-worlds")]
+pub fn backup_ids(current: &OsStr) -> Vec<CompletionCandidate> {
+    let words = typed_words();
+    // The world, then the id being typed
+    let [world, _, ..] = world_words(&words)[..] else {
+        return Vec::new();
+    };
+    let prefix = current.to_string_lossy();
+    typed_worlds(&words)
+        .and_then(|worlds| worlds.backups(world).ok())
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|backup| backup.id.starts_with(prefix.as_ref()))
+        .map(|backup| CompletionCandidate::new(backup.id))
+        .collect()
+}
+
 pub fn java_runtimes(current: &OsStr) -> Vec<CompletionCandidate> {
     let prefix = current.to_string_lossy();
     let Ok(paths) = rmlib::core::config::Paths::load() else {
@@ -59,6 +317,144 @@ pub fn managed_java_runtimes(current: &OsStr) -> Vec<CompletionCandidate> {
         .collect()
 }
 
+/// How the profiles of Ely.by are marked.
+#[cfg(feature = "profiles")]
+pub const ELY: &str = "Ely.by";
+
+#[cfg(feature = "profiles")]
+/// The saved accounts, with the service each belongs to.
+pub fn profile_names(current: &OsStr) -> Vec<CompletionCandidate> {
+    use rmlib::extra::profiles::{ProfileKind, list_profiles};
+    let prefix = current.to_string_lossy();
+    let mut found = Vec::new();
+    for (kind, service) in [(ProfileKind::Ms, "Microsoft"), (ProfileKind::Ely, ELY)] {
+        for name in list_profiles(kind).unwrap_or_default() {
+            if name.starts_with(prefix.as_ref()) {
+                found.push(CompletionCandidate::new(name).help(Some(service.into())));
+            }
+        }
+    }
+    found
+}
+
+#[cfg(feature = "instances")]
+/// Nicknames that instances play with.
+pub fn nicknames(current: &OsStr) -> Vec<CompletionCandidate> {
+    let prefix = current.to_string_lossy();
+    let Some(instances) = typed_instances() else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = instances
+        .names()
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|name| instances.get(name).ok())
+        .filter(|instance| !instance.config.profile.unwrap_or(false))
+        .filter_map(|instance| instance.config.username)
+        .filter(|name| name.starts_with(prefix.as_ref()))
+        .collect();
+    names.sort();
+    names.dedup();
+    names.into_iter().map(CompletionCandidate::new).collect()
+}
+
+fn known(all: &[(&str, &'static str)], current: &OsStr) -> Vec<CompletionCandidate> {
+    let prefix = current.to_string_lossy();
+    all.iter()
+        .filter(|(value, _)| value.starts_with(prefix.as_ref()))
+        .map(|(value, help)| CompletionCandidate::new(*value).help(Some((*help).into())))
+        .collect()
+}
+
+pub fn memory_sizes(current: &OsStr) -> Vec<CompletionCandidate> {
+    const SIZES: &[(&str, &str)] = &[
+        ("2G", "old versions"),
+        ("3G", ""),
+        ("4G", "the default"),
+        ("6G", "mods"),
+        ("8G", "large modpacks"),
+        ("10G", ""),
+        ("12G", ""),
+        ("16G", ""),
+    ];
+    known(SIZES, current)
+}
+
+#[cfg(feature = "instances")]
+pub fn window_sizes(current: &OsStr) -> Vec<CompletionCandidate> {
+    const SIZES: &[(&str, &str)] = &[
+        ("854x480", "the default of Minecraft"),
+        ("1280x720", "HD"),
+        ("1600x900", ""),
+        ("1920x1080", "Full HD"),
+        ("2560x1440", "QHD"),
+        ("3840x2160", "4K"),
+    ];
+    known(SIZES, current)
+}
+
+pub fn jvm_args(current: &OsStr) -> Vec<CompletionCandidate> {
+    const ARGS: &[(&str, &str)] = &[
+        (
+            "-XX:+UseZGC",
+            "short pauses, more memory; Java 17 and newer",
+        ),
+        ("-XX:+UseG1GC", "the usual garbage collector"),
+        ("-XX:+UseShenandoahGC", "short pauses; not in every Java"),
+        ("-XX:+AlwaysPreTouch", "takes all memory at the start"),
+        ("-Xss4M", "larger stacks, for some large modpacks"),
+    ];
+    known(ARGS, current)
+}
+
+pub fn game_args(current: &OsStr) -> Vec<CompletionCandidate> {
+    const ARGS: &[(&str, &str)] = &[
+        ("--fullscreen", "starts in full screen"),
+        ("--demo", "the demo world"),
+    ];
+    known(ARGS, current)
+}
+
+/// Known tools that are on `PATH`.
+pub fn wrappers(current: &OsStr) -> Vec<CompletionCandidate> {
+    const TOOLS: &[(&str, &str)] = &[
+        ("gamemoderun", "GameMode"),
+        ("mangohud", "MangoHud"),
+        ("gamemoderun mangohud", "GameMode and MangoHud"),
+        ("gamescope --", "gamescope"),
+        ("prime-run", "the NVIDIA card of a laptop"),
+        ("game-performance", "the performance power profile"),
+    ];
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let dirs: Vec<_> = std::env::split_paths(&path).collect();
+    let here = |tool: &str| dirs.iter().any(|dir| dir.join(tool).is_file());
+    let mut found = known(TOOLS, current);
+    found.retain(|c| {
+        let command = c.get_value().to_string_lossy();
+        let mut words = command.split(' ').filter(|w| *w != "--");
+        words.all(here)
+    });
+    found
+}
+
+pub fn variables(current: &OsStr) -> Vec<CompletionCandidate> {
+    const VARIABLES: &[(&str, &str)] = &[
+        ("MANGOHUD=1", "shows MangoHud"),
+        ("DRI_PRIME=1", "the second graphics card, with Mesa"),
+        ("__NV_PRIME_RENDER_OFFLOAD=1", "the NVIDIA card of a laptop"),
+        (
+            "__GLX_VENDOR_LIBRARY_NAME=nvidia",
+            "goes with the one above",
+        ),
+        (
+            "__GL_THREADED_OPTIMIZATIONS=0",
+            "NVIDIA: some crashes at the start",
+        ),
+        ("vblank_mode=0", "Mesa: no vertical synchronisation"),
+    ];
+    known(VARIABLES, current)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -78,5 +474,29 @@ mod tests {
             .map(|candidate| candidate.get_value().to_owned())
             .collect::<Vec<_>>();
         assert_eq!(actual, ["1.20.1", "1.20.4"]);
+    }
+
+    #[cfg(feature = "modrinth")]
+    #[test]
+    fn suggests_modrinth_loaders_matching_prefix() {
+        let values = modrinth_loaders(OsStr::new("fa"))
+            .into_iter()
+            .map(|candidate| candidate.get_value().to_owned())
+            .collect::<Vec<_>>();
+        assert_eq!(values, ["fabric"]);
+    }
+
+    #[cfg(feature = "resman-shaders")]
+    #[test]
+    fn suggests_installed_shader_names() {
+        let temp = tempfile::tempdir().unwrap();
+        std::fs::write(temp.path().join("blue.zip"), b"zip").unwrap();
+        std::fs::create_dir(temp.path().join("blue-folder")).unwrap();
+        std::fs::write(temp.path().join("other.zip"), b"zip").unwrap();
+        let values = installed_shaders_in(temp.path(), OsStr::new("blue"))
+            .into_iter()
+            .map(|candidate| candidate.get_value().to_owned())
+            .collect::<Vec<_>>();
+        assert_eq!(values, ["blue-folder", "blue.zip"]);
     }
 }

@@ -1,6 +1,15 @@
+#[cfg(feature = "instances")]
+pub mod clean;
 pub mod config;
+#[cfg(feature = "instances")]
+pub mod crash;
+#[cfg(feature = "ely")]
+pub mod ely;
 pub mod init;
+#[cfg(feature = "instances")]
+pub mod instance;
 pub mod java;
+pub mod launch_args;
 pub mod login;
 #[cfg(any(feature = "fabric", feature = "neoforge"))]
 pub mod modloaders;
@@ -8,7 +17,12 @@ pub mod modloaders;
 pub mod modrinth;
 #[cfg(feature = "profiles")]
 pub mod profiles;
-#[cfg(any(feature = "resman-mods", feature = "resman-resourcepacks"))]
+#[cfg(any(
+    feature = "resman-mods",
+    feature = "resman-resourcepacks",
+    feature = "resman-shaders",
+    feature = "resman-worlds"
+))]
 pub mod resman;
 pub mod run;
 pub mod verify;
@@ -20,7 +34,12 @@ use login::LoginCommands;
 use modloaders::ModloadersCommands;
 #[cfg(feature = "modrinth")]
 use modrinth::ModrinthArgs;
-#[cfg(any(feature = "resman-mods", feature = "resman-resourcepacks"))]
+#[cfg(any(
+    feature = "resman-mods",
+    feature = "resman-resourcepacks",
+    feature = "resman-shaders",
+    feature = "resman-worlds"
+))]
 use resman::ResmanArgs;
 use run::RunArgs;
 use verify::VerifyArgs;
@@ -39,7 +58,7 @@ pub enum Commands {
         #[arg(long, help = "Also check access to the Minecraft manifest")]
         network: bool,
     },
-    /// Inspect launcher configuration
+    /// Inspect and change launcher configuration
     Config {
         #[command(subcommand)]
         command: config::ConfigCommand,
@@ -59,18 +78,41 @@ pub enum Commands {
         #[command(subcommand)]
         subcommand: VersionsCommands,
     },
-    /// Launch an installed version or save an instance
+    /// Start an instance or an installed version, or save launch settings
     Run(RunArgs),
+    #[cfg(feature = "instances")]
+    /// Manage instances: game directories with their own settings
+    Instance {
+        #[command(subcommand)]
+        command: instance::InstanceCommands,
+    },
+    #[cfg(feature = "instances")]
+    /// Find out why the game crashed
+    Crash(crash::CrashArgs),
+    #[cfg(feature = "instances")]
+    /// Remove shared files that no version or instance needs
+    Clean(clean::CleanArgs),
+    #[cfg(feature = "tui")]
+    /// Do everything here in a full-screen interface
+    Tui(crate::tui::args::TuiArgs),
     /// Diagnose and optionally repair installed Minecraft files
     Verify(VerifyArgs),
-    #[cfg(any(feature = "resman-mods", feature = "resman-resourcepacks"))]
-    /// Inspect and manage local mods and resource packs
+    #[cfg(any(
+        feature = "resman-mods",
+        feature = "resman-resourcepacks",
+        feature = "resman-shaders",
+        feature = "resman-worlds"
+    ))]
+    /// Manage mods, resource packs, shaders and worlds
     Resman(ResmanArgs),
     /// Authenticate with an account provider
     Login {
         #[command(subcommand)]
         subcommand: LoginCommands,
     },
+    #[cfg(feature = "ely")]
+    /// Manage Ely.by skins and the website session
+    Ely(ely::ElyArgs),
     #[cfg(feature = "modrinth")]
     /// Search and install projects from Modrinth
     Modrinth(ModrinthArgs),

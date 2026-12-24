@@ -1,0 +1,336 @@
+//! What `rml run` takes, the directories of one launch and `rml config`. Every run
+//! gets its own home directory; nothing starts a real game.
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+use tempfile::TempDir;
+
+struct Home(TempDir);
+
+impl Home {
+    /// A version `test` with everything it needs on disk.
+    fn new() -> Self {
+        let home = Self(TempDir::new().unwrap());
+        home.write("rml/assets/indexes/test.json", r#"{"objects":{}}"#);
+        home.write(
+            "rml/versions/test/test.json",
+            r#"{"id":"test","mainClass":"Main","libraries":[],"assetIndex":{"id":"test"},
+                "minecraftArguments":"--user ${auth_player_name} --uuid ${auth_uuid} --gameDir ${game_directory}"}"#,
+        );
+        home.write("rml/versions/test/test.jar", "");
+        home
+    }
+
+    fn path(&self, relative: &str) -> PathBuf {
+        self.0.path().join(relative)
+    }
+
+    fn write(&self, relative: &str, content: &str) -> PathBuf {
+        let path = self.path(relative);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, content).unwrap();
+        path
+    }
+
+    fn command(&self, args: &[&str]) -> Command {
+        let root = self.0.path();
+        let mut command = Command::new(env!("CARGO_BIN_EXE_rml"));
+        command
+            .current_dir(root)
+            .env("HOME", root)
+            .env("USERPROFILE", root)
+            .env("XDG_CONFIG_HOME", root.join("config"))
+            .env("XDG_DATA_HOME", root.join("data"))
+            .env("APPDATA", root.join("config"))
+            .env("LOCALAPPDATA", root.join("config"))
+            .args(args)
+            .stdin(Stdio::null());
+        for key in ["VERSIONS", "ASSETS", "LIBS", "AUTH", "RUNTIME", "INSTANCES"] {
+            command.env_remove(format!("RML_{key}_PATH"));
+        }
+        command
+    }
+
+    fn run(&self, args: &[&str], code: i32) -> Output {
+        let output = self.command(args).output().unwrap();
+        assert_eq!(output.status.code(), Some(code), "{args:?} {output:?}");
+        output
+    }
+}
+
+fn text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).replace('\\', "/")
+}
+
+fn slashed(path: &Path) -> String {
+    path.to_string_lossy().replace('\\', "/")
+}
+
+/// Output with such paths: Windows separators are escaped in it.
+#[cfg(feature = "instances")]
+fn command_text(out: &Output) -> String {
+    text(&out.stdout).replace("//", "/")
+}
+
+#[cfg(feature = "instances")]
+fn create(home: &Home, args: &[&str]) {
+    let base = ["instance", "create"];
+    let rest = ["--version", "test", "--java", "java"];
+    home.run(&[&base[..], args, &rest].concat(), 0);
+}
+
+#[cfg(feature = "instances")]
+#[test]
+fn an_installed_version_wins_over_an_instance_of_that_name() {
+    let home = Home::new();
+    create(&home, &["test"]);
+    let instance = slashed(&home.path("rml/instances/test"));
+
+    let out = home.run(&["run", "test", "--just-command", "--java", "java"], 0);
+    assert!(!command_text(&out).contains(&instance), "{out:?}");
+    assert!(
+        text(&out.stderr).contains("--instance-name test"),
+        "{out:?}"
+    );
+
+    let out = home.run(&["run", "--instance-name", "test", "--just-command"], 0);
+    assert!(command_text(&out).contains(&instance), "{out:?}");
+
+    // Elsewhere there is no such version: the name is the instance
+    let out = home.run(&["run", "test", "--versions", "none", "--just-command"], 1);
+    assert!(!text(&out.stderr).contains("both"), "{out:?}");
+    assert!(text(&out.stderr).contains("installing"), "{out:?}");
+}
+
+#[cfg(feature = "instances")]
+#[test]
+fn flags_of_a_launch_apply_and_are_not_saved() {
+    let home = Home::new();
+    create(&home, &["fun"]);
+    let file = home.path("rml/instances/fun/rml.json");
+    let before = std::fs::read(&file).unwrap();
+    let out = home.run(
+        &[
+            "run",
+            "fun",
+            "--just-command",
+            "--ram",
+            "1234M",
+            "-u",
+            "Someone",
+            "--uuid",
+            "11111111-2222-3333-4444-555555555555",
+            "--jvm-args=-Done=1",
+            "--game-args=--demo",
+        ],
+        0,
+    );
+    let command = text(&out.stdout);
+    for expected in [
+        "-Xmx1234M",
+        "Someone",
+        "11111111-2222-3333-4444-555555555555",
+        "-Done=1",
+        "--demo",
+    ] {
+        assert!(command.contains(expected), "{expected}: {command}");
+    }
+    assert_eq!(std::fs::read(&file).unwrap(), before);
+}
+
+#[cfg(feature = "instances")]
+#[test]
+fn an_instance_refuses_the_flags_of_a_version() {
+    let home = Home::new();
+    create(&home, &["fun"]);
+    for flag in ["--game-path", "--instance-output"] {
+        let out = home.run(&["run", "fun", flag, "x"], 1);
+        assert!(text(&out.stderr).contains(flag), "{out:?}");
+        home.run(&["run", "--instance-name", "fun", flag, "x"], 2);
+    }
+    for flag in ["--instance", "--instance-file"] {
+        home.run(&["run", "--instance-name", "fun", flag, "x"], 2);
+    }
+    home.run(&["run", "test", "--instance-name", "fun"], 2);
+    let out = home.run(&["run", "test", "--offline"], 1);
+    assert!(text(&out.stderr).contains("--offline"), "{out:?}");
+}
+
+#[cfg(feature = "instances")]
+#[test]
+fn instances_can_be_in_another_directory() {
+    let home = Home::new();
+    let other = home.path("other");
+    let out = home
+        .command(&["instance", "create", "away", "--version", "test"])
+        .env("RML_INSTANCES_PATH", &other)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert!(other.join("away/rml.json").is_file());
+    home.run(&["run", "--instance-name", "away", "--just-command"], 1);
+
+    let expected = slashed(&other.join("away"));
+    for dir in ["other", "~/other"] {
+        let out = home.run(
+            &[
+                "run",
+                "away",
+                "--instances",
+                dir,
+                "--just-command",
+                "--java",
+                "java",
+            ],
+            0,
+        );
+        assert!(command_text(&out).contains(&expected), "{dir}: {out:?}");
+    }
+    // An empty variable is no directory
+    let out = home
+        .command(&["config", "show"])
+        .env("RML_INSTANCES_PATH", "")
+        .output()
+        .unwrap();
+    assert!(command_text(&out).contains("rml/instances"), "{out:?}");
+
+    let complete = |args: &[&str]| {
+        let out = home
+            .command(&[&["--", "rml"], args].concat())
+            .env("COMPLETE", "fish")
+            .output()
+            .unwrap();
+        text(&out.stdout)
+    };
+    let targets = complete(&["run", "--instances", "other", ""]);
+    assert!(
+        targets.contains("away") && targets.contains("test"),
+        "{targets}"
+    );
+}
+
+#[test]
+fn config_paths_are_set_and_unset() {
+    let home = Home::new();
+    let show = || -> serde_json::Value {
+        serde_json::from_slice(&home.run(&["config", "show"], 0).stdout).unwrap()
+    };
+    let shown = |key: &str| slashed(Path::new(show()[key].as_str().unwrap()));
+
+    home.run(&["config", "set", "instances", "relative"], 0);
+    home.run(&["config", "set", "runtime_path", "~/java"], 0);
+    let file = home.run(&["config", "path"], 0);
+    let file = String::from_utf8(file.stdout).unwrap();
+    let stored: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(file.trim()).unwrap()).unwrap();
+    assert_eq!(stored["runtime_path"], "~/java");
+    assert!(Path::new(stored["instances_path"].as_str().unwrap()).is_absolute());
+    assert_eq!(shown("instances"), slashed(&home.path("relative")));
+    assert_eq!(shown("runtime"), slashed(&home.path("java")));
+
+    home.run(&["config", "unset", "instances"], 0);
+    assert_eq!(shown("instances"), slashed(&home.path("rml/instances")));
+
+    // The environment is shown, and not stored
+    let out = home
+        .command(&["config", "show"])
+        .env("RML_LIBS_PATH", home.path("elsewhere"))
+        .output()
+        .unwrap();
+    assert!(text(&out.stdout).contains("elsewhere"), "{out:?}");
+    assert_eq!(shown("libs"), slashed(&home.path("rml/libs")));
+
+    home.run(&["config", "set", "nothing", "x"], 2);
+    home.run(&["config", "set", "libs", ""], 2);
+}
+
+#[cfg(feature = "resman-worlds")]
+#[test]
+fn worlds_of_a_game_directory() {
+    let home = Home::new();
+    home.write("game/saves/w/level.dat", "one");
+    let args = |command: &'static str| ["resman", "worlds", command, "--game-path", "game"];
+    home.run(&args("backup"), 0);
+    let list = home.run(&[&args("list")[..], &["-j"]].concat(), 0);
+    let list: serde_json::Value = serde_json::from_slice(&list.stdout).unwrap();
+    assert_eq!(list[0]["name"], "w");
+    assert_eq!(list[0]["backups"], 1);
+    home.write("game/saves/w/level.dat", "two");
+    home.run(&[&args("restore")[..], &["w", "--yes"]].concat(), 0);
+    assert_eq!(
+        std::fs::read_to_string(home.path("game/saves/w/level.dat")).unwrap(),
+        "one"
+    );
+
+    // Without a flag: the default game directory
+    home.write(".minecraft/saves/home/level.dat", "");
+    let out = home.run(&["resman", "worlds", "list"], 0);
+    assert!(text(&out.stdout).starts_with("home\t"), "{out:?}");
+
+    let out = home
+        .command(&[
+            "--",
+            "rml",
+            "resman",
+            "worlds",
+            "backup",
+            "--game-path",
+            "game",
+            "",
+        ])
+        .env("COMPLETE", "fish")
+        .output()
+        .unwrap();
+    assert!(text(&out.stdout).lines().any(|l| l == "w"), "{out:?}");
+    #[cfg(feature = "instances")]
+    home.run(&[&args("list")[..], &["--instance-name", "x"]].concat(), 2);
+}
+
+#[test]
+fn old_commands_are_gone() {
+    let home = Home::new();
+    for args in [
+        &["play", "fun"][..],
+        &["world", "list", "fun"],
+        &["mods", "upgrade", "fun"],
+    ] {
+        home.run(args, 2);
+    }
+}
+
+/// `./` in `rml.json` is the directory of the file, wherever `rml` is started.
+#[cfg(all(unix, feature = "instances"))]
+#[test]
+fn the_game_starts_in_the_directory_of_its_settings() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = Home::new();
+    let java = home.write("java", "#!/bin/sh\necho x > started-here\n");
+    std::fs::set_permissions(&java, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let java = java.to_str().unwrap();
+    home.run(
+        &[
+            "instance",
+            "create",
+            "fun",
+            "--version",
+            "test",
+            "--java",
+            java,
+        ],
+        0,
+    );
+    let settings = serde_json::json!({
+        "version_id": "test", "java": java, "game_path": "./", "spawn_path": "./",
+    });
+    home.write("rml/instances/fun/rml.json", &settings.to_string());
+    let mark = home.path("rml/instances/fun/started-here");
+    for args in [
+        &["run", "fun", "--offline"][..],
+        &["run", "--instance", "rml/instances/fun"],
+    ] {
+        home.run(args, 0);
+        assert!(mark.is_file(), "{args:?}");
+        assert!(!home.path("started-here").exists(), "{args:?}");
+        std::fs::remove_file(&mark).unwrap();
+    }
+}

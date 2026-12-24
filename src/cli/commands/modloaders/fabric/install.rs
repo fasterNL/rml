@@ -5,7 +5,13 @@ use std::path::PathBuf;
 pub struct InstallArgs {
     #[arg(add = clap_complete::engine::ArgValueCompleter::new(crate::cli::completion::installed_versions))]
     pub version_id: String,
-    #[arg(default_value = "latest", help = "Fabric Loader version, or latest")]
+    #[arg(
+        default_value = "latest",
+        help = "Fabric Loader version, or latest",
+        add = clap_complete::engine::ArgValueCompleter::new(
+            crate::cli::completion::installed_fabric_versions
+        )
+    )]
     pub fabric_version: String,
 
     #[arg(

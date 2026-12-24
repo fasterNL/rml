@@ -1,8 +1,13 @@
+#[cfg(any(feature = "resman-mods", feature = "resman-resourcepacks"))]
 pub mod manage;
 #[cfg(feature = "resman-mods")]
 pub mod mods;
 #[cfg(feature = "resman-resourcepacks")]
 pub mod resourcepacks;
+#[cfg(feature = "resman-shaders")]
+pub mod shaders;
+#[cfg(feature = "resman-worlds")]
+pub mod worlds;
 
 use clap::{Args, Subcommand};
 
@@ -20,6 +25,12 @@ pub enum ResmanCommands {
     #[cfg(feature = "resman-resourcepacks")]
     /// Manage resource pack ZIP files
     Resourcepacks(resourcepacks::ResourcepacksArgs),
+    #[cfg(feature = "resman-shaders")]
+    /// Manage installed shader packs
+    Shaders(shaders::ShadersArgs),
+    #[cfg(feature = "resman-worlds")]
+    /// List, back up and restore worlds
+    Worlds(worlds::WorldsArgs),
 }
 
 #[derive(clap::ValueEnum, Clone, Copy, Debug)]
@@ -40,6 +51,16 @@ impl From<OutputFormat> for rmlib::extra::resman::mods::Format {
 }
 #[cfg(feature = "resman-resourcepacks")]
 impl From<OutputFormat> for rmlib::extra::resman::resourcepacks::Format {
+    fn from(value: OutputFormat) -> Self {
+        match value {
+            OutputFormat::Json => Self::Json,
+            OutputFormat::Table => Self::Table,
+            OutputFormat::Plain => Self::Plain,
+        }
+    }
+}
+#[cfg(feature = "resman-shaders")]
+impl From<OutputFormat> for rmlib::extra::resman::shaders::Format {
     fn from(value: OutputFormat) -> Self {
         match value {
             OutputFormat::Json => Self::Json,

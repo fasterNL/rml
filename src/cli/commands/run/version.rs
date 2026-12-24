@@ -1,219 +1,21 @@
+//! Starting an installed version with the settings of the flags and a file.
+
 use std::path::PathBuf;
 
-use clap::Args;
 use musutils::types::Status;
 use rmlib::core::config;
-use rmlib::core::run::{LaunchOptions, build_command, run_client, run_client_to_log};
+use rmlib::core::run::{
+    LaunchExtras, LaunchOptions, build_command_with, run_client_to_log_with, run_client_with,
+    split_args,
+};
+
+use super::RunArgs;
 
 #[cfg(feature = "profiles")]
 use rmlib::extra::profiles::{
-    InstanceConfig, ProfileKind, instance_default_path, load_instance, load_profile_at,
-    refresh_ms_profile_at, save_instance,
+    Account, DEFAULT_USERNAME, ProfileKind, find_profile, instance_default_path, load_instance,
+    save_instance,
 };
-
-#[derive(Args, Debug)]
-pub struct RunArgs {
-    #[arg(help = "Game version ID to run (e.g., 1.20.4)", add = clap_complete::engine::ArgValueCompleter::new(crate::cli::completion::installed_versions))]
-    pub version_id: Option<String>,
-
-    #[arg(
-        short,
-        long,
-        help = "Amount of RAM allocated for JVM (e.g., 4G or 3500M)"
-    )]
-    pub ram: Option<String>,
-
-    #[arg(short = 'u', long, help = "Player nickname")]
-    pub username: Option<String>,
-
-    #[arg(long, help = "Player UUID")]
-    pub uuid: Option<String>,
-
-    #[arg(long, help = "Authentication access token")]
-    pub token: Option<String>,
-
-    #[arg(long, help = "Xbox User ID")]
-    pub xuid: Option<String>,
-
-    #[cfg(feature = "ely")]
-    #[arg(
-        short = 'e',
-        long,
-        conflicts_with = "no_ely",
-        help = "Enable Ely.by skin system / authentication"
-    )]
-    pub ely: bool,
-
-    #[cfg(feature = "ely")]
-    #[arg(
-        long = "no-ely",
-        conflicts_with = "ely",
-        help = "Disable Ely.by for this launch"
-    )]
-    pub no_ely: bool,
-
-    #[cfg(feature = "profiles")]
-    #[arg(
-        short = 'p',
-        long,
-        conflicts_with = "no_profile",
-        num_args = 0..=1,
-        default_missing_value = "",
-        help = "Load a saved profile, optionally by name"
-    )]
-    pub profile: Option<String>,
-
-    #[cfg(feature = "profiles")]
-    #[arg(
-        long = "no-profile",
-        conflicts_with = "profile",
-        help = "Disable loading a profile for this launch"
-    )]
-    pub no_profile: bool,
-
-    #[cfg(feature = "profiles")]
-    #[arg(
-        long = "auth-path",
-        value_name = "DIR",
-        help = "Directory holding saved profiles (default: auth_path from config)"
-    )]
-    pub auth_path: Option<PathBuf>,
-
-    #[cfg(feature = "profiles")]
-    #[arg(
-        long,
-        value_name = "DIR",
-        conflicts_with = "instance_file",
-        help = "Load launch settings from <DIR>/rml.json (uses DIR as game_path when unset)"
-    )]
-    pub instance: Option<PathBuf>,
-
-    #[cfg(feature = "profiles")]
-    #[arg(
-        long = "instance-file",
-        value_name = "PATH",
-        conflicts_with = "instance",
-        help = "Load launch settings from an explicit JSON file"
-    )]
-    pub instance_file: Option<PathBuf>,
-
-    #[cfg(feature = "profiles")]
-    #[arg(
-        long = "instance-output",
-        value_name = "PATH",
-        num_args = 0..=1,
-        default_missing_value = "",
-        help = "Save the launch settings to a JSON file and exit (default: <game_path>/rml.json)"
-    )]
-    pub instance_output: Option<String>,
-
-    #[arg(
-        short = 'b',
-        long,
-        conflicts_with = "no_betafix",
-        help = "Apply the Betacraft / ely.by fix for pre-1.6 versions"
-    )]
-    pub betafix: bool,
-
-    #[arg(
-        long = "no-betafix",
-        conflicts_with = "betafix",
-        help = "Disable the Betacraft fix for this launch"
-    )]
-    pub no_betafix: bool,
-
-    #[arg(
-        long = "just-command",
-        help = "Print the launch command instead of starting the game"
-    )]
-    pub just_command: bool,
-
-    #[arg(
-        long,
-        value_name = "PATH",
-        help = "Write game stdout and stderr to this file"
-    )]
-    pub log_file: Option<PathBuf>,
-
-    #[arg(
-        long,
-        value_name = "JVM_ARGS",
-        allow_hyphen_values = true,
-        help = "Additional JVM arguments"
-    )]
-    pub jvm_args: Option<String>,
-
-    #[arg(
-        long,
-        value_name = "GAME_ARGS",
-        allow_hyphen_values = true,
-        help = "Additional game arguments"
-    )]
-    pub game_args: Option<String>,
-
-    #[arg(
-        long,
-        value_name = "VERSIONS_PATH",
-        help = "Path to the versions directory where JSON and client JAR are stored"
-    )]
-    pub versions: Option<PathBuf>,
-
-    #[arg(
-        long,
-        value_name = "ASSETS_PATH",
-        help = "Path to the assets directory"
-    )]
-    pub assets: Option<PathBuf>,
-
-    #[arg(
-        long,
-        value_name = "LIBS_PATH",
-        help = "Path to the libraries directory"
-    )]
-    pub libs: Option<PathBuf>,
-
-    #[arg(
-        short,
-        long,
-        value_name = "GAME_PATH",
-        help = "Path to the game directory (working directory for launch)"
-    )]
-    pub game_path: Option<PathBuf>,
-
-    #[arg(
-        short,
-        long,
-        value_name = "SPAWN_PATH",
-        help = "Path to the directory from which the game is launched"
-    )]
-    pub spawn_path: Option<PathBuf>,
-
-    #[arg(
-        long,
-        value_name = "RUNTIME_OR_PATH",
-        help = "Java runtime name from `rml java list`, executable path, or command on PATH",
-        add = clap_complete::engine::ArgValueCompleter::new(crate::cli::completion::java_runtimes)
-    )]
-    pub java: Option<PathBuf>,
-
-    #[cfg(feature = "fabric")]
-    #[cfg_attr(feature = "neoforge", arg(conflicts_with = "neoforge"))]
-    #[arg(
-        long,
-        value_name = "FABRIC_VERSION",
-        help = "Specify Fabric Loader version to run"
-    )]
-    pub fabric: Option<String>,
-
-    #[cfg(feature = "neoforge")]
-    #[cfg_attr(feature = "fabric", arg(conflicts_with = "fabric"))]
-    #[arg(
-        long,
-        value_name = "NEOFORGE_VERSION",
-        help = "Specify NeoForge version to run"
-    )]
-    pub neoforge: Option<String>,
-}
 
 #[allow(dead_code)]
 struct LaunchValues {
@@ -238,7 +40,7 @@ struct LaunchValues {
     neoforge: Option<String>,
 }
 
-pub async fn handler(args: RunArgs) {
+pub async fn run(args: RunArgs) {
     #[cfg(feature = "profiles")]
     let resolved = resolve_with_instance(&args).await;
     #[cfg(not(feature = "profiles"))]
@@ -247,12 +49,33 @@ pub async fn handler(args: RunArgs) {
     let Some(v) = resolved else {
         return;
     };
-    do_launch(v, args.just_command, args.log_file).await;
+    let extras = args.extras.extras();
+    #[cfg(feature = "instances")]
+    let extras = with_stored_settings(&args, extras);
+    do_launch(v, extras, args.just_command, args.log_file).await;
+}
+
+/// The wrapper, variables and window size of the file given with `--instance`.
+#[cfg(feature = "instances")]
+fn with_stored_settings(args: &RunArgs, mut extras: LaunchExtras) -> LaunchExtras {
+    let path = match (&args.instance, &args.instance_file) {
+        (Some(dir), _) => instance_default_path(dir),
+        (None, Some(path)) => path.clone(),
+        (None, None) => return extras,
+    };
+    // A file that cannot be loaded was already reported
+    if load_instance(&path).is_err() {
+        return extras;
+    }
+    rmlib::extra::instances::load_launch_settings(&path)
+        .and_then(|settings| settings.apply(&mut extras))
+        .unwrap_or_else(|e| crate::cli::fail(e));
+    extras
 }
 
 #[cfg(not(feature = "profiles"))]
 fn resolve_plain(args: &RunArgs) -> Option<LaunchValues> {
-    let Some(version_id) = args.version_id.clone() else {
+    let Some(version_id) = args.target.clone() else {
         eprintln!("{}: version id is required", Status::Err.as_colored_str());
         std::process::exit(1);
     };
@@ -320,76 +143,14 @@ fn resolve_plain(args: &RunArgs) -> Option<LaunchValues> {
 
 #[cfg(feature = "profiles")]
 async fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
-    let cli_ely: Option<bool> = {
-        #[cfg(feature = "ely")]
-        {
-            if args.no_ely {
-                Some(false)
-            } else if args.ely {
-                Some(true)
-            } else {
-                None
-            }
-        }
-        #[cfg(not(feature = "ely"))]
-        {
-            None
-        }
-    };
-    let cli_betafix = if args.no_betafix {
-        Some(false)
-    } else if args.betafix {
-        Some(true)
-    } else {
-        None
-    };
-    let cli_profile = if args.no_profile {
-        Some(false)
-    } else if args.profile.is_some() {
-        Some(true)
-    } else {
-        None
-    };
-
-    #[cfg(feature = "fabric")]
-    let cli_fabric = args.fabric.clone();
-    #[cfg(not(feature = "fabric"))]
-    let cli_fabric: Option<String> = None;
-
-    #[cfg(feature = "neoforge")]
-    let cli_neoforge = args.neoforge.clone();
-    #[cfg(not(feature = "neoforge"))]
-    let cli_neoforge: Option<String> = None;
-
-    let mut cfg = InstanceConfig {
-        version_id: args.version_id.clone(),
-        ram: args.ram.clone(),
-        username: args
-            .profile
-            .as_ref()
-            .filter(|n| !n.is_empty())
-            .cloned()
-            .or_else(|| args.username.clone()),
-        ely: cli_ely,
-        betafix: cli_betafix,
-        profile: cli_profile,
-        jvm_args: args.jvm_args.clone(),
-        game_args: args.game_args.clone(),
-        versions: args.versions.clone(),
-        assets: args.assets.clone(),
-        libs: args.libs.clone(),
-        game_path: args.game_path.clone(),
-        spawn_path: args.spawn_path.clone(),
-        java: args.java.clone(),
-        fabric: cli_fabric,
-        neoforge: cli_neoforge,
-        auth_path: args.auth_path.clone(),
-    };
+    let mut cfg = super::settings(args);
 
     if let Some(dir) = &args.instance {
         let path = instance_default_path(dir);
         match load_instance(&path) {
-            Ok(base) => cfg.merge_missing_from(&base),
+            // Saved again, they stay as they are written
+            Ok(base) if args.instance_output.is_some() => cfg.merge_missing_from(&base),
+            Ok(base) => cfg.merge_missing_from(&base.resolved_in(&musutils::fs::expand(dir))),
             Err(e) => eprintln!(
                 "{}: failed to load instance {}: {}",
                 Status::Warn.as_colored_str(),
@@ -413,6 +174,12 @@ async fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
     }
 
     if let Some(out) = &args.instance_output {
+        if args.extras.wrapper.is_some() || !args.extras.env.is_empty() {
+            eprintln!(
+                "{}: --wrapper and --env are not saved here; use `rml instance edit`",
+                Status::Warn.as_colored_str()
+            );
+        }
         let game_path = cfg
             .game_path
             .clone()
@@ -454,41 +221,20 @@ async fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
         let lookup_username = cfg
             .username
             .clone()
-            .unwrap_or_else(|| "MusPlayer".to_string());
+            .unwrap_or_else(|| DEFAULT_USERNAME.to_string());
         let kind = if profile_ely {
             ProfileKind::Ely
         } else {
             ProfileKind::Ms
         };
-        let loaded = match load_profile_at(cfg.auth_path.as_deref(), kind, &lookup_username) {
-            Ok(p) => p,
-            Err(e) => {
-                eprintln!(
-                    "{}: failed to load profile for {}: {}",
-                    Status::Warn.as_colored_str(),
-                    lookup_username,
-                    e
-                );
-                None
-            }
-        };
-        match loaded {
-            Some(saved) if kind == ProfileKind::Ms => {
-                match refresh_ms_profile_at(cfg.auth_path.as_deref(), &lookup_username).await {
-                    Ok(fresh) => Some(fresh),
-                    Err(e) => {
-                        eprintln!(
-                            "{}: failed to refresh profile for {}: {}; using the saved token",
-                            Status::Warn.as_colored_str(),
-                            lookup_username,
-                            e
-                        );
-                        Some(saved)
-                    }
-                }
-            }
-            other => other,
-        }
+        find_profile(
+            cfg.auth_path.as_deref(),
+            kind,
+            &lookup_username,
+            true,
+            |warning| eprintln!("{}: {warning}", Status::Warn.as_colored_str()),
+        )
+        .await
     } else {
         None
     };
@@ -499,26 +245,19 @@ async fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
         );
     }
 
-    let username = cfg
-        .username
-        .clone()
-        .or_else(|| profile.as_ref().map(|p| p.username.clone()))
-        .unwrap_or_else(|| "MusPlayer".to_string());
-    let uuid = args
-        .uuid
-        .clone()
-        .or_else(|| profile.as_ref().and_then(|p| p.uuid.clone()))
-        .unwrap_or_else(|| "00000000-0000-0000-0000-000000000000".to_string());
-    let token = args
-        .token
-        .clone()
-        .or_else(|| profile.as_ref().map(|p| p.access_token.clone()))
-        .unwrap_or_else(|| "null".to_string());
-    let xuid = args
-        .xuid
-        .clone()
-        .or_else(|| profile.as_ref().and_then(|p| p.xuid.clone()))
-        .unwrap_or_else(|| "noxuid".to_string());
+    let Account {
+        username,
+        uuid,
+        token,
+        xuid,
+        profile_name,
+    } = Account::resolve(
+        cfg.username.clone(),
+        args.uuid.clone(),
+        args.token.clone(),
+        args.xuid.clone(),
+        profile.as_ref(),
+    );
 
     #[cfg(feature = "ely")]
     let ely_flag = cfg.ely.unwrap_or(false);
@@ -555,7 +294,7 @@ async fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
     Some(LaunchValues {
         version_id,
         ram: cfg.ram.clone().unwrap_or_else(|| "4G".to_string()),
-        profile_name: (profile_enabled && profile.is_some()).then(|| username.clone()),
+        profile_name,
         username,
         uuid,
         token,
@@ -575,7 +314,14 @@ async fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
     })
 }
 
-async fn do_launch(v: LaunchValues, just_command: bool, log_file: Option<PathBuf>) {
+async fn do_launch(
+    v: LaunchValues,
+    extras: LaunchExtras,
+    just_command: bool,
+    log_file: Option<PathBuf>,
+) {
+    let custom_jvm_args = parse_args("--jvm-args", v.jvm_args.as_deref());
+    let custom_game_args = parse_args("--game-args", v.game_args.as_deref());
     let configured_runtime = config::Paths::load()
         .ok()
         .map(|paths| paths.runtime_pathbuf());
@@ -620,8 +366,8 @@ async fn do_launch(v: LaunchValues, just_command: bool, log_file: Option<PathBuf
         java_path,
         // A broken config only means no installed Java is looked for
         runtime_path: configured_runtime.map(|path| path.to_string_lossy().into_owned()),
-        custom_jvm_args: split_args(v.jvm_args.as_deref()),
-        custom_game_args: split_args(v.game_args.as_deref()),
+        custom_jvm_args,
+        custom_game_args,
     };
 
     if let Some(path) = &log_file {
@@ -633,7 +379,7 @@ async fn do_launch(v: LaunchValues, just_command: bool, log_file: Option<PathBuf
     }
 
     if just_command {
-        match build_command(&opts, just_command) {
+        match build_command_with(&opts, &extras, just_command) {
             Ok(command) => println!("{command}"),
             Err(e) => {
                 eprintln!("{}: {}", Status::Err.as_colored_str(), e);
@@ -643,14 +389,23 @@ async fn do_launch(v: LaunchValues, just_command: bool, log_file: Option<PathBuf
         return;
     }
 
+    // Java does not start from a missing directory
+    let game_dir = musutils::fs::expand(&opts.game_path);
+    if let Err(e) = std::fs::create_dir_all(&game_dir) {
+        crate::cli::fail(format!(
+            "could not create game directory {}: {e}",
+            game_dir.display()
+        ));
+    }
+
     eprintln!(
         "{}: starting Java with the selected launch configuration",
         Status::Task.as_colored_str()
     );
     let result = if let Some(path) = log_file {
-        run_client_to_log(&opts, &path).await
+        run_client_to_log_with(&opts, &extras, &path).await
     } else {
-        run_client(&opts).await
+        run_client_with(&opts, &extras).await
     };
     match result {
         Ok(status) if !status.success() => {
@@ -671,9 +426,8 @@ async fn do_launch(v: LaunchValues, just_command: bool, log_file: Option<PathBuf
     }
 }
 
-fn split_args(args: Option<&str>) -> Vec<String> {
-    args.unwrap_or("")
-        .split_whitespace()
-        .map(str::to_string)
-        .collect()
+// The value may come from the flag or from rml.json
+fn parse_args(flag: &str, args: Option<&str>) -> Vec<String> {
+    split_args(args.unwrap_or(""))
+        .unwrap_or_else(|e| crate::cli::fail(format!("invalid {flag}: {e}")))
 }

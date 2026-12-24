@@ -24,7 +24,7 @@ pub struct SearchCliArgs {
     )]
     pub game_version: Vec<String>,
 
-    #[arg(long, value_name = "LOADER", help = "Filter by mod loader")]
+    #[arg(long, value_name = "LOADER", help = "Filter by mod loader", add = clap_complete::engine::ArgValueCompleter::new(crate::cli::completion::modrinth_loaders))]
     pub loader: Vec<String>,
 
     #[arg(long, value_name = "CATEGORY", help = "Filter by category")]

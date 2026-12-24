@@ -37,9 +37,9 @@ nav:
   - Getting Started:
       - Installation: pages/getting-started/installation.md
       - Init: pages/getting-started/init.md
+      - Quick start: pages/getting-started/quick-start.md
   - Commands:
       - Completions: pages/commands/completions.md
-      - test: pages/commands/test.md
       - versions: pages/commands/versions.md
       - java: pages/commands/java.md
       - modloaders:
@@ -48,9 +48,19 @@ nav:
       - login:
           - ely: pages/commands/login/ely.md
           - ms: pages/commands/login/ms.md
+      - ely: pages/commands/ely.md
       - run: pages/commands/run.md
+      - instance: pages/commands/instance.md
+      - Export and import: pages/commands/modpacks.md
+      - Shortcuts and playtime: pages/commands/shortcuts.md
+      - Snapshots and rollback: pages/commands/snapshots.md
+      - tui: pages/commands/tui.md
+      - crash: pages/commands/crash.md
+      - clean: pages/commands/clean.md
       - verify: pages/commands/verify.md
       - modrinth: pages/commands/modrinth.md
       - resman:
           - mods: pages/commands/resman/mods.md
+          - worlds: pages/commands/resman/worlds.md
           - resourcepacks: pages/commands/resman/resourcepacks.md
+          - shaders: pages/commands/resman/shaders.md

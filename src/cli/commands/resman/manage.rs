@@ -29,13 +29,25 @@ fn local_file(file: PathBuf, extension: &str) -> PathBuf {
     file
 }
 
-fn backup(path: &Path) -> std::io::Result<PathBuf> {
-    let mut name = path.as_os_str().to_owned();
-    name.push(".removed");
-    let dst = PathBuf::from(name);
-    std::fs::hard_link(path, &dst)?;
-    Ok(dst)
+/// Keeps a copy as `<file>.removed`, or `<file>.removed.N` when earlier backups exist.
+/// `hard_link` never overwrites, so no backup is ever lost.
+pub(crate) fn backup(path: &Path) -> std::io::Result<PathBuf> {
+    let mut number = 0u32;
+    loop {
+        let mut name = path.as_os_str().to_owned();
+        name.push(".removed");
+        if number > 0 {
+            name.push(format!(".{number}"));
+        }
+        let dst = PathBuf::from(name);
+        match std::fs::hard_link(path, &dst) {
+            Ok(()) => return Ok(dst),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => number += 1,
+            Err(e) => return Err(e),
+        }
+    }
 }
+
 pub fn remove(args: RemoveArgs, ext: &str) {
     let path = local_file(args.file, ext);
     let dst = backup(&path).unwrap_or_else(|e| fail(format!("cannot create backup: {e}")));
@@ -55,7 +67,7 @@ pub struct UpdateArgs {
     file: PathBuf,
     #[arg(long, help = "Filter results by Minecraft version", add = clap_complete::engine::ArgValueCompleter::new(crate::cli::completion::installed_versions))]
     game_version: String,
-    #[arg(long, help = "Filter results by mod loader")]
+    #[arg(long, help = "Filter results by mod loader", add = clap_complete::engine::ArgValueCompleter::new(crate::cli::completion::modrinth_loaders))]
     loader: Option<String>,
     /// Check for an update without changing files
     #[arg(
@@ -109,7 +121,7 @@ pub async fn update(args: UpdateArgs, ext: &str) {
         let dir = tempfile::tempdir_in(path.parent().unwrap_or_else(|| Path::new(".")))
             .unwrap_or_else(|e| fail(e));
         let staged = dir.path().join("download");
-        musutils::http::download_to_sha512(&file.url, &staged, expected, 3)
+        rmlib::extra::modrinth::download_to_sha512(&file.url, &staged, expected)
             .await
             .unwrap_or_else(|e| fail(e));
         if hash::sha1_file(&path).unwrap_or_else(|e| fail(e)) != digest {

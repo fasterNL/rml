@@ -1,0 +1,151 @@
+//! Mods, resource packs, shaders and worlds of the target.
+
+use ratatui::crossterm::event::{KeyCode, KeyEvent};
+
+use super::*;
+
+impl App {
+    pub(super) fn load_content(&mut self) -> Vec<Effect> {
+        let of = self.target().map(|t| (t.clone(), self.kind));
+        if self.content_of != of {
+            let same_kind = self.content_of.as_ref().is_some_and(|c| c.1 == self.kind);
+            let query = std::mem::take(&mut self.content.query);
+            self.content = List::default();
+            if same_kind {
+                self.content.query = query;
+            }
+            self.content_of.clone_from(&of);
+        }
+        let Some((target, kind)) = of else {
+            return Vec::new();
+        };
+        self.requests.content = self.next();
+        self.content.loading = true;
+        vec![Effect::LoadContent(self.requests.content, target, kind)]
+    }
+
+    fn turn_kind(&mut self, back: bool) -> Vec<Effect> {
+        let all = ContentKind::ALL;
+        let at = all.iter().position(|k| *k == self.kind).unwrap_or(0);
+        let step = if back { all.len() - 1 } else { 1 };
+        self.kind = all[(at + step) % all.len()];
+        self.load_content()
+    }
+
+    fn content_menu(&mut self) {
+        let form = |path| Act::Form(path, Vec::new());
+        let items = match self.kind {
+            ContentKind::Mods => vec![
+                ("Upgrade with options", form("resman mods upgrade")),
+                ("Update this file", form("resman mods update")),
+                ("All facts of this mod", form("resman mods info")),
+                ("List with other fields", form("resman mods list")),
+                ("Write a lock file", form("resman mods lock create")),
+                (
+                    "Compare with the lock file",
+                    form("resman mods lock verify"),
+                ),
+                (
+                    "Install by file hash",
+                    Act::Form("modrinth install-hash", Vec::new()),
+                ),
+            ],
+            #[cfg(feature = "resman-resourcepacks")]
+            ContentKind::Packs => vec![
+                ("Update this file", form("resman resourcepacks update")),
+                ("All facts of this pack", form("resman resourcepacks info")),
+                ("List with other fields", form("resman resourcepacks list")),
+            ],
+            #[cfg(feature = "resman-shaders")]
+            ContentKind::Shaders => vec![
+                ("All facts of this shader", form("resman shaders info")),
+                ("List with other sources", form("resman shaders list")),
+            ],
+            #[cfg(feature = "resman-worlds")]
+            ContentKind::Worlds => vec![
+                ("Back up with options", form("resman worlds backup")),
+                ("Restore with options", form("resman worlds restore")),
+                ("List all backups", form("resman worlds backups")),
+                ("Install a datapack", form("modrinth install-datapack")),
+            ],
+        };
+        self.open_menu(self.kind.title(), items);
+    }
+
+    pub(super) fn content_key(&mut self, key: KeyEvent) -> Vec<Effect> {
+        let page = self.rows();
+        if self.content.key(key, page) {
+            return Vec::new();
+        }
+        match key.code {
+            KeyCode::Left | KeyCode::Char('h' | '[') => return self.turn_kind(true),
+            KeyCode::Right | KeyCode::Char('l' | ']') => return self.turn_kind(false),
+            KeyCode::Char('R') => return self.load_content(),
+            KeyCode::Char('m') => {
+                self.content_menu();
+                return Vec::new();
+            }
+            KeyCode::Char('i') => {
+                self.search.set_kind(self.kind.project_type());
+                return self.show(Screen::Modrinth);
+            }
+            KeyCode::Char(c @ ('p' | 'P')) if !self.kind.is_worlds() => {
+                return self.play(c == 'P', None);
+            }
+            KeyCode::Char('u') if self.kind == ContentKind::Mods => {
+                return match self.instance() {
+                    Some(name) => {
+                        self.fetch("checking for upgrades", |n| Effect::PlanUpgrade(n, name))
+                    }
+                    None => self.open_form("resman mods update", &[]),
+                };
+            }
+            KeyCode::Esc => return self.other_key(key.code),
+            _ => {}
+        }
+        let Some(row) = self.content.current().cloned() else {
+            return Vec::new();
+        };
+        if self.kind.is_worlds() {
+            return self.world_key(key.code, row);
+        }
+        match key.code {
+            KeyCode::Char(' ') | KeyCode::Enter => {
+                let verb = if row.enabled { "disabling" } else { "enabling" };
+                let what = format!("{verb} {}", row.file);
+                self.start_job(what, Effect::Toggle(self.kind, row.path))
+            }
+            KeyCode::Char('u') => {
+                let path = format!("resman {} update", self.kind.group());
+                self.open_form(&path, &[])
+            }
+            KeyCode::Char('d') => {
+                let lines = vec![
+                    format!("Remove {}?", row.file),
+                    "A copy stays next to it as *.removed.".into(),
+                ];
+                self.confirm("Remove file", lines, Effect::Remove(row.path));
+                Vec::new()
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    fn world_key(&mut self, code: KeyCode, row: ContentRow) -> Vec<Effect> {
+        let Some(dir) = self.target().map(|t| t.dir.clone()) else {
+            return Vec::new();
+        };
+        let world = row.file;
+        match code {
+            KeyCode::Char(c @ ('p' | 'P')) => self.play(c == 'P', Some(&world)),
+            KeyCode::Char('b') => self.start_job(
+                format!("backing up {world}"),
+                Effect::BackupWorld(dir, world),
+            ),
+            KeyCode::Char('r') | KeyCode::Enter => {
+                self.fetch("reading backups", |n| Effect::LoadBackups(n, dir, world))
+            }
+            _ => Vec::new(),
+        }
+    }
+}

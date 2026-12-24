@@ -17,14 +17,14 @@ pub struct DepsArgs {
 
     #[arg(
         long = "game-version",
-        alias = "mc",
+        visible_alias = "mc",
         value_name = "VER",
         help = "Filter by Minecraft version",
         add = clap_complete::engine::ArgValueCompleter::new(crate::cli::completion::installed_versions)
     )]
     pub minecraft_version: Option<String>,
 
-    #[arg(long, value_name = "LOADER", help = "Filter by mod loader")]
+    #[arg(long, value_name = "LOADER", help = "Filter by mod loader", add = clap_complete::engine::ArgValueCompleter::new(crate::cli::completion::modrinth_loaders))]
     pub loader: Option<String>,
 
     #[arg(

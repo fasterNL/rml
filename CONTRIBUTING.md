@@ -10,13 +10,17 @@ Thanks for your interest in the project!
 
 `rml` is a CLI application built on top of `rmlib` (launcher logic) and `musutils` (shared helpers). Both are used as local path dependencies during development.
 
-- `src/main.rs` — entry point: parses CLI, dispatches to command handlers or falls back to the TUI stub.
+- `src/main.rs` — entry point: parses CLI, dispatches to command handlers, or prints help when no subcommand is given.
 - `src/cli/mod.rs` — `clap` `Cli` struct (top-level arguments: subcommand, `--version`).
 - `src/cli/handler.rs` — top-level dispatch. `handle_cli()` matches `Commands` and calls the appropriate `commands::<area>::<action>::handle/handler`. No business logic here.
 - `src/cli/commands/` — one directory per command group, one file per action:
   - `init.rs`
-  - `test.rs`
-  - `run.rs`
+  - `run/` — `mod.rs`, `version.rs`, `instance.rs` (`rml run <VERSION|INSTANCE>`; `instance.rs` gated behind `instances`)
+  - `launch_args.rs`, `instance/` — gated behind `#[cfg(feature = "instances")]` (`launch_args.rs` is shared with `run`)
+  - `config.rs` — `rml config path|show|set|unset`
+  - `resman/mods/` — `rml resman mods …`, gated behind `resman-mods`; `upgrade.rs` also needs `instances` and `modrinth`
+  - `resman/worlds/` — `rml resman worlds …`, gated behind `resman-worlds`
+  - `crash.rs`, `clean.rs` — gated behind `#[cfg(feature = "instances")]`
   - `login/` — `ely.rs`, `mod.rs` — gated behind `#[cfg(feature = "ely")]`
   - `versions/` — `fetch_list.rs`, `install.rs`, `mod.rs`
   - `modloaders/` — gated behind `#[cfg(any(feature = "fabric", feature = "neoforge"))]`
@@ -24,7 +28,18 @@ Thanks for your interest in the project!
     - `neoforge/` (`fetch_list.rs`, `install.rs`, `mod.rs`) — `#[cfg(feature = "neoforge")]`
     - `mod.rs`
   - `mod.rs` — the `Commands` enum (clap `Subcommand`) and re-exports of nested `Commands` enums.
-- `src/tui/mod.rs` — TUI entry point. Currently a stub, launched when no CLI subcommand is given.
+- `src/tui/` — `rml tui`, gated behind the `tui` feature:
+  - `app/` — state and how keys and results change it, by screen; no input or output
+  - `ui/` — drawing; `keys.rs` holds the key hints and the help
+  - `tasks/` — calls into `rmlib` on background tasks, and commands run as child processes
+  - `form.rs` — forms for all commands, generated from their clap definitions
+  - `args.rs` — arguments of `rml tui`
+  - `images.rs`, `probe.rs` — pictures, and asking the terminal how it can show them
+  - `terminal.rs` — terminal setup and restore, signals, the event loop
+  - `pty.rs`, `app/terminal.rs` — the terminal inside the interface for the game, logins and questions (on Windows they get the whole screen)
+  - `process.rs` — noticing a closed terminal and ending a running game; tested on a real pseudo-terminal in `tests/tui_pty.rs`
+  - `text.rs` — removing escape sequences and secrets from shown text
+  - `tests/` — tests of the state, the drawing, the forms and the tasks
 - `docs/` — MkDocs documentation (see `mkdocs.yml`).
 - `Makefile` — convenience targets for checks, builds and dist packaging.
 - `.github/workflows/ci.yml` — CI: Rust checks (Linux + Windows target) and docs build.
@@ -38,7 +53,7 @@ The CLI is a thin layer on top of `rmlib`. `rml` must not re-implement launcher 
 
 2. **Keep `handler.rs` thin.** `handler.rs` only parses the top-level command and delegates. All per-command logic lives in `src/cli/commands/<area>/<action>.rs`.
 
-3. **One file per command action.** Do not pile multiple unrelated commands into a single `mod.rs`. If `versions` gets a new action, add `src/cli/commands/versions/<action>.rs`, register it in `versions/mod.rs` (the `VersionsCommands` enum) and in `commands/mod.rs` (`Commands`), and handle it in `handler.rs`.
+3. **One file per command action.** Do not pile multiple unrelated commands into a single `mod.rs`. If `versions` gets a new action, add `src/cli/commands/versions/<action>.rs`, register it in `versions/mod.rs` (the `VersionsCommands` enum) and in `commands/mod.rs` (`Commands`), and handle it in `handler.rs`. Then bring it into `rml tui`, which can do everything the CLI can: see `.agents/skills/tui-feature/SKILL.md`.
 
 4. **Arguments live next to the handler.** Each action defines its own `#[derive(Args)]` struct in the same file as its `handle`/`handler` function. The parent `mod.rs` only declares `pub mod <action>;` and references `<action>::Args` from the parent enum.
 
@@ -60,9 +75,14 @@ The CLI is a thin layer on top of `rmlib`. `rml` must not re-implement launcher 
 
    | Feature | CLI effect |
    |---|---|
-   | `ely` | `rml login ely …` subcommand; `-e, --ely` flag on `rml run` |
+   | `ely` | `rml login ely …` subcommand; `rml ely …` command; `-e, --ely` flag on `rml run` |
    | `fabric` | `rml modloaders fabric …` subcommands; `--fabric` flag on `rml run` |
    | `neoforge` | `rml modloaders neoforge …` subcommands; `--neoforge` flag on `rml run` |
+   | `instances` | `rml instance …`, `rml run <INSTANCE>`, `rml crash`, `rml clean` (on by default; implies `profiles`) |
+   | `resman` | `rml resman …` command group |
+   | `resman-mods` | `rml resman mods …`; `rml resman mods upgrade` also needs `instances` and `modrinth` |
+   | `resman-worlds` | `rml resman worlds …` (on by default; implies `resman`) |
+   | `tui` | `rml tui` (on by default; implies `instances`, `modrinth` and `resman-mods`) |
 
    Without a feature, the corresponding command / flag is **absent** from `rml --help`, and the underlying `rmlib` module is not compiled into the binary. `rml --no-default-features` is a minimal launcher: vanilla only, no `login`, no `modloaders`.
 
@@ -79,7 +99,7 @@ The CLI is a thin layer on top of `rmlib`. `rml` must not re-implement launcher 
 
 9. **Do not add new direct dependencies on `musutils` internals or `rmlib` internals.** Use the public API of each library. If something is missing, propose adding it to the library first.
 
-10. **No unnecessary dependencies.** Prefer `std`. `clap`, `tokio`, `serde_json`, `rpassword`, `crossterm` are already in use. Add new crates only when genuinely useful.
+10. **No unnecessary dependencies.** Prefer `std`. `clap`, `tokio`, `serde_json`, `rpassword`, `ratatui` (with `crossterm`, only for `tui`) are already in use. Add new crates only when genuinely useful.
 
 11. **Keep user-facing behavior stable.** Command names, arguments, defaults and output format must not change without a documented reason. If a breaking CLI change is unavoidable, note it in the PR description and (if present) release notes.
 
@@ -144,14 +164,14 @@ The CLI is a thin layer on top of `rmlib`. `rml` must not re-implement launcher 
 
     `mkdocs build` / `mkdocs build --strict` / `mkdocs serve` should then be run from the `.venv`-activated shell.
 
-14. **No tests in `rml`.** The CLI is a thin wrapper over `rmlib`; the launcher logic (and its tests) live in `rmlib`. `rml` only validates compilation: `cargo check` / `clippy` / `fmt`. If you add actual business logic to `rml` (which you generally should not — see rule 5), it must come with tests.
+14. **No tests in `rml`.** The CLI is a thin wrapper over `rmlib`; the launcher logic (and its tests) live in `rmlib`. `rml` only validates compilation: `cargo check` / `clippy` / `fmt`. If you add actual business logic to `rml` (which you generally should not — see rule 5), it must come with tests. The interface logic of `src/tui/` is tested in `src/tui/tests/` (`cargo test tui`); keep state changes in `app/` so that they can be.
 
 15. **CI runs the same checks.** On every Pull Request against `dev` or `main`, `.github/workflows/ci.yml` runs three jobs:
 
     | Job | What it runs |
     |---|---|
     | `check` (Linux) | `make check` |
-    | `check-windows` | `rustup target add x86_64-pc-windows-gnu` + `apt-get install mingw-w64` + `make check-windows` |
+    | `check-windows` | `rustup target add x86_64-pc-windows-gnu` + `apt-get install mingw-w64` + `make check-windows` + `cargo test --all-features` |
     | `docs` | `pip install -r req.txt` + `mkdocs build --strict` |
 
     Each job checks out three repositories side by side: `rml` (this repo), `rmlib@dev`, `musutils@dev`. The `make` targets rely on the sibling layout, so the CI mirrors what you have locally (`../rmlib`, `../musutils` next to `rml`).
@@ -176,13 +196,17 @@ Questions and suggestions — in Issues.
 
 `rml` — CLI-приложение поверх `rmlib` (логика лаунчера) и `musutils` (общие хелперы). Обе библиотеки подключаются локальными путями во время разработки.
 
-- `src/main.rs` — точка входа: разбор CLI, диспетчеризация в обработчики команд либо fallback в TUI-заглушку.
+- `src/main.rs` — точка входа: разбор CLI, диспетчеризация в обработчики команд; без подкоманды печатается справка.
 - `src/cli/mod.rs` — структура `Cli` (`clap`) с верхнеуровневыми аргументами (подкоманда, `--version`).
 - `src/cli/handler.rs` — верхнеуровневая диспетчеризация. `handle_cli()` матчит `Commands` и вызывает нужный `commands::<area>::<action>::handle/handler`. Бизнес-логики здесь нет.
 - `src/cli/commands/` — каталог на группу команд, файл на действие:
   - `init.rs`
-  - `test.rs`
-  - `run.rs`
+  - `run/` — `mod.rs`, `version.rs`, `instance.rs` (`rml run <VERSION|INSTANCE>`; `instance.rs` под `instances`)
+  - `launch_args.rs`, `instance/` — под `#[cfg(feature = "instances")]` (`launch_args.rs` общий с `run`)
+  - `config.rs` — `rml config path|show|set|unset`
+  - `resman/mods/` — `rml resman mods …`, под `resman-mods`; `upgrade.rs` также требует `instances` и `modrinth`
+  - `resman/worlds/` — `rml resman worlds …`, под `resman-worlds`
+  - `crash.rs`, `clean.rs` — под `#[cfg(feature = "instances")]`
   - `login/` — `ely.rs`, `mod.rs` — под `#[cfg(feature = "ely")]`
   - `versions/` — `fetch_list.rs`, `install.rs`, `mod.rs`
   - `modloaders/` — под `#[cfg(any(feature = "fabric", feature = "neoforge"))]`
@@ -190,7 +214,18 @@ Questions and suggestions — in Issues.
     - `neoforge/` (`fetch_list.rs`, `install.rs`, `mod.rs`) — `#[cfg(feature = "neoforge")]`
     - `mod.rs`
   - `mod.rs` — enum `Commands` (clap `Subcommand`) и реэкспорт вложенных enum-ов.
-- `src/tui/mod.rs` — вход в TUI. Сейчас заглушка, запускается когда CLI-подкоманда не задана.
+- `src/tui/` — `rml tui`, под фичей `tui`:
+  - `app/` — состояние и то, как его меняют клавиши и результаты, по экранам; без ввода-вывода
+  - `ui/` — отрисовка; в `keys.rs` подсказки клавиш и справка
+  - `tasks/` — вызовы `rmlib` в фоновых задачах и команды, запускаемые дочерними процессами
+  - `form.rs` — формы всех команд, построенные по их описаниям в clap
+  - `args.rs` — аргументы `rml tui`
+  - `images.rs`, `probe.rs` — картинки и вопрос терминалу, как он умеет их показывать
+  - `terminal.rs` — настройка и восстановление терминала, сигналы, цикл событий
+  - `pty.rs`, `app/terminal.rs` — терминал внутри интерфейса для игры, входа в аккаунты и вопросов (в Windows они получают весь экран)
+  - `process.rs` — обнаружение закрытого терминала и завершение запущенной игры; проверяется на настоящем псевдотерминале в `tests/tui_pty.rs`
+  - `text.rs` — удаление escape-последовательностей и секретов из показываемого текста
+  - `tests/` — тесты состояния, отрисовки, форм и задач
 - `docs/` — документация MkDocs (см. `mkdocs.yml`).
 - `Makefile` — цели для проверок, сборки и упаковки.
 - `.github/workflows/ci.yml` — CI: проверки Rust (Linux + Windows-таргет) и сборка документации.
@@ -204,7 +239,7 @@ CLI — тонкий слой над `rmlib`. `rml` не должен занов
 
 2. **`handler.rs` остаётся тонким.** `handler.rs` только парсит верхнеуровневую команду и делегирует. Вся логика конкретных команд — в `src/cli/commands/<area>/<action>.rs`.
 
-3. **Один файл — одно действие команды.** Не складывайте несколько несвязанных команд в один `mod.rs`. Если у `versions` появляется новое действие — добавьте `src/cli/commands/versions/<action>.rs`, зарегистрируйте его в `versions/mod.rs` (enum `VersionsCommands`) и в `commands/mod.rs` (enum `Commands`), обработайте в `handler.rs`.
+3. **Один файл — одно действие команды.** Не складывайте несколько несвязанных команд в один `mod.rs`. Если у `versions` появляется новое действие — добавьте `src/cli/commands/versions/<action>.rs`, зарегистрируйте его в `versions/mod.rs` (enum `VersionsCommands`) и в `commands/mod.rs` (enum `Commands`), обработайте в `handler.rs`. Затем добавьте его в `rml tui`, который умеет всё то же, что и CLI: см. `.agents/skills/tui-feature/SKILL.md`.
 
 4. **Аргументы — рядом с обработчиком.** Каждое действие определяет собственный `#[derive(Args)]`-struct в том же файле, что и функция `handle`/`handler`. Родительский `mod.rs` только объявляет `pub mod <action>;` и ссылается на `<action>::Args` из родительского enum-а.
 
@@ -226,9 +261,12 @@ CLI — тонкий слой над `rmlib`. `rml` не должен занов
 
    | Фича | Эффект в CLI |
    |---|---|
-   | `ely` | подкоманда `rml login ely …`; флаг `-e, --ely` у `rml run` |
+   | `ely` | подкоманда `rml login ely …`; команда `rml ely …`; флаг `-e, --ely` у `rml run` |
    | `fabric` | подкоманды `rml modloaders fabric …`; флаг `--fabric` у `rml run` |
    | `neoforge` | подкоманды `rml modloaders neoforge …`; флаг `--neoforge` у `rml run` |
+   | `resman` | группа команд `rml resman …` |
+   | `resman-mods` | `rml resman mods …`; `rml resman mods upgrade` также требует `instances` и `modrinth` |
+   | `resman-worlds` | `rml resman worlds …` (по умолчанию; подразумевает `resman`) |
 
    Без фичи соответствующая команда/флаг **отсутствует** в `rml --help`, а соответствующий модуль `rmlib` не компилируется в бинарь. `rml --no-default-features` — минимальный лаунчер: только vanilla, без `login` и `modloaders`.
 
@@ -245,7 +283,7 @@ CLI — тонкий слой над `rmlib`. `rml` не должен занов
 
 9. **Не добавляйте прямых зависимостей от внутренностей `musutils`/`rmlib`.** Используйте публичный API каждой библиотеки. Если чего-то не хватает — предложите сначала добавить это в библиотеку.
 
-10. **Никаких лишних зависимостей.** Предпочитайте `std`. `clap`, `tokio`, `serde_json`, `rpassword`, `crossterm` уже используются. Новые крейты добавляйте только при реальной пользе.
+10. **Никаких лишних зависимостей.** Предпочитайте `std`. `clap`, `tokio`, `serde_json`, `rpassword`, `ratatui` (с `crossterm`, только для `tui`) уже используются. Новые крейты добавляйте только при реальной пользе.
 
 11. **Пользовательское поведение стабильно.** Имена команд, аргументы, дефолты и формат вывода не должны меняться без документированной причины. Если ломающее изменение CLI неизбежно — отразите это в описании PR и (если есть) в release notes.
 
@@ -310,14 +348,14 @@ CLI — тонкий слой над `rmlib`. `rml` не должен занов
 
     После этого `mkdocs build` / `mkdocs build --strict` / `mkdocs serve` запускаются из активированного `.venv`.
 
-14. **В `rml` нет тестов.** CLI — тонкая обёртка над `rmlib`; логика лаунчера (и её тесты) живёт в `rmlib`. `rml` проверяет только сборку: `cargo check` / `clippy` / `fmt`. Если вы добавляете в `rml` реальную бизнес-логику (чего вообще-то делать не стоит — см. правило 5), она должна идти с тестами.
+14. **В `rml` нет тестов.** CLI — тонкая обёртка над `rmlib`; логика лаунчера (и её тесты) живёт в `rmlib`. `rml` проверяет только сборку: `cargo check` / `clippy` / `fmt`. Если вы добавляете в `rml` реальную бизнес-логику (чего вообще-то делать не стоит — см. правило 5), она должна идти с тестами. Логика интерфейса `src/tui/` тестируется в `src/tui/tests/` (`cargo test tui`); изменения состояния держите в `app/`, чтобы их можно было проверить.
 
 15. **CI гоняет те же проверки.** На каждый Pull Request против `dev` или `main` файл `.github/workflows/ci.yml` запускает три джобы:
 
     | Джоба | Что запускает |
     |---|---|
     | `check` (Linux) | `make check` |
-    | `check-windows` | `rustup target add x86_64-pc-windows-gnu` + `apt-get install mingw-w64` + `make check-windows` |
+    | `check-windows` | `rustup target add x86_64-pc-windows-gnu` + `apt-get install mingw-w64` + `make check-windows` + `cargo test --all-features` |
     | `docs` | `pip install -r req.txt` + `mkdocs build --strict` |
 
     Каждая джоба чекаутит три репозитория рядом: `rml` (этот репо), `rmlib@dev`, `musutils@dev`. Цели `make` полагаются на такое соседство, поэтому CI повторяет вашу локальную раскладку (`../rmlib`, `../musutils` рядом с `rml`).
