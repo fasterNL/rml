@@ -241,7 +241,14 @@ fn playtime_is_counted_for_every_session() {
         .spawn()
         .unwrap();
     let sessions = home.path("rml/instances/fun/rml-playtime/sessions");
-    while std::fs::read_dir(&sessions).unwrap().count() == 0 {
+    // Its files are there a moment before the launch is counted
+    let totals = home.path("rml/instances/fun/rml-playtime/total.json");
+    let start = std::time::Instant::now();
+    while !std::fs::read_to_string(&totals)
+        .unwrap()
+        .contains(r#""launches":3"#)
+    {
+        assert!(start.elapsed().as_secs() < 20, "not counted");
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
     game.kill().unwrap();
