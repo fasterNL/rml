@@ -42,7 +42,7 @@ jobs:
 
       - name: Check
         working-directory: rml
-        run: make check
+        run: make check-ci
 
   check-windows:
     name: Rust check (Windows target)

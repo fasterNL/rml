@@ -1,5 +1,5 @@
-.PHONY: all fmt fmt-check clippy clippy-no-default \
-	    check-default check-no-default check-ely check-fabric check-neoforge check-all check \
+.PHONY: all quick fmt fmt-check clippy clippy-no-default \
+	    check-default check-no-default check-ely check-fabric check-neoforge check-all check check-ci \
 	    check-windows \
 	    build build-windows dist clean help
 
@@ -7,6 +7,9 @@
 export CARGO_BUILD_WARNINGS = deny
 
 all: check
+
+quick:
+	@sh scripts/quick.sh "$(T)" $(F)
 
 fmt:
 	cargo fmt
@@ -37,13 +40,18 @@ check-neoforge:
 
 check-all: check-default check-no-default check-ely check-fabric check-neoforge
 	for feature in profiles instances instances,fabric instances,neoforge instances,modrinth modrinth resman resman-mods resman-resourcepacks resman-shaders resman-worlds instances,resman-worlds tui tui,fabric tui,neoforge tui,ely; do cargo check --all-targets --no-default-features --features "$$feature" || exit 1; done
+
+check: fmt-check clippy clippy-no-default
+	cargo test --all-features
+	# Not to leave a binary with fewer features in target/debug
+	cargo build
+
+check-ci: fmt-check clippy clippy-no-default check-all
 	cargo test --all-features
 	cargo test --no-default-features
 	cargo test --no-default-features --features tui
 	# Not to leave a binary with fewer features in target/debug
 	cargo build
-
-check: fmt-check clippy clippy-no-default check-all
 
 check-windows:
 	cargo check --all-targets --target x86_64-pc-windows-gnu
@@ -68,6 +76,9 @@ clean:
 help:
 	@echo "Usage: make <target>"
 	@echo ""
+	@echo "  quick             fmt-check, clippy and the tests matching T: make quick T=completion"
+	@echo "                    (extra cargo flags: F=\"--features ...\")"
+	@echo ""
 	@echo "  fmt               Format code"
 	@echo "  fmt-check         Check formatting"
 	@echo "  clippy            Clippy (default features, -D warnings)"
@@ -79,7 +90,8 @@ help:
 	@echo "  check-fabric      cargo check with only 'fabric'"
 	@echo "  check-neoforge    cargo check with only 'neoforge'"
 	@echo "  check-all         run all of the above check-* targets"
-	@echo "  check             fmt-check + clippy + clippy-no-default + check-all"
+	@echo "  check             fmt-check + both clippys + test --all-features + build"
+	@echo "  check-ci          full matrix, as in CI: both clippys, check-all, 3 test runs, build"
 	@echo ""
 	@echo "  check-windows     cargo check --target x86_64-pc-windows-gnu"
 	@echo "                    (requires rustup target add x86_64-pc-windows-gnu + mingw-w64)"

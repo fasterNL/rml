@@ -25,4 +25,4 @@ Forms on the Commands screen are generated from the clap definitions, so a new c
 6. **Tests** in `src/tui/tests/`: keys, drawing (add new states to `states()` in `draw.rs`) and forms. `every_command_and_argument_can_be_expressed` must pass without an exception for the new command. Signals, child processes and the terminal itself are tested in `tests/tui_pty.rs`.
 7. **Docs:** the command's page and `docs/pages/commands/tui.md`.
 
-Check with `cargo test --all-features tui`, `cargo test --all-features --test tui_pty`, and `cargo check --no-default-features --features tui`.
+Check with `make quick T=<part>` for the changed part. Use `T=tui_pty` only for signals, child processes and the terminal itself. If you added a `cfg`, also run `cargo check --no-default-features --features tui` once.

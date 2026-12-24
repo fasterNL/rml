@@ -103,9 +103,17 @@ The CLI is a thin layer on top of `rmlib`. `rml` must not re-implement launcher 
 
 11. **Keep user-facing behavior stable.** Command names, arguments, defaults and output format must not change without a documented reason. If a breaking CLI change is unavoidable, note it in the PR description and (if present) release notes.
 
-12. **Run the checks before pushing.**
+12. **Run checks for what you changed.**
 
-    The full local check (Linux) is:
+    After an edit, run only:
+
+    ```bash
+    make quick T=completion
+    ```
+
+    It runs `cargo fmt --check`, Clippy, and the tests matching `T` (extra cargo flags go in `F="..."`). Do not rerun checks that passed if the code has not changed since; on failure, fix and rerun only what failed.
+
+    Run the full local check (Linux) once, at the end of the whole update or before a release:
 
     ```bash
     make check
@@ -116,13 +124,10 @@ The CLI is a thin layer on top of `rmlib`. `rml` must not re-implement launcher 
     - `cargo fmt --check`
     - `cargo clippy --all-targets -- -D warnings`
     - `cargo clippy --all-targets --no-default-features -- -D warnings`
-    - `cargo check --all-targets` (default: `ely` + `fabric` + `neoforge`)
-    - `cargo check --all-targets --no-default-features`
-    - `cargo check --all-targets --no-default-features --features ely`
-    - `cargo check --all-targets --no-default-features --features fabric`
-    - `cargo check --all-targets --no-default-features --features neoforge`
+    - `cargo test --all-features`
+    - `cargo build` (restores the normal binary in `target/debug`)
 
-    All must be green. The individual targets are also available (`make fmt-check`, `make clippy`, `make clippy-no-default`, `make check-default`, `make check-no-default`, `make check-ely`, `make check-fabric`, `make check-neoforge`, `make check-all`).
+    All must be green. The full feature matrix is CI's job: `make check-ci` adds the `cargo check` of every feature combination and the tests without default features. The individual targets are also available (`make fmt-check`, `make clippy`, `make clippy-no-default`, `make check-default`, `make check-no-default`, `make check-ely`, `make check-fabric`, `make check-neoforge`, `make check-all`).
 
     Additionally, if you touched anything that may affect the Windows build (conditionals, `cfg` attributes, platform-specific code, new dependencies), run:
 
@@ -164,13 +169,13 @@ The CLI is a thin layer on top of `rmlib`. `rml` must not re-implement launcher 
 
     `mkdocs build` / `mkdocs build --strict` / `mkdocs serve` should then be run from the `.venv`-activated shell.
 
-14. **No tests in `rml`.** The CLI is a thin wrapper over `rmlib`; the launcher logic (and its tests) live in `rmlib`. `rml` only validates compilation: `cargo check` / `clippy` / `fmt`. If you add actual business logic to `rml` (which you generally should not — see rule 5), it must come with tests. The interface logic of `src/tui/` is tested in `src/tui/tests/` (`cargo test tui`); keep state changes in `app/` so that they can be.
+14. **Tests.** Launcher logic and its tests live in `rmlib`. `rml` tests its own layer: integration tests of the built binary in `tests/` (command line, signals, the TUI on a pseudo-terminal) and unit tests in `src/`, mostly `src/tui/tests/`. New or changed behavior in `rml` (which should not include launcher logic — see rule 5) must come with tests. Keep TUI state changes in `app/` so that they can be tested.
 
-15. **CI runs the same checks.** On every Pull Request against `dev` or `main`, `.github/workflows/ci.yml` runs three jobs:
+15. **CI runs the full checks.** On every Pull Request against `dev` or `main`, `.github/workflows/ci.yml` runs three jobs:
 
     | Job | What it runs |
     |---|---|
-    | `check` (Linux) | `make check` |
+    | `check` (Linux) | `make check-ci` |
     | `check-windows` | `rustup target add x86_64-pc-windows-gnu` + `apt-get install mingw-w64` + `make check-windows` + `cargo test --all-features` |
     | `docs` | `pip install -r req.txt` + `mkdocs build --strict` |
 
@@ -287,9 +292,17 @@ CLI — тонкий слой над `rmlib`. `rml` не должен занов
 
 11. **Пользовательское поведение стабильно.** Имена команд, аргументы, дефолты и формат вывода не должны меняться без документированной причины. Если ломающее изменение CLI неизбежно — отразите это в описании PR и (если есть) в release notes.
 
-12. **Перед пушем прогоняйте проверки.**
+12. **Проверяйте то, что изменили.**
 
-    Полная локальная проверка (Linux):
+    После правки запускайте только:
+
+    ```bash
+    make quick T=completion
+    ```
+
+    Эта цель прогоняет `cargo fmt --check`, Clippy и тесты, подходящие под `T` (дополнительные флаги cargo — в `F="..."`). Не повторяйте прошедшие проверки, если код с тех пор не менялся; при ошибке исправьте и перезапустите только упавшее.
+
+    Полную локальную проверку (Linux) запускайте один раз, в конце всей доработки или перед релизом:
 
     ```bash
     make check
@@ -300,13 +313,10 @@ CLI — тонкий слой над `rmlib`. `rml` не должен занов
     - `cargo fmt --check`
     - `cargo clippy --all-targets -- -D warnings`
     - `cargo clippy --all-targets --no-default-features -- -D warnings`
-    - `cargo check --all-targets` (default: `ely` + `fabric` + `neoforge`)
-    - `cargo check --all-targets --no-default-features`
-    - `cargo check --all-targets --no-default-features --features ely`
-    - `cargo check --all-targets --no-default-features --features fabric`
-    - `cargo check --all-targets --no-default-features --features neoforge`
+    - `cargo test --all-features`
+    - `cargo build` (возвращает обычный бинарь в `target/debug`)
 
-    Всё должно быть зелёным. Отдельные цели тоже доступны (`make fmt-check`, `make clippy`, `make clippy-no-default`, `make check-default`, `make check-no-default`, `make check-ely`, `make check-fabric`, `make check-neoforge`, `make check-all`).
+    Всё должно быть зелёным. Полная матрица фич — дело CI: `make check-ci` добавляет `cargo check` всех сочетаний фич и тесты без фич по умолчанию. Отдельные цели тоже доступны (`make fmt-check`, `make clippy`, `make clippy-no-default`, `make check-default`, `make check-no-default`, `make check-ely`, `make check-fabric`, `make check-neoforge`, `make check-all`).
 
     Дополнительно, если вы трогали что-то, что может повлиять на Windows-сборку (`cfg`-атрибуты, платформо-специфичный код, новые зависимости), запустите:
 
@@ -348,13 +358,13 @@ CLI — тонкий слой над `rmlib`. `rml` не должен занов
 
     После этого `mkdocs build` / `mkdocs build --strict` / `mkdocs serve` запускаются из активированного `.venv`.
 
-14. **В `rml` нет тестов.** CLI — тонкая обёртка над `rmlib`; логика лаунчера (и её тесты) живёт в `rmlib`. `rml` проверяет только сборку: `cargo check` / `clippy` / `fmt`. Если вы добавляете в `rml` реальную бизнес-логику (чего вообще-то делать не стоит — см. правило 5), она должна идти с тестами. Логика интерфейса `src/tui/` тестируется в `src/tui/tests/` (`cargo test tui`); изменения состояния держите в `app/`, чтобы их можно было проверить.
+14. **Тесты.** Логика лаунчера и её тесты живут в `rmlib`. `rml` тестирует свой слой: интеграционные тесты собранного бинаря в `tests/` (командная строка, сигналы, TUI на псевдотерминале) и юнит-тесты в `src/`, в основном `src/tui/tests/`. Новое или изменённое поведение `rml` (логики лаунчера в нём быть не должно — см. правило 5) должно идти с тестами. Изменения состояния TUI держите в `app/`, чтобы их можно было проверить.
 
-15. **CI гоняет те же проверки.** На каждый Pull Request против `dev` или `main` файл `.github/workflows/ci.yml` запускает три джобы:
+15. **CI гоняет полные проверки.** На каждый Pull Request против `dev` или `main` файл `.github/workflows/ci.yml` запускает три джобы:
 
     | Джоба | Что запускает |
     |---|---|
-    | `check` (Linux) | `make check` |
+    | `check` (Linux) | `make check-ci` |
     | `check-windows` | `rustup target add x86_64-pc-windows-gnu` + `apt-get install mingw-w64` + `make check-windows` + `cargo test --all-features` |
     | `docs` | `pip install -r req.txt` + `mkdocs build --strict` |
 

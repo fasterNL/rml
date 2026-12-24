@@ -11,6 +11,6 @@ description: Use when preparing or changing the rml or rmlib release process and
    - `make build` for Linux; confirm `target/release/rml` exists.
    - `make build-windows` for Windows; install the `x86_64-pc-windows-gnu` Rust target and MinGW first, then confirm `target/x86_64-pc-windows-gnu/release/rml.exe` exists.
    These are release workflow steps, separate from CI checks.
-4. Reproduce CI checks with `make check`, `make check-windows`, and `mkdocs build --strict`. The Windows check also requires the Windows Rust target and MinGW. Install docs dependencies from `req.txt` if needed.
+4. Reproduce CI checks with `make check-ci`, `make check-windows`, and `mkdocs build --strict`. The Windows check also requires the Windows Rust target and MinGW. Install docs dependencies from `req.txt` if needed.
 5. The release attaches Linux `rml` and Windows `rml.exe`. For workflow changes, verify tag parsing, dependency refs, both build commands, and artifact paths. Check release templates where applicable.
 6. Do not push tags or publish unless explicitly requested. In the release summary, list commands run and separate CI checks from release artifact builds.
