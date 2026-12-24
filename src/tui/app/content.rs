@@ -1,4 +1,4 @@
-//! Mods, resource packs, shaders and worlds of the target.
+//! Mods, resource packs, shaders, worlds and screenshots of the target.
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
@@ -68,6 +68,12 @@ impl App {
                 ("List all backups", form("resman worlds backups")),
                 ("Install a datapack", form("modrinth install-datapack")),
             ],
+            #[cfg(feature = "resman-screenshots")]
+            ContentKind::Screenshots => vec![
+                ("Open by name", form("resman screenshots open")),
+                ("Delete several", form("resman screenshots remove")),
+                ("List them", form("resman screenshots list")),
+            ],
         };
         self.open_menu(self.kind.title(), items);
     }
@@ -86,8 +92,20 @@ impl App {
                 return Vec::new();
             }
             KeyCode::Char('i') => {
-                self.search.set_kind(self.kind.project_type());
+                let Some(kind) = self.kind.project_type() else {
+                    self.info("screenshots are not on Modrinth");
+                    return Vec::new();
+                };
+                self.search.set_kind(kind);
                 return self.show(Screen::Modrinth);
+            }
+            KeyCode::Char(' ') if self.kind.is_screenshots() => {
+                self.info("a screenshot cannot be disabled");
+                return Vec::new();
+            }
+            KeyCode::Char('u') if self.kind.is_screenshots() => {
+                self.info("screenshots have no upgrades");
+                return Vec::new();
             }
             KeyCode::Char(c @ ('p' | 'P')) if !self.kind.is_worlds() => {
                 return self.play(c == 'P', None);
@@ -109,6 +127,9 @@ impl App {
         if self.kind.is_worlds() {
             return self.world_key(key.code, row);
         }
+        if self.kind.is_screenshots() {
+            return self.screenshot_key(key.code, row);
+        }
         match key.code {
             KeyCode::Char(' ') | KeyCode::Enter => {
                 let verb = if row.enabled { "disabling" } else { "enabling" };
@@ -125,6 +146,26 @@ impl App {
                     "A copy stays next to it as *.removed.".into(),
                 ];
                 self.confirm("Remove file", lines, Effect::Remove(row.path));
+                Vec::new()
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    fn screenshot_key(&mut self, code: KeyCode, row: ContentRow) -> Vec<Effect> {
+        match code {
+            // Not a job: looking at a picture need not wait for one
+            KeyCode::Enter => {
+                self.info(format!("opening {}", row.name));
+                vec![Effect::OpenPicture(row.path)]
+            }
+            KeyCode::Char('d') => {
+                let Some(dir) = self.target().map(|t| t.dir.clone()) else {
+                    return Vec::new();
+                };
+                let lines = vec![format!("Delete {} for good?", row.name)];
+                let action = Effect::DeleteScreenshot(dir, row.file);
+                self.confirm("Delete screenshot", lines, action);
                 Vec::new()
             }
             _ => Vec::new(),

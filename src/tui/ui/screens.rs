@@ -143,7 +143,10 @@ impl Ui<'_> {
         };
         let what = app.kind.title().to_lowercase();
         let head = format!("No {what} in {}", target.name);
-        let hint = if app.kind.is_worlds() {
+        let shots = app.kind.is_screenshots();
+        let hint = if shots {
+            "Press F2 in the game to take one"
+        } else if app.kind.is_worlds() {
             "Worlds appear here once the game made them"
         } else {
             "i finds some on Modrinth"
@@ -183,7 +186,7 @@ impl Ui<'_> {
                     row.about.clone()
                 },
                 off: !row.enabled,
-                mark: (!worlds).then_some(if row.enabled {
+                mark: (!worlds && !shots).then_some(if row.enabled {
                     ("●", Tone::Accent)
                 } else {
                     ("○", Tone::Quiet)
@@ -193,6 +196,15 @@ impl Ui<'_> {
         let Some(right) = right else { return };
         let inner = self.panel(frame, right, "Details");
         let Some(row) = list.current() else { return };
+        if shots {
+            let bold = self.theme.strong(Tone::Accent);
+            let name = cut(&row.name, self.room(inner));
+            let mut facts = vec![Line::styled(name, bold), Line::default()];
+            facts.extend(self.facts(&row.details, self.room(inner)));
+            let picture = Source::Screenshot(row.path.clone());
+            self.portrait(frame, inner, Some(&picture), facts);
+            return;
+        }
         let title = if row.name.is_empty() {
             &row.file
         } else {

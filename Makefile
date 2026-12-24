@@ -39,7 +39,7 @@ check-neoforge:
 	cargo check --all-targets --no-default-features --features neoforge
 
 check-all: check-default check-no-default check-ely check-fabric check-neoforge
-	for feature in profiles instances instances,fabric instances,neoforge instances,modrinth modrinth resman resman-mods resman-resourcepacks resman-shaders resman-worlds instances,resman-worlds tui tui,fabric tui,neoforge tui,ely; do cargo check --all-targets --no-default-features --features "$$feature" || exit 1; done
+	for feature in profiles instances instances,fabric instances,neoforge instances,modrinth modrinth resman resman-mods resman-resourcepacks resman-shaders resman-worlds instances,resman-worlds resman-screenshots instances,resman-screenshots tui tui,fabric tui,neoforge tui,ely; do cargo check --all-targets --no-default-features --features "$$feature" || exit 1; done
 
 check: fmt-check clippy clippy-no-default
 	cargo test --all-features

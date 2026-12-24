@@ -64,3 +64,4 @@ nav:
           - worlds: pages/commands/resman/worlds.md
           - resourcepacks: pages/commands/resman/resourcepacks.md
           - shaders: pages/commands/resman/shaders.md
+          - screenshots: pages/commands/resman/screenshots.md

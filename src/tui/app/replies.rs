@@ -278,6 +278,8 @@ impl App {
                     self.info(text);
                 }
             }
+            Reply::Opened(Err(e)) => self.error(e),
+            Reply::Opened(Ok(())) => {}
             Reply::JobDone(result) => {
                 self.job = None;
                 match result {

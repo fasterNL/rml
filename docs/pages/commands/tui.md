@@ -27,7 +27,7 @@ A missing `--instances` directory is created after a `y`.
 | Screen | What it does |
 | --- | --- |
 | Library (`1`) | Instances, installed versions and game directories. The selected one is what the other screens work on |
-| Content (`2`) | Its mods, resource packs, shaders and worlds: switch on and off, remove, [upgrade](resman/mods.md#upgrade), back up and restore |
+| Content (`2`) | Its mods, resource packs, shaders, worlds and [screenshots](resman/screenshots.md#in-rml-tui): switch on and off, remove, [upgrade](resman/mods.md#upgrade), back up and restore, view |
 | Modrinth (`3`) | Search all project types with filters (`f`; `x` drops them all, and once more fits them to the selection), see details and pictures, install; a modpack becomes a new instance |
 | Versions (`4`) | Minecraft versions, mod loaders and Java: install, verify, remove |
 | Accounts (`5`) | **Game accounts**: Microsoft and Ely.by, to play with. **Skin site login**: the separate login of the website ely.by, used only for **Skins**; it shows the skin you wear, as does `w` on **Skins**. There `f` searches by tag, kind, colour, model or uploader and lists what it finds, `Esc` ends the search, and `v` shows the skin with or without its outer layer |

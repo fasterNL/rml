@@ -154,7 +154,11 @@ pub fn installed_neoforge_versions(current: &OsStr) -> Vec<CompletionCandidate> 
 }
 
 /// The value of `flag` in the command line being completed.
-#[cfg(any(feature = "instances", feature = "resman-worlds"))]
+#[cfg(any(
+    feature = "instances",
+    feature = "resman-worlds",
+    feature = "resman-screenshots"
+))]
 fn typed_value(words: &[String], flag: &str) -> Option<String> {
     words.iter().enumerate().find_map(|(at, word)| {
         if word == flag {
@@ -167,7 +171,11 @@ fn typed_value(words: &[String], flag: &str) -> Option<String> {
     })
 }
 
-#[cfg(any(feature = "instances", feature = "resman-worlds"))]
+#[cfg(any(
+    feature = "instances",
+    feature = "resman-worlds",
+    feature = "resman-screenshots"
+))]
 fn typed_words() -> Vec<String> {
     std::env::args_os()
         .filter_map(|w| w.into_string().ok())
@@ -287,6 +295,43 @@ pub fn backup_ids(current: &OsStr) -> Vec<CompletionCandidate> {
         .into_iter()
         .filter(|backup| backup.id.starts_with(prefix.as_ref()))
         .map(|backup| CompletionCandidate::new(backup.id))
+        .collect()
+}
+
+/// The screenshots of the typed `--instance-name` or `--game-path`, else of the default.
+#[cfg(feature = "resman-screenshots")]
+fn typed_screenshots(words: &[String]) -> Option<rmlib::extra::resman::screenshots::Screenshots> {
+    use rmlib::extra::resman::screenshots::Screenshots;
+    #[cfg(feature = "instances")]
+    if let Some(name) = typed_value(words, "--instance-name") {
+        return Some(Screenshots::of(&typed_instances()?.get(&name).ok()?));
+    }
+    let game_path = typed_value(words, "--game-path").map(std::path::PathBuf::from);
+    super::commands::resman::game_directory(game_path.as_deref())
+        .ok()
+        .map(Screenshots::at)
+}
+
+/// The screenshots of the typed target, newest first.
+#[cfg(feature = "resman-screenshots")]
+pub fn screenshot_names(current: &OsStr) -> Vec<CompletionCandidate> {
+    typed_screenshots(&typed_words())
+        .map(|screenshots| screenshot_names_in(&screenshots, current))
+        .unwrap_or_default()
+}
+
+#[cfg(feature = "resman-screenshots")]
+pub fn screenshot_names_in(
+    screenshots: &rmlib::extra::resman::screenshots::Screenshots,
+    current: &OsStr,
+) -> Vec<CompletionCandidate> {
+    let prefix = current.to_string_lossy();
+    screenshots
+        .list()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|shot| shot.name.starts_with(prefix.as_ref()))
+        .map(|shot| CompletionCandidate::new(shot.name))
         .collect()
 }
 

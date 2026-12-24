@@ -263,6 +263,12 @@ impl Tasks {
             ),
             Effect::Toggle(kind, path) => self.job(move || content::toggle(kind, &path)),
             Effect::Remove(path) => self.job(move || content::remove(&path)),
+            #[cfg(feature = "resman-screenshots")]
+            Effect::OpenPicture(path) => self.read(Reply::Opened, move || content::open(&path)),
+            #[cfg(feature = "resman-screenshots")]
+            Effect::DeleteScreenshot(dir, name) => self.job(move || content::delete(&dir, &name)),
+            #[cfg(not(feature = "resman-screenshots"))]
+            Effect::OpenPicture(..) | Effect::DeleteScreenshot(..) => {}
             #[cfg(feature = "resman-worlds")]
             Effect::BackupWorld(dir, world) => self.job(move || content::backup(&dir, &world)),
             #[cfg(feature = "resman-worlds")]

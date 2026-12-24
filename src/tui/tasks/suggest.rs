@@ -112,6 +112,18 @@ fn local(ask: &Ask) -> Vec<Candidate> {
     {
         return worlds(dir, ask);
     }
+    #[cfg(feature = "resman-screenshots")]
+    if let Some(dir) = &ask.game_dir
+        && ask.command.starts_with("resman screenshots")
+        && matches!(ask.id.as_str(), "name" | "names")
+    {
+        use rmlib::extra::resman::screenshots::Screenshots;
+        let shots = Screenshots::at(dir.clone()).list().unwrap_or_default();
+        return shots
+            .into_iter()
+            .map(|shot| Candidate::new(shot.name, ""))
+            .collect();
+    }
     let mut found: Vec<Candidate> = Vec::new();
     if let Some(completer) = &ask.completer
         && ask.about.is_empty()

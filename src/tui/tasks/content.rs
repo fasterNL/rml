@@ -1,4 +1,4 @@
-//! Mods, packs, shaders and worlds of a game directory.
+//! Mods, packs, shaders, worlds and screenshots of a game directory.
 
 use std::path::Path;
 #[cfg(feature = "resman-worlds")]
@@ -22,6 +22,9 @@ pub fn rows(target: &Target, kind: ContentKind) -> Outcome<Vec<ContentRow>> {
         ContentKind::Shaders => shaders(&target.dir)?,
         #[cfg(feature = "resman-worlds")]
         ContentKind::Worlds => worlds(&target.dir)?,
+        // Already newest first
+        #[cfg(feature = "resman-screenshots")]
+        ContentKind::Screenshots => return screenshots(&target.dir),
     };
     rows.sort_by_cached_key(|row| {
         let name = if row.name.is_empty() {
@@ -186,6 +189,8 @@ pub fn toggle(kind: ContentKind, path: &Path) -> Outcome<String> {
         ContentKind::Shaders => rmlib::extra::resman::shaders::toggle(path).map_err(error)?,
         #[cfg(feature = "resman-worlds")]
         ContentKind::Worlds => return Err("a world cannot be disabled".into()),
+        #[cfg(feature = "resman-screenshots")]
+        ContentKind::Screenshots => return Err("a screenshot cannot be disabled".into()),
     };
     let state = if enabled { "enabled" } else { "disabled" };
     Ok(format!("{state} {}", shown_name(&path)))
@@ -256,4 +261,67 @@ pub fn restore(dir: &Path, world: &str, backup: String) -> Outcome<String> {
         "restored {} from {}{before}",
         done.world, done.from.id
     )))
+}
+
+#[cfg(feature = "resman-screenshots")]
+fn screenshots(game: &Path) -> Outcome<Vec<ContentRow>> {
+    use rmlib::extra::resman::screenshots::Screenshots;
+    let list = Screenshots::at(game).list().map_err(error)?;
+    Ok(list
+        .into_iter()
+        .map(|shot| {
+            let taken = shot.modified.map(super::date_of).unwrap_or_default();
+            ContentRow {
+                // The real name is for the files, the clean one is shown
+                name: clean(&shot.name),
+                about: format!("{taken} UTC"),
+                enabled: true,
+                badges: vec![size(shot.size)],
+                details: vec![
+                    ("Size", size(shot.size)),
+                    ("Taken", format!("{taken} UTC")),
+                    ("File", clean(&super::library::short(&shot.path))),
+                ],
+                file: shot.name,
+                path: shot.path,
+                ..ContentRow::default()
+            }
+        })
+        .collect())
+}
+
+/// Hands the picture to the system's viewer.
+#[cfg(feature = "resman-screenshots")]
+pub fn open(path: &Path) -> Outcome<()> {
+    use std::process::Stdio;
+    use std::time::{Duration, Instant};
+
+    let failed = || clean(&format!("no viewer could open {}", path.display()));
+    let mut command = crate::cli::opener::command(path);
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    // The viewer outlives the interface and gets none of its signals
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    let mut child = command.spawn().map_err(|_| failed())?;
+    // A failure shows at once; some openers stay as long as the viewer does
+    let until = Instant::now() + Duration::from_secs(2);
+    while Instant::now() < until {
+        match child.try_wait() {
+            Ok(Some(status)) if status.success() => return Ok(()),
+            Ok(None) => std::thread::sleep(Duration::from_millis(50)),
+            _ => return Err(failed()),
+        }
+    }
+    std::thread::spawn(move || child.wait());
+    Ok(())
+}
+
+#[cfg(feature = "resman-screenshots")]
+pub fn delete(dir: &Path, name: &str) -> Outcome<String> {
+    use rmlib::extra::resman::screenshots::Screenshots;
+    Screenshots::at(dir).remove(&[name]).map_err(error)?;
+    Ok(clean(&format!("deleted {name}")))
 }
