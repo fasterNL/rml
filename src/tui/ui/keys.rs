@@ -95,7 +95,7 @@ fn screen_keys(screen: Screen) -> Keys {
             ("R", "reload"),
         ],
         Screen::Settings => &[
-            ("Enter", "choose theme / change directory"),
+            ("Enter", "choose theme or effect / change directory"),
             ("u", "back to the default"),
             ("w", "keep a directory given for this session"),
             ("R", "reload"),
@@ -173,6 +173,11 @@ pub fn hints(app: &App) -> Keys {
         Overlay::ThemePicker { .. } => &[
             ("j/k, arrows", "preview theme"),
             ("Enter", "apply theme"),
+            ("Esc", "discard preview"),
+        ],
+        Overlay::BackgroundPicker(_) => &[
+            ("j/k, arrows", "preview effect"),
+            ("Enter", "apply effect"),
             ("Esc", "discard preview"),
         ],
         Overlay::Form(form) | Overlay::Filters(form) => {
@@ -359,7 +364,7 @@ pub fn hints(app: &App) -> Keys {
                 ("?", "help"),
             ],
             Screen::Settings => &[
-                ("Enter", "theme / change"),
+                ("Enter", "choose / change"),
                 ("u", "default"),
                 ("w", "keep"),
                 ("m", "more"),

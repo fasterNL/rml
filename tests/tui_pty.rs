@@ -692,6 +692,52 @@ fn directories_and_versions_are_listed_and_settings_saved() {
 }
 
 #[test]
+fn background_effects_are_previewed_and_saved() {
+    let home = Home::new();
+    let original = r#"{"theme":"Meadow","background_effects":false,"directories":[]}"#;
+    let config = home.write("config/rml/tui.json", original);
+    let mut tui = Tui::start(&home, true);
+    tui.press("7");
+    tui.wait_for("Minecraft versions");
+    tui.press("G");
+    tui.wait_for("Off · Enter to choose");
+    tui.press("\r");
+    tui.wait_for("Ender rain");
+    tui.press("jj");
+    tui.wait_for("Ender rain · Enter to choose");
+    tui.send("\x1b");
+    tui.wait_for("Off · Enter to choose");
+    assert_eq!(std::fs::read_to_string(&config).unwrap(), original);
+    tui.press("\rjj\r");
+    tui.wait_for("background effect saved: Ender rain");
+    tui.press("q");
+    assert!(tui.exit(SOON).success());
+
+    let saved: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&config).unwrap()).unwrap();
+    assert_eq!(saved["background_effect"], "ender-rain");
+    assert_eq!(saved["theme"], "Meadow");
+    assert_eq!(saved["directories"], serde_json::json!([]));
+
+    let mut tui = Tui::start(&home, true);
+    tui.press("7");
+    tui.wait_for("Minecraft versions");
+    tui.press("G");
+    tui.wait_for("Ender rain · Enter to choose");
+    tui.press("B");
+    tui.wait_for("Off · Enter to choose");
+    tui.press("B");
+    tui.wait_for("Ender rain · Enter to choose");
+    tui.press("\rG\r");
+    tui.wait_for("background effect saved: Snow");
+    tui.press("q");
+    assert!(tui.exit(SOON).success());
+    let saved: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&config).unwrap()).unwrap();
+    assert_eq!(saved["background_effect"], "snow");
+}
+
+#[test]
 fn an_instance_is_made_with_suggested_settings() {
     let home = Home::new();
     let mut tui = Tui::spawn(&home, &["tui", "--offline"], true);

@@ -224,6 +224,22 @@ impl App {
                 self.overlay = Overlay::ThemePicker { list, original };
                 Vec::new()
             }
+            Overlay::BackgroundPicker(mut list) => {
+                match code {
+                    KeyCode::Esc | KeyCode::Char('q') => return Vec::new(),
+                    KeyCode::Enter | KeyCode::Char(' ') => {
+                        if let Some(&effect) = list.current() {
+                            return self.choose_background(effect);
+                        }
+                    }
+                    KeyCode::Char('/') => {}
+                    _ => {
+                        list.key(key, page);
+                    }
+                }
+                self.overlay = Overlay::BackgroundPicker(list);
+                Vec::new()
+            }
             Overlay::Form(mut form) => match code {
                 KeyCode::Esc => {
                     self.info("");

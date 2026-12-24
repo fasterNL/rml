@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use rmlib::extra::instances::UpgradePlan;
 
+use super::super::background::BackgroundEffect;
 use super::super::form::{Form, Invocation, Spec};
 use super::super::images::Source;
 use super::super::input::Input;
@@ -367,7 +368,7 @@ impl Row for SkinRow {
 
 #[derive(Debug, Clone, Default)]
 pub struct SettingRow {
-    /// A key of `paths.json`.
+    /// A directory key or an appearance setting.
     pub key: &'static str,
     pub about: &'static str,
     pub configured: String,
@@ -382,6 +383,12 @@ pub struct SettingRow {
 impl Row for SettingRow {
     fn id(&self) -> String {
         self.key.into()
+    }
+}
+
+impl Row for BackgroundEffect {
+    fn id(&self) -> String {
+        self.name().into()
     }
 }
 
@@ -570,6 +577,7 @@ pub enum Overlay {
         list: List<MenuItem>,
         original: usize,
     },
+    BackgroundPicker(List<BackgroundEffect>),
     Form(Box<Form>),
     /// The filters of the search, as the arguments of `rml modrinth search`.
     Filters(Box<Form>),
@@ -697,6 +705,7 @@ pub enum Effect {
     LoadSettings(u64),
     SetPath(&'static str, Option<String>),
     SaveTheme(String),
+    SaveBackground(BackgroundEffect),
     LoadLog(u64, PathBuf, LogSource, Option<Stamp>),
     Crash(u64, Target),
     /// Run `rml` in the background and show its output.

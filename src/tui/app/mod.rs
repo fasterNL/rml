@@ -19,6 +19,7 @@ use std::path::PathBuf;
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
+use super::background::BackgroundEffect;
 use super::form::{Context, Invocation, Spec};
 
 pub use accounts::{AccountTab, Accounts};
@@ -100,7 +101,8 @@ pub struct App {
     pub spinner: usize,
     pub animation: usize,
     pub theme_index: usize,
-    pub background_effects: bool,
+    pub background_effect: BackgroundEffect,
+    background_override: Option<BackgroundEffect>,
     pub offline: bool,
     wanted: Option<Wanted>,
     /// The library was read once.
@@ -133,7 +135,8 @@ impl Default for App {
             spinner: 0,
             animation: 0,
             theme_index: 0,
-            background_effects: true,
+            background_effect: BackgroundEffect::default(),
+            background_override: None,
             offline: false,
             wanted: None,
             started: false,
@@ -504,12 +507,7 @@ impl App {
                     return Vec::new();
                 }
                 KeyCode::Char('B') => {
-                    self.background_effects = !self.background_effects;
-                    self.info(if self.background_effects {
-                        "background effects on"
-                    } else {
-                        "background effects off"
-                    });
+                    self.toggle_background();
                     return Vec::new();
                 }
                 KeyCode::Char(c @ '1'..='8') => {

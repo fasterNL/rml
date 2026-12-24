@@ -11,6 +11,7 @@
 
 mod app;
 pub mod args;
+mod background;
 mod form;
 mod images;
 mod input;

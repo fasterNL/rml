@@ -759,27 +759,20 @@ impl Ui<'_> {
     pub(super) fn settings(&self, frame: &mut Frame, area: Rect) {
         let list = &self.app.settings;
         let (left, right) = halves(area, 70, 60);
-        let inner = self.panel(
-            frame,
-            left,
-            &format!(
-                "Directories · {} theme · effects {}",
-                super::theme_name(self.app.theme_index),
-                if self.app.background_effects {
-                    "on"
-                } else {
-                    "off"
-                }
-            ),
-        );
+        let inner = self.panel(frame, left, "Directories and appearance");
+        let background = self.app.active_background().name();
         if self.nothing(frame, inner, list, "Nothing to configure", "") {
             return;
         }
         self.cards(frame, inner, list, |row| {
-            let theme_row = row.key == "theme";
+            let choice = match row.key {
+                "theme" => Some(super::theme_name(self.app.theme_index)),
+                "background_effect" => Some(background),
+                _ => None,
+            };
             let badge = if row.overridden {
                 self.theme.badge("this session", Tone::Special)
-            } else if theme_row {
+            } else if choice.is_some() {
                 self.theme.badge("appearance", Tone::Special)
             } else if row.configured == row.default {
                 self.theme.badge("default", Tone::Quiet)
@@ -793,14 +786,10 @@ impl Ui<'_> {
             Card {
                 title: row.about.into(),
                 right,
-                sub: if theme_row {
-                    format!(
-                        "{} · Enter to choose",
-                        super::theme_name(self.app.theme_index)
-                    )
-                } else {
-                    row.effective.clone()
-                },
+                sub: choice.map_or_else(
+                    || row.effective.clone(),
+                    |name| format!("{name} · Enter to choose"),
+                ),
                 ..Card::default()
             }
         });
@@ -820,6 +809,19 @@ impl Ui<'_> {
             let mut body = self.facts(&facts, self.room(inner));
             body.push(Line::default());
             body.extend(wrap("Select this row and press Enter to preview themes. Enter applies the preview; Esc discards it.", self.room(inner)).into_iter().map(|line| Line::styled(line, self.theme.dim())));
+            self.details(frame, inner, None, row.about, Vec::new(), body);
+            return;
+        }
+        if row.key == "background_effect" {
+            let facts = [("Preview", background.to_owned())];
+            let mut body = self.facts(&facts, self.room(inner));
+            body.push(Line::default());
+            let note = "Enter opens the effect picker. B toggles the background for this session.";
+            body.extend(
+                wrap(note, self.room(inner))
+                    .into_iter()
+                    .map(|line| Line::styled(line, self.theme.dim())),
+            );
             self.details(frame, inner, None, row.about, Vec::new(), body);
             return;
         }

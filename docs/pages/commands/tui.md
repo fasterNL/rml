@@ -32,19 +32,23 @@ A missing `--instances` directory is created after a `y`.
 | Versions (`4`) | Minecraft versions, mod loaders and Java: install, verify, remove |
 | Accounts (`5`) | **Game accounts**: Microsoft and Ely.by, to play with. **Skin site login**: the separate login of the website ely.by, used only for **Skins**; it shows the skin you wear, as does `w` on **Skins**. There `f` searches by tag, kind, colour, model or uploader and lists what it finds, `Esc` ends the search, and `v` shows the skin with or without its outer layer |
 | Logs (`6`) | `rml-latest.log`, `latest.log`, the newest crash report and the [crash analysis](crash.md) |
-| Settings (`7`) | The directories of `paths.json` and launcher theme selection |
+| Settings (`7`) | The directories of `paths.json`, launcher themes and background effects |
 | Commands (`8`) | A form for every command of `rml`, with all its arguments |
 
 Parts that this build of `rml` does not have are left out.
 
 `~/.minecraft` is listed if it exists; `a` adds other directories. The list is kept in `tui.json` in the configuration directory of `rml`; `d` takes a directory off it and leaves its files alone.
 
-`rml init` installs sample themes into `rml/themes` in the configuration directory. Each JSON file can define every UI role independently: tabs, brand, hints, components, panel titles and borders, selection, background effects, status colors and more. A file with one `color` field makes a monochrome theme. Add or edit files in that folder to make themes; Settings has a dedicated **Launcher theme** row. Enter opens the theme list, moving through it previews each theme immediately, Enter applies and saves the preview, and Esc discards it. `C` remains a quick session switch; `B` toggles background effects. The active theme and effect preference are stored in `tui.json`:
+`rml init` installs sample themes into `rml/themes` in the configuration directory. Each JSON file can define every UI role independently: tabs, brand, hints, components, panel titles and borders, selection, background effects, status colors and more. A file with one `color` field makes a monochrome theme. Add or edit files in that folder to make themes; Settings has a dedicated **Launcher theme** row. Enter opens the theme list, moving through it previews each theme immediately, Enter applies and saves the preview, and Esc discards it. Use `C` to switch themes for the current session.
+
+Select **Background effect** in Settings to choose Stars, Ender rain, Fireflies, Snow or Off. Move through the options to preview them. Enter applies and saves the choice, and Esc closes the preview. Use `B` to toggle the background for the current session.
+
+The active theme and background effect are stored in `tui.json`.
 
 ```json
 {
   "theme": "Ocean",
-  "background_effects": true,
+  "background_effect": "ender-rain",
   "directories": []
 }
 ```

@@ -3,6 +3,7 @@ use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
 use ratatui::style::Color;
 
+use super::super::background::BackgroundEffect;
 use super::super::images::{Images, Source};
 use super::super::ui::{Colors, Theme, cut_text, draw, wrap_text};
 use super::*;
@@ -178,6 +179,7 @@ fn settings() -> App {
         let rows = vec![
             row("versions_path", "Minecraft versions", false),
             row("instances_path", "Instances", true),
+            row("background_effect", "Background effect", false),
         ];
         Some(Reply::Settings(*n, Ok(rows)))
     })
@@ -201,6 +203,11 @@ fn states() -> Vec<(&'static str, App)> {
         #[cfg(feature = "ely")]
         ("site", site(None)),
     ];
+    let mut background_picker = settings();
+    press(&mut background_picker, KeyCode::End);
+    press(&mut background_picker, KeyCode::Enter);
+    all.push(("background picker", background_picker));
+
     for (name, keys) in [
         ("create", "n"),
         ("confirm", "d"),
@@ -422,4 +429,31 @@ fn the_library_is_divided_into_sections() {
     // Found rows are ordered by how well they fit
     app.library.filter("1.21");
     assert!(!text(&mut app, 120, 30).contains("── "));
+}
+
+#[test]
+fn new_backgrounds_animate_in_empty_cells() {
+    for (effect, glyph) in [
+        (BackgroundEffect::EnderRain, "╲"),
+        (BackgroundEffect::Fireflies, "✧"),
+        (BackgroundEffect::Snow, "❄"),
+    ] {
+        let mut app = app();
+        app.background_effect = BackgroundEffect::Off;
+        let plain = frame(&mut app, 80, 24, Colors::True);
+        let monochrome = frame(&mut app, 80, 24, Colors::None);
+
+        app.background_effect = effect;
+        let first = frame(&mut app, 80, 24, Colors::True);
+        app.animation += 65;
+        let later = frame(&mut app, 80, 24, Colors::True);
+        assert!(first.content().iter().any(|cell| cell.symbol() == glyph));
+        assert_ne!(first, later);
+        for (old, drawn) in plain.content().iter().zip(later.content()) {
+            if old.symbol() != " " {
+                assert_eq!(old, drawn);
+            }
+        }
+        assert_eq!(monochrome, frame(&mut app, 80, 24, Colors::None));
+    }
 }

@@ -1,4 +1,4 @@
-//! The directories of `paths.json`.
+//! Directories and appearance settings.
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
@@ -6,6 +6,9 @@ use super::*;
 
 impl App {
     fn open_theme_picker(&mut self) {
+        if !self.free() {
+            return;
+        }
         let items = (0..super::super::ui::theme_count())
             .map(|index| (super::super::ui::theme_name(index), Act::Theme(index)))
             .map(|(label, act)| MenuItem {
@@ -28,8 +31,46 @@ impl App {
         }
         self.theme_index = index;
         let name = super::super::ui::theme_name(index).to_owned();
-        self.info(format!("theme: {name}"));
-        vec![Effect::SaveTheme(name)]
+        self.start_job("saving theme", Effect::SaveTheme(name))
+    }
+
+    pub fn active_background(&self) -> BackgroundEffect {
+        if let Overlay::BackgroundPicker(list) = &self.overlay
+            && let Some(effect) = list.current()
+        {
+            return *effect;
+        }
+        self.background_override.unwrap_or(self.background_effect)
+    }
+
+    pub(super) fn toggle_background(&mut self) {
+        self.background_override = match (self.background_override, self.background_effect) {
+            (Some(_), _) => None,
+            (None, BackgroundEffect::Off) => Some(BackgroundEffect::default()),
+            (None, _) => Some(BackgroundEffect::Off),
+        };
+        self.info(format!(
+            "background effect: {}",
+            self.active_background().name()
+        ));
+    }
+
+    fn open_background_picker(&mut self) {
+        if !self.free() {
+            return;
+        }
+        let mut list = List::of(BackgroundEffect::ALL.to_vec());
+        list.select_where(|effect| *effect == self.active_background());
+        self.overlay = Overlay::BackgroundPicker(list);
+    }
+
+    pub(super) fn choose_background(&mut self, effect: BackgroundEffect) -> Vec<Effect> {
+        let work = self.start_job("saving background effect", Effect::SaveBackground(effect));
+        if !work.is_empty() {
+            self.background_effect = effect;
+            self.background_override = None;
+        }
+        work
     }
 
     pub(super) fn load_settings(&mut self) -> Vec<Effect> {
@@ -60,7 +101,6 @@ impl App {
     }
 
     pub(super) fn settings_key(&mut self, key: KeyEvent) -> Vec<Effect> {
-        // Six rows need no filter
         if key.code != KeyCode::Char('/') && self.settings.key(key, 7) {
             return Vec::new();
         }
@@ -85,14 +125,17 @@ impl App {
         let Some(row) = self.settings.current().cloned() else {
             return self.other_key(key.code);
         };
-        if row.key == "theme" {
-            match key.code {
-                KeyCode::Enter => self.open_theme_picker(),
-                _ => return self.other_key(key.code),
-            }
-            return Vec::new();
+        match (row.key, key.code) {
+            ("theme", KeyCode::Enter) => self.open_theme_picker(),
+            ("background_effect", KeyCode::Enter) => self.open_background_picker(),
+            ("theme" | "background_effect", code) => return self.other_key(code),
+            _ => return self.directory_key(row, key.code),
         }
-        match key.code {
+        Vec::new()
+    }
+
+    fn directory_key(&mut self, row: SettingRow, code: KeyCode) -> Vec<Effect> {
+        match code {
             KeyCode::Enter | KeyCode::Char('e') => {
                 self.overlay = Overlay::Prompt {
                     kind: Prompt::Setting(row.key),

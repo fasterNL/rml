@@ -1,5 +1,6 @@
 //! Drawing. Reads the state and never changes it.
 
+mod background;
 mod keys;
 mod overlays;
 mod screens;
@@ -16,6 +17,7 @@ use super::app::{App, Overlay, Screen, TargetKind};
 use super::images::Images;
 use widgets::{cut, split_top, width};
 
+pub use background::background_visible;
 pub use keys::help;
 pub use theme::{Colors, Theme, Tone, theme_count, theme_name};
 #[cfg(test)]
@@ -85,28 +87,7 @@ pub fn draw(frame: &mut Frame, app: &App, theme: Theme, images: &Images) {
     ui.overlay(frame, body);
     ui.status(frame, status);
     ui.hints(frame, hints);
-    if app.background_effects && theme.colors != Colors::None {
-        let glyphs = ['·', '✦', '⋆', '·', '✧', '∘'];
-        for n in 0..28usize {
-            let width = usize::from(area.width.max(1));
-            let height = usize::from(area.height.max(1));
-            let x = area.x + ((n * 37 + app.animation / (n % 5 + 2)) % width) as u16;
-            let y = area.y + ((n * 17 + app.animation / (n % 7 + 4)) % height) as u16;
-            let buffer = frame.buffer_mut();
-            if buffer[(x, y)].symbol() != " " {
-                continue;
-            }
-            let style = theme
-                .role("background_effects")
-                .add_modifier(ratatui::style::Modifier::DIM);
-            buffer.set_string(
-                x,
-                y,
-                glyphs[(n + app.animation / (n % 4 + 4)) % glyphs.len()].to_string(),
-                style,
-            );
-        }
-    }
+    background::draw(frame, area, app, theme);
 }
 
 impl Ui<'_> {

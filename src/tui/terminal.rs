@@ -25,13 +25,14 @@ use tokio::sync::mpsc;
 use super::app::Outcome;
 use super::app::{App, Effect, Reply, Start, TargetKind, Wanted};
 use super::args::{TuiArgs, absolute};
+use super::background::BackgroundEffect;
 #[cfg(not(unix))]
 use super::form::Invocation;
 use super::images::{self, Images, Prepared};
 use super::probe;
 use super::process::{self, beat, hung_up};
 use super::tasks::Tasks;
-use super::ui::{Colors, Theme, draw};
+use super::ui::{Colors, Theme, background_visible, draw};
 
 const POLL: Duration = Duration::from_millis(30);
 const TICK: Duration = Duration::from_millis(300);
@@ -269,7 +270,7 @@ async fn event_loop(
     start: Start,
     signals: &Signals,
     theme_index: usize,
-    background_effects: bool,
+    background_effect: BackgroundEffect,
 ) -> std::io::Result<()> {
     let Session {
         tasks,
@@ -280,7 +281,7 @@ async fn event_loop(
     } = session;
     let mut app = App::default();
     app.theme_index = theme_index;
-    app.background_effects = background_effects;
+    app.background_effect = background_effect;
     let size = terminal.size()?;
     app.size = (size.width, size.height);
     let mut effects = app.start(start);
@@ -370,7 +371,7 @@ async fn event_loop(
             effects.extend(app.tick());
             changed = true;
         }
-        if app.background_effects && animated.elapsed() >= ANIMATION_FRAME {
+        if background_visible(&app, *theme) && animated.elapsed() >= ANIMATION_FRAME {
             animated = Instant::now();
             app.animation = app.animation.wrapping_add(1);
             changed = true;
@@ -409,7 +410,7 @@ pub async fn run(args: TuiArgs) {
     let start = start(&args);
     let env = |name: &str| std::env::var(name).ok();
     let mut theme = Theme::from_env(env);
-    let (theme_index, background_effects) = theme.load_theme_config();
+    let (theme_index, background_effect) = theme.load_theme_config();
     // Pictures are made of colours, and need all of them
     let picker = (!args.no_images && theme.colors == Colors::True).then(|| {
         let answers = probe::ask();
@@ -440,7 +441,7 @@ pub async fn run(args: TuiArgs) {
                     start,
                     &signals,
                     theme_index,
-                    background_effects,
+                    background_effect,
                 )
                 .await;
                 session.images.reset();

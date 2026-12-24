@@ -1,10 +1,11 @@
-//! The directories of `paths.json`.
+//! Read and write directory and appearance settings.
 
 use rmlib::core::config::{
     DEFAULT_PATHS_CONFIG, PATH_KEYS, Paths, configured_instances_path, path_overrides, set_path,
 };
 
 use super::super::app::{Outcome, SettingRow};
+use super::super::background::BackgroundEffect;
 use super::super::text::sanitize;
 use super::error;
 use super::library::short;
@@ -58,6 +59,13 @@ pub fn rows() -> Outcome<Vec<SettingRow>> {
         exists: true,
         writable: true,
     });
+    rows.push(SettingRow {
+        key: "background_effect",
+        about: "Background effect",
+        exists: true,
+        writable: true,
+        ..SettingRow::default()
+    });
     Ok(rows)
 }
 
@@ -79,20 +87,34 @@ pub fn set(key: &str, value: Option<&str>) -> Outcome<String> {
 }
 
 pub fn save_theme(name: &str) -> Outcome<String> {
+    update_tui_config(|value| {
+        value["theme"] = serde_json::json!(name);
+        if let Some(object) = value.as_object_mut() {
+            object.remove("palette");
+        }
+    })?;
+    Ok(format!("theme saved: {name}"))
+}
+
+pub fn save_background(effect: BackgroundEffect) -> Outcome<String> {
+    update_tui_config(|value| {
+        value["background_effect"] = serde_json::json!(effect.id());
+        value["background_effects"] = serde_json::json!(effect != BackgroundEffect::Off);
+    })?;
+    Ok(format!("background effect saved: {}", effect.name()))
+}
+
+fn update_tui_config(update: impl FnOnce(&mut serde_json::Value)) -> Outcome<()> {
     let path = musutils::fs::config::config_path("rml", "tui.json");
     let mut value: serde_json::Value = std::fs::read(&path)
         .ok()
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
         .filter(serde_json::Value::is_object)
         .unwrap_or_else(|| serde_json::json!({}));
-    value["theme"] = serde_json::Value::String(name.into());
-    if let Some(object) = value.as_object_mut() {
-        object.remove("palette");
-    }
+    update(&mut value);
     let text = serde_json::to_vec_pretty(&value).map_err(error)?;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(error)?;
     }
-    musutils::fs::write_atomic(path, text).map_err(error)?;
-    Ok(format!("theme saved: {name}"))
+    musutils::fs::write_atomic(path, text).map_err(error)
 }

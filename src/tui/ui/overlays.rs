@@ -99,6 +99,11 @@ impl Ui<'_> {
                     item.label.clone()
                 });
             }
+            Overlay::BackgroundPicker(list) => {
+                self.choose(frame, area, "Background effect", list, |effect| {
+                    effect.name().into()
+                });
+            }
             Overlay::Project(view) => self.project(frame, area, view),
             Overlay::Plan(view) => {
                 let tone = if view.blocked {

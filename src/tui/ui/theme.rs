@@ -5,6 +5,8 @@ use ratatui::text::Span;
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
+use super::super::background::BackgroundEffect;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Colors {
     None,
@@ -91,7 +93,7 @@ impl Theme {
     }
 
     /// Read theme files from `rml/themes`; the active theme is in `rml/tui.json`.
-    pub fn load_theme_config(&mut self) -> (usize, bool) {
+    pub fn load_theme_config(&mut self) -> (usize, BackgroundEffect) {
         let dir = musutils::fs::config::config_dir("rml").join("themes");
         let mut files: Vec<_> = std::fs::read_dir(&dir)
             .into_iter()
@@ -158,11 +160,7 @@ impl Theme {
             .iter()
             .position(|t| t.name.eq_ignore_ascii_case(selected))
             .unwrap_or(0);
-        let effects = value
-            .get("background_effects")
-            .and_then(serde_json::Value::as_bool)
-            .unwrap_or(true);
-        (index, effects)
+        (index, BackgroundEffect::from_config(&value))
     }
 
     pub fn from_env(get: impl Fn(&str) -> Option<String>) -> Self {
