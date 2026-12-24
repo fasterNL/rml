@@ -325,10 +325,10 @@ impl Tasks {
             Effect::Rollback(name, id) => {
                 self.instance_job(move |i| instances::rollback(i, &name, id))
             }
-            Effect::PlanUpgrade(n, name) => {
+            Effect::PlanUpgrade(n, name, kind) => {
                 let instances = self.instances();
                 self.fetch(move |r| Reply::Plan(n, r), async move {
-                    instances::plan_upgrade(instances()?, &name).await
+                    instances::plan_upgrade(instances()?, &name, kind).await
                 });
             }
             Effect::Releases(n, hit, game, loader) => {

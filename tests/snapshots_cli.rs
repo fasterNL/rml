@@ -1,4 +1,4 @@
-//! Snapshots, rollback and mod upgrades through the binary. Every run gets its
+//! Snapshots, rollback and upgrades through the binary. Every run gets its
 //! own home directory, and Modrinth is a local server.
 #![cfg(feature = "instances")]
 
@@ -101,7 +101,7 @@ mod upgrade {
         json!({
             "id": id, "project_id": "A", "version_number": id, "version_type": "release",
             "date_published": format!("2024-01-{day:02}T00:00:00Z"),
-            "game_versions": ["1.21.1"], "loaders": ["fabric"], "dependencies": [],
+            "game_versions": ["1.21.1"], "loaders": ["fabric", "minecraft", "iris"], "dependencies": [],
             "files": [{
                 "filename": jar, "primary": true, "url": format!("{base}/{jar}"),
                 "hashes": {
@@ -112,7 +112,7 @@ mod upgrade {
         })
     }
 
-    /// Knows one mod with a newer release; `broken` corrupts the download.
+    /// Knows a mod and a pack with a newer release; `broken` corrupts the download.
     fn serve(broken: Arc<AtomicBool>) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
@@ -136,14 +136,22 @@ mod upgrade {
                 reader.read_exact(&mut vec![0; length]).unwrap();
                 let path = request.split(' ').nth(1).unwrap_or_default();
                 let old = hash::sha1_bytes(b"a-1.jar");
+                let pack = hash::sha1_bytes(b"a-1.zip");
                 let body = match path {
-                    "/version_files" => json!({ old: version(&url, "a1", 1, "a-1.jar") })
-                        .to_string()
-                        .into_bytes(),
-                    "/version_files/update" => json!({ old: version(&url, "a2", 2, "a-2.jar") })
-                        .to_string()
-                        .into_bytes(),
+                    "/version_files" => json!({
+                        old: version(&url, "a1", 1, "a-1.jar"),
+                        pack: version(&url, "a1", 1, "a-1.zip"),
+                    })
+                    .to_string()
+                    .into_bytes(),
+                    "/version_files/update" => json!({
+                        old: version(&url, "a2", 2, "a-2.jar"),
+                        pack: version(&url, "a2", 2, "a-2.zip"),
+                    })
+                    .to_string()
+                    .into_bytes(),
                     "/a-2.jar" if broken.load(Ordering::SeqCst) => b"broken".to_vec(),
+                    "/a-2.zip" => b"a-2.zip".to_vec(),
                     _ => b"a-2.jar".to_vec(),
                 };
                 let head = format!(
@@ -200,5 +208,46 @@ mod upgrade {
         let id = done["snapshot"].to_string();
         home.run(&["instance", "rollback", "fun", &id, "--yes"], 0);
         assert!(mods.join("a-1.jar").is_file() && !mods.join("a-2.jar").exists());
+    }
+
+    #[cfg(all(feature = "resman-resourcepacks", feature = "resman-shaders"))]
+    #[test]
+    fn packs_and_shaders_are_upgraded_like_mods() {
+        let mut home = Home::new();
+        home.api = Some(serve(Arc::new(AtomicBool::new(false))));
+        let options = "resourcePacks:[\"file/a-1.zip\"]\n";
+        for (group, folder, settings, content) in [
+            ("resourcepacks", "resourcepacks", "options.txt", options),
+            (
+                "shaders",
+                "shaderpacks",
+                "config/iris.properties",
+                "shaderPack=a-1.zip\n",
+            ),
+        ] {
+            let folder = home.instance().join(folder);
+            let settings = home.instance().join(settings);
+            for dir in [&folder, settings.parent().unwrap()] {
+                std::fs::create_dir_all(dir).unwrap();
+            }
+            std::fs::write(folder.join("a-1.zip"), "a-1.zip").unwrap();
+            std::fs::write(&settings, content).unwrap();
+
+            home.run(&["resman", group, "upgrade", "fun"], 2);
+            let plan = home.json(&["resman", group, "upgrade", "fun", "--check", "-j"], 0);
+            assert_eq!(plan["upgrades"][0]["new_file"], "a-2.zip");
+            assert_eq!(plan["applied"], false);
+            let refused = home.run(&["resman", group, "upgrade", "fun", "--all"], 1);
+            assert!(text(&refused.stderr).contains("--yes"));
+            assert!(folder.join("a-1.zip").exists());
+
+            home.run(&["resman", group, "upgrade", "fun", "--all", "--yes"], 0);
+            assert!(!folder.join("a-1.zip").exists());
+            assert_eq!(std::fs::read(folder.join("a-2.zip")).unwrap(), b"a-2.zip");
+            assert_eq!(
+                std::fs::read_to_string(&settings).unwrap(),
+                content.replace("a-1", "a-2")
+            );
+        }
     }
 }

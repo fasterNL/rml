@@ -18,7 +18,8 @@ Thanks for your interest in the project!
   - `run/` — `mod.rs`, `version.rs`, `instance.rs` (`rml run <VERSION|INSTANCE>`; `instance.rs` gated behind `instances`)
   - `launch_args.rs`, `instance/` — gated behind `#[cfg(feature = "instances")]` (`launch_args.rs` is shared with `run`)
   - `config.rs` — `rml config path|show|set|unset`
-  - `resman/mods/` — `rml resman mods …`, gated behind `resman-mods`; `upgrade.rs` also needs `instances` and `modrinth`
+  - `resman/mods/` — `rml resman mods …`, gated behind `resman-mods`
+  - `resman/upgrade.rs` — `upgrade` of mods, resource packs and shaders; needs `instances` and `modrinth`
   - `resman/worlds/` — `rml resman worlds …`, gated behind `resman-worlds`
   - `crash.rs`, `clean.rs` — gated behind `#[cfg(feature = "instances")]`
   - `login/` — `ely.rs`, `mod.rs` — gated behind `#[cfg(feature = "ely")]`
@@ -209,7 +210,8 @@ Questions and suggestions — in Issues.
   - `run/` — `mod.rs`, `version.rs`, `instance.rs` (`rml run <VERSION|INSTANCE>`; `instance.rs` под `instances`)
   - `launch_args.rs`, `instance/` — под `#[cfg(feature = "instances")]` (`launch_args.rs` общий с `run`)
   - `config.rs` — `rml config path|show|set|unset`
-  - `resman/mods/` — `rml resman mods …`, под `resman-mods`; `upgrade.rs` также требует `instances` и `modrinth`
+  - `resman/mods/` — `rml resman mods …`, под `resman-mods`
+  - `resman/upgrade.rs` — `upgrade` модов, ресурспаков и шейдеров; требует `instances` и `modrinth`
   - `resman/worlds/` — `rml resman worlds …`, под `resman-worlds`
   - `crash.rs`, `clean.rs` — под `#[cfg(feature = "instances")]`
   - `login/` — `ely.rs`, `mod.rs` — под `#[cfg(feature = "ely")]`

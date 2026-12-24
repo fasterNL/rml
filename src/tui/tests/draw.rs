@@ -224,6 +224,25 @@ fn states() -> Vec<(&'static str, App)> {
         app.on_reply(Reply::Content(n, Ok(vec![row; rows])));
         all.push((name, app));
     }
+    #[cfg(any(feature = "resman-resourcepacks", feature = "resman-shaders"))]
+    for (name, kind) in [
+        #[cfg(feature = "resman-resourcepacks")]
+        ("resource packs", ContentKind::Packs),
+        #[cfg(feature = "resman-shaders")]
+        ("shaders", ContentKind::Shaders),
+    ] {
+        let mut app = app();
+        press(&mut app, KeyCode::Char('2'));
+        let (_, n) = turn_to(&mut app, kind);
+        let row = ContentRow {
+            file: "a.zip".into(),
+            name: "A pack".into(),
+            enabled: true,
+            ..Default::default()
+        };
+        app.on_reply(Reply::Content(n, Ok(vec![row])));
+        all.push((name, app));
+    }
     #[cfg(feature = "resman-servers")]
     for (name, rows) in [("servers", 1), ("no servers", 0)] {
         let mut app = app();
@@ -513,7 +532,11 @@ fn new_backgrounds_animate_in_empty_cells() {
     }
 }
 
-#[cfg(feature = "resman-servers")]
+#[cfg(any(
+    feature = "resman-resourcepacks",
+    feature = "resman-shaders",
+    feature = "resman-servers"
+))]
 fn turn_to(app: &mut App, wanted: ContentKind) -> (ContentKind, u64) {
     loop {
         let effects = press(app, KeyCode::Right);

@@ -171,7 +171,13 @@ pub async fn handle_cli() -> bool {
                         commands::resman::mods::list::handler(a).await;
                     }
                     #[cfg(all(feature = "instances", feature = "modrinth"))]
-                    ModsCommands::Upgrade(a) => commands::resman::mods::upgrade::handle(a).await,
+                    ModsCommands::Upgrade(a) => {
+                        commands::resman::upgrade::handle(
+                            a,
+                            rmlib::extra::instances::UpgradeKind::Mods,
+                        )
+                        .await;
+                    }
                     ModsCommands::Info(a) => {
                         commands::resman::mods::info::handler(a).await;
                     }
@@ -211,6 +217,14 @@ pub async fn handle_cli() -> bool {
                     ResourcepacksCommands::Update(a) => {
                         commands::resman::manage::update(a, ".zip").await
                     }
+                    #[cfg(all(feature = "instances", feature = "modrinth"))]
+                    ResourcepacksCommands::Upgrade(a) => {
+                        commands::resman::upgrade::handle(
+                            a,
+                            rmlib::extra::instances::UpgradeKind::ResourcePacks,
+                        )
+                        .await;
+                    }
                     ResourcepacksCommands::List(a) => {
                         commands::resman::resourcepacks::list::handler(a).await;
                     }
@@ -220,6 +234,14 @@ pub async fn handle_cli() -> bool {
                 },
                 #[cfg(feature = "resman-shaders")]
                 ResmanCommands::Shaders(s) => match s.subcommand {
+                    #[cfg(all(feature = "instances", feature = "modrinth"))]
+                    ShaderCommands::Upgrade(a) => {
+                        commands::resman::upgrade::handle(
+                            a,
+                            rmlib::extra::instances::UpgradeKind::Shaders,
+                        )
+                        .await;
+                    }
                     ShaderCommands::List(a) => commands::resman::shaders::list::handler(a).await,
                     ShaderCommands::Info(a) => commands::resman::shaders::info::handler(a).await,
                     ShaderCommands::Enable(a) => {

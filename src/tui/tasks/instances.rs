@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use rmlib::extra::instances::{
-    Change, Instance, Instances, Loader, SnapshotEvent, SnapshotKind, UpgradeEvent, UpgradeOptions,
-    UpgradePlan,
+    Change, Instance, Instances, Loader, SnapshotEvent, SnapshotKind, UpgradeEvent, UpgradeKind,
+    UpgradeOptions, UpgradePlan,
 };
 use rmlib::extra::modrinth::VersionType;
 use tokio::sync::mpsc::UnboundedSender;
@@ -106,11 +106,17 @@ pub fn rollback_plan(
     Ok((name, id, changes))
 }
 
-pub async fn plan_upgrade(instances: Instances, name: &str) -> Outcome<PlanView> {
+pub async fn plan_upgrade(
+    instances: Instances,
+    name: &str,
+    kind: UpgradeKind,
+) -> Outcome<PlanView> {
     let mut options = UpgradeOptions::default();
+    options.kind = kind;
     options.channel = VersionType::Release;
     let plan = instances.plan_upgrade(name, &options).await;
-    plan.map(|p| plan_view("Upgrade mods", p)).map_err(error)
+    plan.map(|p| plan_view(&format!("Upgrade {kind}"), p))
+        .map_err(error)
 }
 
 pub async fn plan_installs(
@@ -167,10 +173,7 @@ pub async fn apply(
 const INSTALL: &str = "Install mod";
 
 fn plan_view(title: &str, plan: UpgradePlan) -> PlanView {
-    let mut lines = vec![format!(
-        "{}: Minecraft {}, {}",
-        plan.instance, plan.game_version, plan.loader
-    )];
+    let mut lines = vec![format!("{}: {}", plan.instance, plan.target())];
     // A chosen version may be older
     let word = if title == INSTALL {
         "replace"

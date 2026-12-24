@@ -2,8 +2,6 @@ pub mod info;
 pub mod list;
 pub mod lock;
 pub mod toggle;
-#[cfg(all(feature = "instances", feature = "modrinth"))]
-pub mod upgrade;
 
 use std::path::PathBuf;
 
@@ -24,7 +22,7 @@ pub enum ModsCommands {
     Update(super::manage::UpdateArgs),
     #[cfg(all(feature = "instances", feature = "modrinth"))]
     /// Upgrade the Modrinth mods of an instance
-    Upgrade(upgrade::UpgradeArgs),
+    Upgrade(super::upgrade::UpgradeArgs),
     /// List installed mods
     List(list::ListArgs),
     /// Show info for one mod

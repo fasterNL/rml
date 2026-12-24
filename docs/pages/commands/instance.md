@@ -77,4 +77,4 @@ See [export and import](modpacks.md) and [shortcuts and playtime](shortcuts.md).
 
 ## snapshot, rollback
 
-See [snapshots and rollback](snapshots.md) and [mods upgrade](resman/mods.md#upgrade).
+See [snapshots and rollback](snapshots.md) and the upgrades of [mods](resman/mods.md#upgrade), [resource packs](resman/resourcepacks.md#upgrade) and [shaders](resman/shaders.md#upgrade).
