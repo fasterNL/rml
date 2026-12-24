@@ -340,6 +340,7 @@ fn an_installed_version_still_starts_after_clean() {
     let unused = home.write("rml/libs/g/unused/1/unused-1.jar", "old");
     let runtime = home.write("rml/runtime/java-runtime-old/.version", "1");
     home.write("rml/runtime/java-runtime-old/bin/java", "java");
+    home.write("rml/runtime/java-runtime-old/.manifest.json", "{}");
 
     let preview = text(&home.run(&["clean"], 0).stdout);
     assert!(preview.contains("unused-1.jar") && preview.contains("--yes"));

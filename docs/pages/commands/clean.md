@@ -20,14 +20,16 @@ Only what has the shape and place of the launcher's own files is removed:
 | Category | Removed only if |
 | --- | --- |
 | Libraries | `group/artifact/version/artifact-version[-classifier].jar` |
-| Natives | a directory of `libs/natives` that holds native libraries and nothing else |
-| Assets | `objects/<2 hex>/<40 hex>`, and indexes that list objects with hashes and sizes |
-| Versions | `<id>.json` and a client jar with the described SHA-1 |
-| Loader profiles | a profile with `inheritsFrom`, `mainClass` and `libraries` |
-| Java | a completely installed `jre-legacy`, `java-runtime-*`, `adoptium-java-N` or `openjdk-N` |
+| Natives | a directory of `libs/natives` named like a Mojang version that holds native libraries and nothing else |
+| Assets | objects named by the SHA-1 of their content; indexes named like Mojang's that list objects with hashes and sizes |
+| Versions | a Mojang version id: `<id>.json` and a client jar with the described SHA-1 |
+| Loader profiles | a profile with the `id` its loader gives it, `inheritsFrom`, `mainClass` and `libraries` |
+| Java | a completely installed `jre-legacy` or `java-runtime-*` with its `.manifest.json`, `adoptium-java-N` or `openjdk-N`, with everything in it |
 | Unfinished files | the launcher's temporary names, where it writes |
 
-Anything else you put there stays, as do directories that were already empty.
+Anything else you put there stays, as do directories that were already empty. A Mojang version id is a release (`1.21.1`, `26.1`), a pre-release, release candidate or snapshot, or an old alpha or beta; versions with other names are yours.
+
+Nothing records which jars `rml` downloaded for versions that are gone, so a jar of your own in the exact library layout inside `libs` counts as unused. Keep your files outside the shared directories.
 
 A shared directory that another launcher may use is left alone, with the reason: one in a `.minecraft` directory, or one with `launcher_profiles.json`, `launcher_accounts.json`, `prismlauncher.cfg` or `multimc.cfg` in it or above it, also through a link. No option overrides this.
 
