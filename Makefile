@@ -37,6 +37,8 @@ check-all: check-default check-no-default check-ely check-fabric check-neoforge
 	cargo test --all-features
 	cargo test --no-default-features
 	cargo test --no-default-features --features tui
+	# Not to leave a binary with fewer features in target/debug
+	cargo build
 
 check: fmt-check clippy clippy-no-default check-all
 

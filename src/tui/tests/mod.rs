@@ -20,6 +20,7 @@ fn typed(app: &mut App, text: &str) {
 
 fn target(kind: TargetKind, name: &str, loader: Option<&'static str>) -> LibraryRow {
     LibraryRow {
+        settings: Vec::new(),
         target: Target {
             kind,
             name: name.into(),

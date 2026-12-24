@@ -29,13 +29,17 @@ Thanks for your interest in the project!
     - `mod.rs`
   - `mod.rs` — the `Commands` enum (clap `Subcommand`) and re-exports of nested `Commands` enums.
 - `src/tui/` — `rml tui`, gated behind the `tui` feature:
-  - `app.rs` — state and how keys and results change it; no input or output
-  - `ui.rs` — drawing
-  - `tasks.rs` — calls into `rmlib` on background tasks
-  - `terminal.rs` — terminal setup and restore, signals, the event loop, running the game
+  - `app/` — state and how keys and results change it, by screen; no input or output
+  - `ui/` — drawing; `keys.rs` holds the key hints and the help
+  - `tasks/` — calls into `rmlib` on background tasks, and commands run as child processes
+  - `form.rs` — forms for all commands, generated from their clap definitions
+  - `args.rs` — arguments of `rml tui`
+  - `images.rs`, `probe.rs` — pictures, and asking the terminal how it can show them
+  - `terminal.rs` — terminal setup and restore, signals, the event loop
+  - `pty.rs`, `app/terminal.rs` — the terminal inside the interface for the game, logins and questions (on Windows they get the whole screen)
   - `process.rs` — noticing a closed terminal and ending a running game; tested on a real pseudo-terminal in `tests/tui_pty.rs`
   - `text.rs` — removing escape sequences and secrets from shown text
-  - `tests.rs` — tests of the state, the drawing and the tasks
+  - `tests/` — tests of the state, the drawing, the forms and the tasks
 - `docs/` — MkDocs documentation (see `mkdocs.yml`).
 - `Makefile` — convenience targets for checks, builds and dist packaging.
 - `.github/workflows/ci.yml` — CI: Rust checks (Linux + Windows target) and docs build.
@@ -49,7 +53,7 @@ The CLI is a thin layer on top of `rmlib`. `rml` must not re-implement launcher 
 
 2. **Keep `handler.rs` thin.** `handler.rs` only parses the top-level command and delegates. All per-command logic lives in `src/cli/commands/<area>/<action>.rs`.
 
-3. **One file per command action.** Do not pile multiple unrelated commands into a single `mod.rs`. If `versions` gets a new action, add `src/cli/commands/versions/<action>.rs`, register it in `versions/mod.rs` (the `VersionsCommands` enum) and in `commands/mod.rs` (`Commands`), and handle it in `handler.rs`.
+3. **One file per command action.** Do not pile multiple unrelated commands into a single `mod.rs`. If `versions` gets a new action, add `src/cli/commands/versions/<action>.rs`, register it in `versions/mod.rs` (the `VersionsCommands` enum) and in `commands/mod.rs` (`Commands`), and handle it in `handler.rs`. Then bring it into `rml tui`, which can do everything the CLI can: see `.agents/skills/tui-feature/SKILL.md`.
 
 4. **Arguments live next to the handler.** Each action defines its own `#[derive(Args)]` struct in the same file as its `handle`/`handler` function. The parent `mod.rs` only declares `pub mod <action>;` and references `<action>::Args` from the parent enum.
 
@@ -160,7 +164,7 @@ The CLI is a thin layer on top of `rmlib`. `rml` must not re-implement launcher 
 
     `mkdocs build` / `mkdocs build --strict` / `mkdocs serve` should then be run from the `.venv`-activated shell.
 
-14. **No tests in `rml`.** The CLI is a thin wrapper over `rmlib`; the launcher logic (and its tests) live in `rmlib`. `rml` only validates compilation: `cargo check` / `clippy` / `fmt`. If you add actual business logic to `rml` (which you generally should not — see rule 5), it must come with tests. The interface logic of `src/tui/` is tested in `src/tui/tests.rs` (`cargo test tui`); keep state changes in `app.rs` so that they can be.
+14. **No tests in `rml`.** The CLI is a thin wrapper over `rmlib`; the launcher logic (and its tests) live in `rmlib`. `rml` only validates compilation: `cargo check` / `clippy` / `fmt`. If you add actual business logic to `rml` (which you generally should not — see rule 5), it must come with tests. The interface logic of `src/tui/` is tested in `src/tui/tests/` (`cargo test tui`); keep state changes in `app/` so that they can be.
 
 15. **CI runs the same checks.** On every Pull Request against `dev` or `main`, `.github/workflows/ci.yml` runs three jobs:
 
@@ -211,13 +215,17 @@ Questions and suggestions — in Issues.
     - `mod.rs`
   - `mod.rs` — enum `Commands` (clap `Subcommand`) и реэкспорт вложенных enum-ов.
 - `src/tui/` — `rml tui`, под фичей `tui`:
-  - `app.rs` — состояние и то, как его меняют клавиши и результаты; без ввода-вывода
-  - `ui.rs` — отрисовка
-  - `tasks.rs` — вызовы `rmlib` в фоновых задачах
-  - `terminal.rs` — настройка и восстановление терминала, сигналы, цикл событий, запуск игры
+  - `app/` — состояние и то, как его меняют клавиши и результаты, по экранам; без ввода-вывода
+  - `ui/` — отрисовка; в `keys.rs` подсказки клавиш и справка
+  - `tasks/` — вызовы `rmlib` в фоновых задачах и команды, запускаемые дочерними процессами
+  - `form.rs` — формы всех команд, построенные по их описаниям в clap
+  - `args.rs` — аргументы `rml tui`
+  - `images.rs`, `probe.rs` — картинки и вопрос терминалу, как он умеет их показывать
+  - `terminal.rs` — настройка и восстановление терминала, сигналы, цикл событий
+  - `pty.rs`, `app/terminal.rs` — терминал внутри интерфейса для игры, входа в аккаунты и вопросов (в Windows они получают весь экран)
   - `process.rs` — обнаружение закрытого терминала и завершение запущенной игры; проверяется на настоящем псевдотерминале в `tests/tui_pty.rs`
   - `text.rs` — удаление escape-последовательностей и секретов из показываемого текста
-  - `tests.rs` — тесты состояния, отрисовки и задач
+  - `tests/` — тесты состояния, отрисовки, форм и задач
 - `docs/` — документация MkDocs (см. `mkdocs.yml`).
 - `Makefile` — цели для проверок, сборки и упаковки.
 - `.github/workflows/ci.yml` — CI: проверки Rust (Linux + Windows-таргет) и сборка документации.
@@ -231,7 +239,7 @@ CLI — тонкий слой над `rmlib`. `rml` не должен занов
 
 2. **`handler.rs` остаётся тонким.** `handler.rs` только парсит верхнеуровневую команду и делегирует. Вся логика конкретных команд — в `src/cli/commands/<area>/<action>.rs`.
 
-3. **Один файл — одно действие команды.** Не складывайте несколько несвязанных команд в один `mod.rs`. Если у `versions` появляется новое действие — добавьте `src/cli/commands/versions/<action>.rs`, зарегистрируйте его в `versions/mod.rs` (enum `VersionsCommands`) и в `commands/mod.rs` (enum `Commands`), обработайте в `handler.rs`.
+3. **Один файл — одно действие команды.** Не складывайте несколько несвязанных команд в один `mod.rs`. Если у `versions` появляется новое действие — добавьте `src/cli/commands/versions/<action>.rs`, зарегистрируйте его в `versions/mod.rs` (enum `VersionsCommands`) и в `commands/mod.rs` (enum `Commands`), обработайте в `handler.rs`. Затем добавьте его в `rml tui`, который умеет всё то же, что и CLI: см. `.agents/skills/tui-feature/SKILL.md`.
 
 4. **Аргументы — рядом с обработчиком.** Каждое действие определяет собственный `#[derive(Args)]`-struct в том же файле, что и функция `handle`/`handler`. Родительский `mod.rs` только объявляет `pub mod <action>;` и ссылается на `<action>::Args` из родительского enum-а.
 
@@ -340,7 +348,7 @@ CLI — тонкий слой над `rmlib`. `rml` не должен занов
 
     После этого `mkdocs build` / `mkdocs build --strict` / `mkdocs serve` запускаются из активированного `.venv`.
 
-14. **В `rml` нет тестов.** CLI — тонкая обёртка над `rmlib`; логика лаунчера (и её тесты) живёт в `rmlib`. `rml` проверяет только сборку: `cargo check` / `clippy` / `fmt`. Если вы добавляете в `rml` реальную бизнес-логику (чего вообще-то делать не стоит — см. правило 5), она должна идти с тестами. Логика интерфейса `src/tui/` тестируется в `src/tui/tests.rs` (`cargo test tui`); изменения состояния держите в `app.rs`, чтобы их можно было проверить.
+14. **В `rml` нет тестов.** CLI — тонкая обёртка над `rmlib`; логика лаунчера (и её тесты) живёт в `rmlib`. `rml` проверяет только сборку: `cargo check` / `clippy` / `fmt`. Если вы добавляете в `rml` реальную бизнес-логику (чего вообще-то делать не стоит — см. правило 5), она должна идти с тестами. Логика интерфейса `src/tui/` тестируется в `src/tui/tests/` (`cargo test tui`); изменения состояния держите в `app/`, чтобы их можно было проверить.
 
 15. **CI гоняет те же проверки.** На каждый Pull Request против `dev` или `main` файл `.github/workflows/ci.yml` запускает три джобы:
 

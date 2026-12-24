@@ -41,6 +41,45 @@ pub fn accounts() -> Outcome<Vec<AccountRow>> {
     Ok(rows)
 }
 
+/// The full address of a texture of the site.
+#[cfg(feature = "ely")]
+fn texture(url: Option<String>, slim: bool) -> Option<Source> {
+    let url = url?;
+    Some(Source::Skin {
+        url: match url.strip_prefix("//") {
+            Some(rest) => format!("https://{rest}"),
+            None => url.replacen("http://", "https://", 1),
+        },
+        slim,
+        outer: true,
+    })
+}
+
+/// The skin the account wears, if it wears one.
+#[cfg(feature = "ely")]
+async fn worn(
+    site: &rmlib::extra::ely::skins::ElySkins,
+    account: rmlib::extra::ely::skins::ElyAccount,
+) -> Option<SkinRow> {
+    let id = account.skin_id()?;
+    Some(match site.info(id).await {
+        Ok(skin) => SkinRow {
+            id,
+            slim: skin.is_slim,
+            tags: skin.tags.iter().map(|t| sanitize(t)).collect(),
+            wearers: skin.count_wearers,
+            views: skin.count_views_total,
+            icon: texture(skin.skin_url, skin.is_slim),
+        },
+        // Its page may be closed to others; the picture is known all the same
+        Err(_) => SkinRow {
+            id,
+            icon: texture(account.skin.and_then(|s| s.skin_url), false),
+            ..SkinRow::default()
+        },
+    })
+}
+
 /// Who is signed in to the site, if anybody.
 #[cfg(feature = "ely")]
 pub async fn site(offline: bool) -> Outcome<Option<SiteRow>> {
@@ -59,11 +98,13 @@ pub async fn site(offline: bool) -> Outcome<Option<SiteRow>> {
         row.problem = Some("not checked: this is an offline session".into());
         return Ok(Some(row));
     }
-    match ElySkins::new(session).whoami().await {
+    let site = ElySkins::new(session);
+    match site.whoami().await {
         Ok(account) => {
             row.icon = face(&account.nickname);
             row.nickname = sanitize(&account.nickname);
             row.id = Some(account.id);
+            row.skin = worn(&site, account).await;
         }
         Err(e) => row.problem = Some(error(e)),
     }
@@ -71,11 +112,16 @@ pub async fn site(offline: bool) -> Outcome<Option<SiteRow>> {
 }
 
 #[cfg(feature = "ely")]
-pub async fn skins(source: SkinSource, page: u32) -> Outcome<(Vec<SkinRow>, u32)> {
+pub async fn skins(
+    source: SkinSource,
+    page: u32,
+    words: Vec<std::ffi::OsString>,
+) -> Outcome<(Vec<SkinRow>, u32)> {
+    use crate::cli::commands::ely::filter_of;
     use rmlib::extra::ely::skins::{ElySkins, SkinFilter, resolve_session};
     let filter = SkinFilter {
         page,
-        ..SkinFilter::default()
+        ..filter_of(&words).unwrap_or_default()
     };
     let signed = || {
         resolve_session(None, None).map(ElySkins::new).map_err(|_| {
@@ -86,6 +132,11 @@ pub async fn skins(source: SkinSource, page: u32) -> Outcome<(Vec<SkinRow>, u32)
         SkinSource::Catalogue => ElySkins::anonymous().list(&filter).await,
         SkinSource::Mine => signed()?.mine(&filter).await,
         SkinSource::Stored => signed()?.stored(&filter).await,
+        SkinSource::Worn => {
+            let site = signed()?;
+            let account = site.whoami().await.map_err(error)?;
+            return Ok((worn(&site, account).await.into_iter().collect(), 1));
+        }
     }
     .map_err(error)?;
     let rows = found
@@ -97,13 +148,7 @@ pub async fn skins(source: SkinSource, page: u32) -> Outcome<(Vec<SkinRow>, u32)
             tags: s.tags.iter().map(|t| sanitize(t)).collect(),
             wearers: s.count_wearers,
             views: s.count_views_total,
-            icon: s.skin_url.map(|url| Source::Skin {
-                url: match url.strip_prefix("//") {
-                    Some(rest) => format!("https://{rest}"),
-                    None => url.replacen("http://", "https://", 1),
-                },
-                slim: s.is_slim,
-            }),
+            icon: texture(s.skin_url, s.is_slim),
         })
         .collect();
     Ok((rows, found.last.max(1)))

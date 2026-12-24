@@ -7,6 +7,7 @@ mod version;
 use std::path::PathBuf;
 
 use clap::Args;
+use clap_complete::engine::ArgValueCompleter;
 #[cfg(feature = "profiles")]
 use rmlib::extra::profiles::InstanceConfig;
 
@@ -54,7 +55,8 @@ pub struct RunArgs {
     #[arg(
         short,
         long,
-        help = "Amount of RAM allocated for JVM (e.g., 4G or 3500M)"
+        help = "Amount of RAM allocated for JVM (e.g., 4G or 3500M)",
+        add = ArgValueCompleter::new(crate::cli::completion::memory_sizes)
     )]
     pub ram: Option<String>,
 
@@ -94,7 +96,8 @@ pub struct RunArgs {
         conflicts_with = "no_profile",
         num_args = 0..=1,
         default_missing_value = "",
-        help = "Load a saved profile, optionally by name"
+        help = "Load a saved profile, optionally by name",
+        add = ArgValueCompleter::new(crate::cli::completion::profile_names)
     )]
     pub profile: Option<String>,
 
@@ -174,7 +177,8 @@ pub struct RunArgs {
         long,
         value_name = "JVM_ARGS",
         allow_hyphen_values = true,
-        help = "Additional JVM arguments; quote an argument with spaces"
+        help = "Additional JVM arguments; quote an argument with spaces",
+        add = ArgValueCompleter::new(crate::cli::completion::jvm_args)
     )]
     pub jvm_args: Option<String>,
 
@@ -182,7 +186,8 @@ pub struct RunArgs {
         long,
         value_name = "GAME_ARGS",
         allow_hyphen_values = true,
-        help = "Additional game arguments; quote an argument with spaces"
+        help = "Additional game arguments; quote an argument with spaces",
+        add = ArgValueCompleter::new(crate::cli::completion::game_args)
     )]
     pub game_args: Option<String>,
 

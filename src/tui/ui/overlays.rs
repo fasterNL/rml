@@ -2,14 +2,15 @@
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
-use ratatui::style::{Modifier, Style};
+use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Clear, Paragraph};
+use ratatui::widgets::{Block, Borders, Clear, Paragraph};
 
-use super::super::app::{CreateForm, LOADERS, List, Overlay, Page, ProjectView, Prompt, Row};
+use super::super::app::{DependencyRow, List, Overlay, Page, ProjectView, Prompt, ReleaseRow, Row};
 use super::super::form::{Field, Form, Kind, Value};
+use super::super::text::{Output, clean};
 use super::Ui;
-use super::theme::Tone;
+use super::theme::{Colors, Tone};
 use super::widgets::{Card, centered, column, cut, split_top, width, wrap};
 
 impl Ui<'_> {
@@ -21,7 +22,6 @@ impl Ui<'_> {
                 self.text(frame, inner, page);
             }
             Overlay::Confirm { lines, .. } => self.popup(frame, area, lines, Tone::Warn),
-            Overlay::Create(form) => self.create(frame, area, form),
             Overlay::Prompt { kind, input } => {
                 let (title, note) = match kind {
                     Prompt::Clone(source) => (format!("Copy {source}"), "Name of the copy"),
@@ -48,6 +48,45 @@ impl Ui<'_> {
                 let title = format!("Snapshots of {instance}");
                 self.choose(frame, area, &title, list, |row| row.label.clone());
             }
+            Overlay::Dependencies {
+                title,
+                list,
+                marked,
+            } => {
+                let inner = self.panel(frame, area, &format!("Dependencies of {title}"));
+                let inner = self.filter(frame, inner, list);
+                if self.nothing(frame, inner, list, "Nothing here", "") {
+                    return;
+                }
+                let card = |row| {
+                    let row: &DependencyRow = row;
+                    let mut right = Vec::new();
+                    if row.installed {
+                        right.push(self.theme.badge("installed", Tone::Quiet));
+                    }
+                    if marked.contains(&row.hit.id) {
+                        right.push(self.theme.badge("chosen", Tone::Accent));
+                    }
+                    Card {
+                        icon: row.hit.icon.as_ref(),
+                        title: row.hit.title.clone(),
+                        right,
+                        sub: row.hit.description.clone(),
+                        off: row.installed,
+                        ..Card::default()
+                    }
+                };
+                self.cards_in_sections(frame, inner, list, card, |row| match row.kind.as_str() {
+                    "required" => "Required, installed along with it",
+                    "optional" => "Optional",
+                    "incompatible" => "Does not work with",
+                    _ => "Included",
+                });
+            }
+            Overlay::Releases { hit, list } => {
+                let title = format!("Versions of {}", hit.title);
+                self.releases(frame, area, &title, list);
+            }
             Overlay::Backups { world, list, .. } => {
                 let title = format!("Backups of {world}");
                 self.choose(frame, area, &title, list, |row| row.label.clone());
@@ -67,6 +106,7 @@ impl Ui<'_> {
             Overlay::Form(form) => self.form(frame, area, form, "Command"),
             Overlay::Filters(form) => self.form(frame, area, form, "Filters"),
             Overlay::Console => self.console(frame, area),
+            Overlay::Terminal => self.terminal(frame, area),
         }
     }
 
@@ -118,60 +158,28 @@ impl Ui<'_> {
         });
     }
 
-    fn create(&self, frame: &mut Frame, area: Rect, form: &CreateForm) {
-        let inner = self.dialog(frame, area, 62, 8, "New instance");
-        let room = usize::from(inner.width).saturating_sub(18);
-        let field = |i: usize, label: &str, value: Line<'static>, empty: bool, note: &str| {
-            let active = form.field == i;
-            let style = if active {
-                self.theme.strong(Tone::Accent)
-            } else {
-                Style::new()
-            };
-            let mark = if active { "▌ " } else { "  " };
-            let mut spans = vec![Span::styled(format!("{mark}{}", column(label, 16)), style)];
-            if empty && !active {
-                spans.push(Span::styled(note.to_string(), self.theme.dim()));
-            } else {
-                spans.extend(value.spans);
-            }
-            Line::from(spans)
-        };
-        let text = |i: usize, input| self.input(input, form.field == i, room);
-        let loader = LOADERS[form.loader.min(LOADERS.len() - 1)];
-        let loader = Line::from(vec![
-            Span::styled("‹ ", self.theme.dim()),
-            Span::raw(loader),
-            Span::styled(" ›", self.theme.dim()),
-        ]);
-        let mut lines = vec![
-            field(
-                0,
-                "Name",
-                text(0, &form.name),
-                form.name.is_empty(),
-                "required",
-            ),
-            field(
-                1,
-                "Minecraft",
-                text(1, &form.version),
-                form.version.is_empty(),
-                "required, e.g. 1.21.1",
-            ),
-            field(2, "Loader", loader, false, ""),
-            field(
-                3,
-                "Loader version",
-                text(3, &form.loader_version),
-                form.loader_version.is_empty(),
-                "latest",
-            ),
-        ];
-        if inner.height > 5 {
-            lines.insert(0, Line::default());
+    fn releases(&self, frame: &mut Frame, area: Rect, title: &str, list: &List<ReleaseRow>) {
+        let filter = u16::from(list.editing || !list.query.is_empty());
+        let high = u16::try_from(list.total()).unwrap_or(u16::MAX);
+        let high = high.saturating_add(2 + filter).min(24);
+        let inner = self.dialog(frame, area, 84, high, title);
+        let inner = self.filter(frame, inner, list);
+        if self.nothing(frame, inner, list, "Nothing here", "") {
+            return;
         }
-        frame.render_widget(Paragraph::new(lines), inner);
+        self.cards_one(frame, inner, list, |row| Card {
+            title: row.number.clone(),
+            note: format!("{} · {} · {}", row.date, row.games, row.loaders),
+            right: vec![self.theme.badge(
+                &row.channel,
+                match row.channel.as_str() {
+                    "release" => Tone::Accent,
+                    "beta" => Tone::Info,
+                    _ => Tone::Warn,
+                },
+            )],
+            ..Card::default()
+        });
     }
 
     fn project(&self, frame: &mut Frame, area: Rect, view: &ProjectView) {
@@ -245,7 +253,15 @@ impl Ui<'_> {
     }
 
     fn form(&self, frame: &mut Frame, area: Rect, form: &Form, kind: &str) {
-        let title = format!("{kind} · rml {}", form.spec.title());
+        let mut title = match form.spec.title().as_str() {
+            "instance create" => "New instance".to_string(),
+            command => format!("{kind} · rml {command}"),
+        };
+        // Says that there is more than fits
+        let count = form.spec.fields.len();
+        if count > 1 {
+            title = format!("{title} · argument {}/{count}", form.at + 1);
+        }
         let inner = self.panel(frame, area, &title);
         let room = usize::from(inner.width.saturating_sub(2));
         // The command line and what clap says about it
@@ -267,10 +283,19 @@ impl Ui<'_> {
                 Span::raw(line),
             ]));
         }
+        // Beside the arguments, or below them where that is too narrow
+        let beside = inner.width >= 70;
         let mut help: Vec<Line> = Vec::new();
+        let help_room = if beside {
+            usize::from(inner.width * 2 / 5).saturating_sub(2)
+        } else {
+            room
+        };
         if let Some(field) = form.spec.fields.get(form.at) {
-            help.extend(self.field_help(form, field, room));
-            help.truncate(if inner.height > 14 { 4 } else { 1 });
+            help.extend(self.field_help(form, field, help_room));
+            if !beside {
+                help.truncate(if inner.height > 14 { 3 } else { 1 });
+            }
         } else {
             help.push(Line::styled(
                 "This command takes no arguments",
@@ -278,9 +303,28 @@ impl Ui<'_> {
             ));
         }
         let foot_rows = u16::try_from(foot.len()).unwrap_or(1);
-        let help_rows = if inner.height > 14 { 4 } else { 1 };
-        let fields_rows = inner.height.saturating_sub(foot_rows + help_rows + 2);
-        let [fields, rest] = split_top(inner, fields_rows.max(1));
+        let help_rows = match (beside, inner.height) {
+            (true, _) => 0,
+            (false, 15..) => 7,
+            (false, _) => 1,
+        };
+        let rules = if beside { 1 } else { 2 };
+        let fields_rows = inner.height.saturating_sub(foot_rows + help_rows + rules);
+        let [mut fields, rest] = split_top(inner, fields_rows.max(1));
+        if beside {
+            let side = Rect {
+                x: fields.right() - inner.width * 2 / 5,
+                width: inner.width * 2 / 5,
+                ..fields
+            };
+            fields.width -= side.width;
+            let block = Block::new()
+                .borders(Borders::LEFT)
+                .border_style(self.theme.border());
+            let at = block.inner(side);
+            frame.render_widget(block, side);
+            self.suggestions(frame, at, form, std::mem::take(&mut help));
+        }
         self.fields(frame, fields, form);
         let [rule, rest] = split_top(rest, 1);
         let line = "─".repeat(usize::from(rule.width));
@@ -293,11 +337,63 @@ impl Ui<'_> {
             width: r.width.saturating_sub(2),
             ..r
         };
-        let [help_at, rest] = split_top(rest, help_rows);
-        frame.render_widget(Paragraph::new(help), pad(help_at));
-        let [rule, rest] = split_top(rest, 1);
+        let mut rest = rest;
+        let mut rule = rule;
+        if !beside {
+            let [help_at, below] = split_top(rest, help_rows);
+            self.suggestions(frame, help_at, form, help);
+            [rule, rest] = split_top(below, 1);
+        }
         frame.render_widget(Paragraph::new(line).style(self.theme.border()), rule);
         frame.render_widget(Paragraph::new(foot), pad(rest));
+    }
+
+    /// What the active argument is, and what it can be.
+    fn suggestions(&self, frame: &mut Frame, area: Rect, form: &Form, help: Vec<Line>) {
+        let area = Rect {
+            x: area.x + 1,
+            width: area.width.saturating_sub(2),
+            ..area
+        };
+        let mut lines = help;
+        let (found, chosen) = form.suggestions();
+        let height = usize::from(area.height);
+        if found.is_empty() {
+            if form.suggest.waiting && lines.len() + 1 < height {
+                let text = format!("{} looking for suggestions", self.spinner());
+                lines.push(Line::styled(text, self.theme.dim()));
+            }
+        } else if lines.len() + 1 < height {
+            if lines.len() + 4 < height {
+                lines.push(Line::default());
+            }
+            let fits = height - lines.len();
+            let room = usize::from(area.width).saturating_sub(2);
+            let top = chosen
+                .unwrap_or(0)
+                .saturating_sub(fits / 2)
+                .min(found.len().saturating_sub(fits));
+            let widest = found.iter().skip(top).take(fits).map(|c| width(&c.value));
+            let wide = widest.max().unwrap_or(0).min(room);
+            for (at, candidate) in found.iter().enumerate().skip(top).take(fits) {
+                let (mark, style) = if Some(at) == chosen {
+                    ("› ", self.theme.strong(Tone::Accent))
+                } else {
+                    ("  ", Style::new())
+                };
+                let mut spans = vec![
+                    Span::styled(mark, style),
+                    Span::styled(column(&candidate.value, wide), style),
+                ];
+                let left = room.saturating_sub(wide + 2);
+                if left > 3 && !candidate.help.is_empty() {
+                    let help = cut(&candidate.help, left);
+                    spans.push(Span::styled(format!("  {help}"), self.theme.dim()));
+                }
+                lines.push(Line::from(spans));
+            }
+        }
+        frame.render_widget(Paragraph::new(lines), area);
     }
 
     fn field_help(&self, form: &Form, field: &Field, room: usize) -> Vec<Line<'static>> {
@@ -450,6 +546,107 @@ impl Ui<'_> {
         self.input_text((&hidden.0, &hidden.1), active, room).spans
     }
 
+    /// Without borders at the sides, so that a long address can be copied.
+    fn terminal(&self, frame: &mut Frame, area: Rect) {
+        let Some(terminal) = &self.app.terminal else {
+            return;
+        };
+        let screen = terminal.parser.screen();
+        let mut state = match &terminal.outcome {
+            None => Span::styled(
+                format!(" {} running ", self.spinner()),
+                self.theme.tone(Tone::Info),
+            ),
+            Some(Ok(text)) => Span::styled(format!(" ✓ {text} "), self.theme.strong(Tone::Accent)),
+            Some(Err(_)) => Span::styled(" ✗ failed ", self.theme.strong(Tone::Bad)),
+        };
+        if screen.scrollback() > 0 {
+            state = Span::styled(
+                format!(" {} rows back ", screen.scrollback()),
+                self.theme.tone(Tone::Warn),
+            );
+        }
+        let room = usize::from(area.width).saturating_sub(state.width() + 6);
+        let title = Line::from(vec![
+            Span::raw(" "),
+            Span::styled("$ ", self.theme.strong(Tone::Accent)),
+            Span::raw(cut(&terminal.title, room)),
+            Span::raw(" "),
+        ]);
+        let block = Block::new()
+            .borders(Borders::TOP)
+            .border_style(self.theme.border())
+            .title(title)
+            .title(Line::from(state).right_aligned());
+        let inner = block.inner(area);
+        frame.render_widget(block, area);
+        let (rows, columns) = screen.size();
+        let cursor = (terminal.running() && !screen.hide_cursor() && screen.scrollback() == 0)
+            .then(|| screen.cursor_position());
+        for row in 0..rows.get().min(inner.height) {
+            let mut spans: Vec<Span> = Vec::new();
+            for column in 0..columns.get().min(inner.width) {
+                let Some(cell) = screen.cell(row, column) else {
+                    break;
+                };
+                if cell.is_wide_continuation() {
+                    continue;
+                }
+                let mut style = self.cell_style(cell);
+                if cursor == Some((row, column)) {
+                    style = style.add_modifier(Modifier::REVERSED);
+                }
+                let text = match cell.contents() {
+                    "" => " ",
+                    text => text,
+                };
+                match spans.last_mut() {
+                    Some(last) if last.style == style => last.content.to_mut().push_str(text),
+                    _ => spans.push(Span::styled(text.to_string(), style)),
+                }
+            }
+            if terminal.mask {
+                let text: String = spans.iter().map(|s| s.content.as_ref()).collect();
+                let text = text.trim_end();
+                let safe = clean(text);
+                if safe != text {
+                    spans = vec![Span::raw(safe)];
+                }
+            }
+            let at = Rect {
+                y: inner.y + row,
+                height: 1,
+                ..inner
+            };
+            frame.render_widget(Paragraph::new(Line::from(spans)), at);
+        }
+    }
+
+    fn cell_style(&self, cell: &vt100::Cell) -> Style {
+        let color = |color| match color {
+            vt100::Color::Default => None,
+            vt100::Color::Idx(index) => Some(Color::Indexed(index)),
+            vt100::Color::Rgb(r, g, b) => Some(Color::Rgb(r, g, b)),
+        };
+        let mut style = Style::new();
+        if self.theme.colors != Colors::None {
+            style.fg = color(cell.fgcolor());
+            style.bg = color(cell.bgcolor());
+        }
+        for (on, modifier) in [
+            (cell.bold(), Modifier::BOLD),
+            (cell.dim(), Modifier::DIM),
+            (cell.italic(), Modifier::ITALIC),
+            (cell.underline(), Modifier::UNDERLINED),
+            (cell.inverse(), Modifier::REVERSED),
+        ] {
+            if on {
+                style = style.add_modifier(modifier);
+            }
+        }
+        style
+    }
+
     fn console(&self, frame: &mut Frame, area: Rect) {
         let console = &self.app.console;
         let state = match &console.outcome {
@@ -510,7 +707,8 @@ impl Ui<'_> {
     }
 
     /// A line of a program: columns are kept, so it is cut only at the edge.
-    fn output(&self, line: &str, room: usize) -> Vec<Line<'static>> {
+    fn output(&self, output: &Output, room: usize) -> Vec<Line<'static>> {
+        let line = output.text.as_str();
         let lower = line.trim_start().to_lowercase();
         let style = if lower.starts_with("!err")
             || lower.starts_with("error")
@@ -524,23 +722,34 @@ impl Ui<'_> {
         } else {
             Style::new()
         };
+        let own = self.theme.colors != Colors::None && !output.styles.is_empty();
+        let mut styles = output.styles.iter().peekable();
+        let mut style = if own { Style::new() } else { style };
         let mut lines = Vec::new();
-        let mut row = String::new();
+        let mut row: Vec<Span> = Vec::new();
         let mut used = 0;
-        for c in line.chars() {
-            let wide = width(c.encode_utf8(&mut [0; 4]));
+        for (at, c) in line.char_indices() {
+            while let Some((_, next)) = styles.next_if(|s| own && s.0 <= at) {
+                style = *next;
+            }
+            let mut text = [0; 4];
+            let text = c.encode_utf8(&mut text);
+            let wide = width(text);
             if used + wide > room.max(1) && used > 0 {
-                lines.push(Line::styled(std::mem::take(&mut row), style));
+                lines.push(Line::from(std::mem::take(&mut row)));
                 used = 0;
                 // A very long line is not worth a whole screen of work
                 if lines.len() > 200 {
                     break;
                 }
             }
-            row.push(c);
+            match row.last_mut() {
+                Some(last) if last.style == style => last.content.to_mut().push(c),
+                _ => row.push(Span::styled(text.to_string(), style)),
+            }
             used += wide;
         }
-        lines.push(Line::styled(row, style));
+        lines.push(Line::from(row));
         lines
     }
 }

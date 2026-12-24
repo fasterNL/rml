@@ -2,12 +2,15 @@
 
 use rmlib::extra::instances::Instances;
 use rmlib::extra::modrinth::{
-    ProjectType, SearchIndex, SearchOptions, SideSupport, VersionFilters, download_to_sha512,
-    project, search, version,
+    ProjectType, SearchIndex, SearchOptions, SideSupport, Version, VersionFilters,
+    download_to_sha512, hash, project, search, version,
 };
 use tokio::sync::mpsc::UnboundedSender;
 
-use super::super::app::{Hit, Outcome, Page, ProjectView, Reply, SearchRequest};
+use super::super::app::{
+    DependencyRequest, DependencyRow, Hit, Outcome, Page, ProjectView, ReleaseRow, Reply,
+    SearchRequest,
+};
 use super::super::images::Source;
 use super::super::text::{clean, clean_lines};
 use super::error;
@@ -144,7 +147,20 @@ pub async fn details(id: &str) -> Outcome<ProjectView> {
 /// A description without the pictures and HTML of a web page.
 pub fn plain(lines: &[String]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
+    let mut code = false;
     for line in lines {
+        let trimmed = line.trim();
+        code ^= trimmed.starts_with("```");
+        if !code && (is_rule(trimmed) || trimmed.to_ascii_lowercase().starts_with("<hr")) {
+            // Right below a text it makes that a heading
+            match out.last_mut() {
+                Some(above) if trimmed.starts_with('-') && is_text(above) => {
+                    *above = format!("## {}", above.trim());
+                }
+                _ => out.push("---".into()),
+            }
+            continue;
+        }
         let mut text = String::new();
         let mut rest = line.as_str();
         while let Some(start) = rest.find('<') {
@@ -171,6 +187,25 @@ pub fn plain(lines: &[String]) -> Vec<String> {
         out.push(text.trim_end().to_string());
     }
     out
+}
+
+/// Whether the line is a line across the page in Markdown.
+pub fn is_rule(line: &str) -> bool {
+    let mut marks = line.chars().filter(|c| !c.is_whitespace());
+    let Some(first) = marks.next().filter(|c| "-*_".contains(*c)) else {
+        return false;
+    };
+    let mut more = 0;
+    marks.all(|c| {
+        more += 1;
+        c == first
+    }) && more >= 2
+}
+
+/// Plain text, not a heading, list, quote or table.
+fn is_text(line: &str) -> bool {
+    let line = line.trim_start();
+    !line.is_empty() && !is_rule(line) && !line.starts_with(['#', '-', '*', '>', '|', '`'])
 }
 
 /// `[text](address)` as the text, and `![text](address)` as nothing.
@@ -211,33 +246,142 @@ fn links(text: &str) -> String {
     out
 }
 
-/// The newest release of a modpack as a new instance.
+/// The versions of a project that fit, the newest first.
+pub async fn releases(id: &str, game: &str, loader: &str) -> Outcome<Vec<ReleaseRow>> {
+    let wanted = |text| Some(some(text)).filter(|v| !v.is_empty());
+    let filters = VersionFilters {
+        game_versions: wanted(game),
+        loaders: wanted(loader),
+        ..VersionFilters::default()
+    };
+    let mut versions = version::get_project_versions(id, &filters)
+        .await
+        .map_err(error)?;
+    if versions.is_empty() {
+        let fits = [game, loader].join(" ");
+        return Err(match fits.trim() {
+            "" => "this project has no versions".into(),
+            fits => format!("no version of this project is for {fits}"),
+        });
+    }
+    versions.sort_by(|a, b| b.date_published.cmp(&a.date_published));
+    let row = |v: Version| ReleaseRow {
+        games: clean(&match (v.game_versions.first(), v.game_versions.last()) {
+            (Some(old), Some(new)) if old != new => format!("{old} – {new}"),
+            (Some(only), _) => only.clone(),
+            _ => String::new(),
+        }),
+        loaders: clean(&v.loaders.join(", ")),
+        number: clean(&v.version_number),
+        channel: clean(&v.version_type),
+        date: clean(v.date_published.get(..10).unwrap_or("")),
+        id: v.id,
+    };
+    Ok(versions.into_iter().map(row).collect())
+}
+
+/// The projects of the mods in a game directory.
+async fn present(dir: &std::path::Path) -> Vec<String> {
+    let mods = dir.join("mods");
+    let hashes = tokio::task::spawn_blocking(move || {
+        let entries = std::fs::read_dir(mods).into_iter().flatten().flatten();
+        let is_jar = |name: &str| name.ends_with(".jar") || name.ends_with(".jar.disabled");
+        entries
+            .filter(|e| is_jar(&e.file_name().to_string_lossy()))
+            .filter_map(|e| hash::sha1_file(&e.path()).ok())
+            .collect::<Vec<String>>()
+    });
+    let hashes = hashes.await.unwrap_or_default();
+    let mut found = Vec::new();
+    for batch in hashes.chunks(500) {
+        let batch: Vec<&str> = batch.iter().map(String::as_str).collect();
+        // Only a mark: without it the plan still says what is there
+        if let Ok(known) = version::versions_from_hashes(&batch).await {
+            found.extend(known.into_values().map(|v| v.project_id));
+        }
+    }
+    found
+}
+
+/// What a version of a project names as its dependencies.
+pub async fn dependencies(request: &DependencyRequest) -> Outcome<(String, Vec<DependencyRow>)> {
+    let id = match &request.version {
+        Some(id) => id.clone(),
+        None => {
+            let all = releases(&request.project.id, &request.game, &request.loader).await?;
+            let release = all.iter().find(|r| r.channel == "release");
+            release
+                .or(all.first())
+                .map(|r| r.id.clone())
+                .unwrap_or_default()
+        }
+    };
+    let chosen = version::get_version(&id).await.map_err(error)?;
+    let title = clean(&format!(
+        "{} {}",
+        request.project.title, chosen.version_number
+    ));
+    let mut named = Vec::new();
+    for dependency in chosen.dependencies {
+        let project = match (&dependency.project_id, &dependency.version_id) {
+            (Some(project), _) => Some(project.clone()),
+            (None, Some(id)) => version::get_version(id).await.ok().map(|v| v.project_id),
+            (None, None) => None,
+        };
+        named.push((project, dependency));
+    }
+    let ids: Vec<String> = named.iter().filter_map(|n| n.0.clone()).collect();
+    let (projects, present) = if ids.is_empty() {
+        (Vec::new(), Vec::new())
+    } else {
+        let (projects, present) = tokio::join!(project::get_projects(&ids), present(&request.dir));
+        (projects.map_err(error)?, present)
+    };
+    let mut rows: Vec<DependencyRow> = Vec::new();
+    for (id, dependency) in named {
+        let known = projects.iter().find(|p| Some(&p.id) == id.as_ref());
+        let hit = match known {
+            Some(p) => Hit {
+                id: p.id.clone(),
+                kind: clean(&p.project_type),
+                title: clean(&p.title),
+                description: clean(&p.description),
+                icon: p
+                    .icon_url
+                    .clone()
+                    .filter(|u| !u.is_empty())
+                    .map(Source::Url),
+                ..Hit::default()
+            },
+            None => Hit {
+                title: clean(&dependency.file_name.or(id).unwrap_or_default()),
+                description: "not on Modrinth".into(),
+                ..Hit::default()
+            },
+        };
+        if !hit.title.is_empty() && !rows.iter().any(|r| r.hit.title == hit.title) {
+            rows.push(DependencyRow {
+                installed: present.contains(&hit.id),
+                kind: clean(&dependency.dependency_type),
+                hit,
+            });
+        }
+    }
+    let order = ["required", "optional", "incompatible"];
+    rows.sort_by_key(|r| order.iter().position(|k| *k == r.kind).unwrap_or(9));
+    Ok((title, rows))
+}
+
+/// A version of a modpack as a new instance.
 pub async fn install_pack(
     instances: Instances,
-    id: &str,
-    game_version: &str,
+    version: &str,
     replies: UnboundedSender<Reply>,
 ) -> Outcome<String> {
     let say = |text: String| {
         let _ = replies.send(Reply::Progress(text));
     };
-    say("looking for the newest release".into());
-    let filters = VersionFilters {
-        game_versions: Some(some(game_version)).filter(|v| !v.is_empty()),
-        ..VersionFilters::default()
-    };
-    let versions = version::get_project_versions(id, &filters)
-        .await
-        .map_err(error)?;
-    // Packs that never had a release still have something to offer
-    let chosen = versions
-        .iter()
-        .find(|v| v.is_release())
-        .or_else(|| versions.first())
-        .ok_or_else(|| match game_version {
-            "" => "this modpack has no versions".to_string(),
-            version => format!("no version of this modpack is for Minecraft {version}"),
-        })?;
+    let chosen = version::get_version(version).await.map_err(error)?;
     let file = chosen.primary_file().ok_or("this version has no file")?;
     let hash = file.hashes.sha512.as_deref();
     let hash = hash.ok_or("this file has no SHA-512 to check it with")?;

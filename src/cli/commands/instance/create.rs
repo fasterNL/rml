@@ -41,7 +41,9 @@ pub struct CreateArgs {
     )]
     pub neoforge: Option<String>,
 
-    #[arg(short, long, help = "Memory for the JVM (e.g., 4G)")]
+    #[arg(short, long, help = "Memory for the JVM (e.g., 4G)",
+        add = ArgValueCompleter::new(crate::cli::completion::memory_sizes)
+    )]
     pub ram: Option<String>,
 
     #[arg(
@@ -57,21 +59,28 @@ pub struct CreateArgs {
         long,
         value_name = "NAME",
         conflicts_with = "username",
-        help = "Play with this saved account profile"
+        help = "Play with this saved account profile",
+        add = ArgValueCompleter::new(crate::cli::completion::profile_names)
     )]
     pub profile: Option<String>,
 
-    #[arg(short, long, help = "Offline player nickname")]
+    #[arg(short, long, help = "Offline player nickname",
+        add = ArgValueCompleter::new(crate::cli::completion::nicknames)
+    )]
     pub username: Option<String>,
 
     #[cfg(feature = "ely")]
     #[arg(short, long, help = "Use Ely.by (and its profile with --profile)")]
     pub ely: bool,
 
-    #[arg(long, allow_hyphen_values = true, help = "Additional JVM arguments")]
+    #[arg(long, allow_hyphen_values = true, help = "Additional JVM arguments",
+        add = ArgValueCompleter::new(crate::cli::completion::jvm_args)
+    )]
     pub jvm_args: Option<String>,
 
-    #[arg(long, allow_hyphen_values = true, help = "Additional game arguments")]
+    #[arg(long, allow_hyphen_values = true, help = "Additional game arguments",
+        add = ArgValueCompleter::new(crate::cli::completion::game_args)
+    )]
     pub game_args: Option<String>,
 
     #[cfg(feature = "resman-worlds")]
@@ -89,7 +98,8 @@ pub struct CreateArgs {
         long,
         value_name = "COMMAND",
         allow_hyphen_values = true,
-        help = "Command to start Java with, e.g. \"gamemoderun mangohud\""
+        help = "Command to start Java with, e.g. \"gamemoderun mangohud\"",
+        add = ArgValueCompleter::new(crate::cli::completion::wrappers)
     )]
     pub wrapper: Option<String>,
 
@@ -97,9 +107,13 @@ pub struct CreateArgs {
         long,
         value_name = "KEY=VALUE",
         value_parser = crate::cli::commands::launch_args::parse_env,
-        help = "Set a variable for the game; may be repeated"
+        help = "Set a variable for the game; may be repeated",
+        add = ArgValueCompleter::new(crate::cli::completion::variables)
     )]
     pub env: Vec<(String, String)>,
+
+    #[command(flatten)]
+    pub stored: super::stored::StoredArgs,
 }
 
 pub fn handle(args: CreateArgs) {
@@ -116,7 +130,7 @@ pub fn handle(args: CreateArgs) {
     #[cfg(not(feature = "ely"))]
     let ely = None;
 
-    let config = InstanceConfig {
+    let mut config = InstanceConfig {
         version_id: Some(args.version_id),
         fabric,
         neoforge,
@@ -130,11 +144,12 @@ pub fn handle(args: CreateArgs) {
         ..Default::default()
     };
     let instances = super::instances();
-    let settings = rmlib::extra::instances::LaunchSettings {
+    let mut settings = rmlib::extra::instances::LaunchSettings {
         wrapper: args.wrapper.filter(|w| !w.trim().is_empty()),
         env: args.env.into_iter().collect(),
         ..Default::default()
     };
+    args.stored.store(&mut config, &mut settings);
     // Checked before anything is created
     settings
         .apply(&mut Default::default())

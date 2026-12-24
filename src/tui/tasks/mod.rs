@@ -8,6 +8,7 @@ mod library;
 mod logs;
 mod modrinth;
 mod settings;
+pub mod suggest;
 mod versions;
 
 use std::path::{Path, PathBuf};
@@ -24,6 +25,7 @@ use super::text::clean;
 pub use library::short;
 #[cfg(test)]
 pub use logs::read_tail;
+pub use modrinth::is_rule;
 #[cfg(test)]
 pub use modrinth::plain;
 #[cfg(test)]
@@ -37,9 +39,12 @@ pub struct Tasks {
     replies: UnboundedSender<Reply>,
     fetch: Option<AbortHandle>,
     search: Option<AbortHandle>,
+    suggest: Option<AbortHandle>,
     job: Option<JoinHandle<()>>,
     /// Tells the running command to end.
     stop: Option<watch::Sender<bool>>,
+    #[cfg(unix)]
+    interactive: Option<command::Interactive>,
 }
 
 fn error(e: impl std::fmt::Display) -> String {
@@ -84,8 +89,11 @@ impl Tasks {
             replies,
             fetch: None,
             search: None,
+            suggest: None,
             job: None,
             stop: None,
+            #[cfg(unix)]
+            interactive: None,
         }
     }
 
@@ -101,6 +109,15 @@ impl Tasks {
     /// The change still being made, to wait for before leaving.
     pub fn running_job(&mut self) -> Option<JoinHandle<()>> {
         self.job.take().filter(|job| !job.is_finished())
+    }
+
+    /// Whether the job is a program in a terminal: it is ended, not waited for.
+    pub fn in_terminal(&self) -> bool {
+        #[cfg(unix)]
+        let open = self.interactive.is_some();
+        #[cfg(not(unix))]
+        let open = false;
+        open && self.job.as_ref().is_some_and(|job| !job.is_finished())
     }
 
     /// Ends the command that runs in the background, if one does.
@@ -199,7 +216,27 @@ impl Tasks {
                     task.abort();
                 }
             }
-            Effect::Exec(invocation) => self.exec(invocation),
+            Effect::Exec(invocation) => {
+                #[cfg(unix)]
+                {
+                    self.interactive = None;
+                }
+                self.exec(invocation)
+            }
+            #[cfg(unix)]
+            Effect::Type(bytes) => {
+                if let Some(open) = &self.interactive {
+                    open.send(bytes);
+                }
+            }
+            #[cfg(unix)]
+            Effect::Resize(size) => {
+                if let Some(open) = &self.interactive {
+                    open.resize(size);
+                }
+            }
+            #[cfg(not(unix))]
+            Effect::Type(_) | Effect::Resize(_) => {}
             Effect::StopExec => {
                 self.stop_command();
             }
@@ -239,14 +276,14 @@ impl Tasks {
             }
             #[cfg(not(feature = "resman-worlds"))]
             Effect::BackupWorld(..) | Effect::LoadBackups(..) | Effect::RestoreWorld { .. } => {}
-            Effect::Create {
-                name,
-                version,
-                loader,
-                loader_version,
-            } => self.instance_job(move |i| {
-                instances::create(i, &name, version, loader, loader_version)
-            }),
+            Effect::Suggest(n, ask) => {
+                if let Some(before) = self.suggest.take() {
+                    before.abort();
+                }
+                let work = async move { Ok(suggest::find(*ask).await) };
+                let reply = move |found: Outcome<_>| Reply::Suggested(n, found.unwrap_or_default());
+                self.suggest = Some(self.online(reply, work));
+            }
             Effect::Clone(source, name) => self.instance_job(move |i| {
                 i.clone_instance(&source, &name).map_err(error)?;
                 Ok(format!("copied {source} to {name}"))
@@ -282,10 +319,27 @@ impl Tasks {
                     instances::plan_upgrade(instances()?, &name).await
                 });
             }
-            Effect::PlanInstall(n, name, id) => {
+            Effect::Releases(n, hit, game, loader) => {
+                self.fetch(move |r| Reply::Releases(n, r), async move {
+                    let rows = modrinth::releases(&hit.id, &game, &loader).await?;
+                    Ok((hit, rows))
+                });
+            }
+            Effect::Dependencies(n, request) => {
+                self.fetch(move |r| Reply::Dependencies(n, r), async move {
+                    modrinth::dependencies(&request).await
+                });
+            }
+            Effect::PlanInstalls(n, name, projects) => {
                 let instances = self.instances();
                 self.fetch(move |r| Reply::Plan(n, r), async move {
-                    instances::plan_install(instances()?, &name, &id).await
+                    instances::plan_installs(instances()?, &name, &projects).await
+                });
+            }
+            Effect::PlanInstall(n, name, project, version) => {
+                let instances = self.instances();
+                self.fetch(move |r| Reply::Plan(n, r), async move {
+                    instances::plan_install(instances()?, &name, &project, &version).await
                 });
             }
             Effect::Apply(None) => {}
@@ -293,10 +347,10 @@ impl Tasks {
                 let (instances, replies) = (self.instances(), self.replies.clone());
                 self.long_job(async move { instances::apply(instances()?, &plan, replies).await });
             }
-            Effect::InstallPack(id, version) => {
+            Effect::InstallPack(version) => {
                 let (instances, replies) = (self.instances(), self.replies.clone());
                 self.long_job(async move {
-                    modrinth::install_pack(instances()?, &id, &version, replies).await
+                    modrinth::install_pack(instances()?, &version, replies).await
                 });
             }
             Effect::Search(n, request) => {
@@ -327,8 +381,9 @@ impl Tasks {
                 self.read(move |r| Reply::Accounts(n, r), accounts::accounts)
             }
             #[cfg(feature = "ely")]
-            Effect::LoadSkins(n, source, page) => {
-                self.online(move |r| Reply::Skins(n, r), accounts::skins(source, page));
+            Effect::LoadSkins(n, source, page, words) => {
+                let found = accounts::skins(source, page, words);
+                self.online(move |r| Reply::Skins(n, r), found);
             }
             #[cfg(not(feature = "ely"))]
             Effect::LoadSkins(..) | Effect::LoadSite(..) => {}

@@ -47,7 +47,7 @@ impl App {
         }
         args.extend(rest);
         let invocation = Invocation::new(args).on_terminal();
-        vec![Effect::Terminal(invocation, target.name)]
+        self.open_terminal(invocation, target.name)
     }
 
     /// Everything `rml run` takes.
@@ -135,8 +135,7 @@ impl App {
         match key.code {
             KeyCode::Char('R') => return vec![self.load_library()],
             KeyCode::Char('n') => {
-                self.overlay = Overlay::Create(CreateForm::default());
-                return Vec::new();
+                return self.open_form("instance create", &[]);
             }
             KeyCode::Char('a') => {
                 self.overlay = Overlay::Prompt {
@@ -178,6 +177,10 @@ impl App {
                 }
                 return Vec::new();
             }
+            KeyCode::Char('i') => {
+                self.show_details();
+                return Vec::new();
+            }
             KeyCode::Char('c' | 's' | 'r' | 'e') if target.kind != TargetKind::Instance => {
                 self.info("only instances have this; n makes one");
                 return Vec::new();
@@ -205,6 +208,14 @@ impl App {
             }
             _ => Vec::new(),
         }
+    }
+
+    /// All details of the selection: beside the list there may be no room for them.
+    fn show_details(&mut self) {
+        let Some(row) = self.selected() else { return };
+        let line = |(label, value): &(&str, String)| format!("{label}: {value}");
+        let lines = row.details.iter().map(line).collect();
+        self.overlay = Overlay::Help(Page::new(row.target.name.clone(), lines));
     }
 
     pub(super) fn confirm_version_removal(&mut self, id: &str) {

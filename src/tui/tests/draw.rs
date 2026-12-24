@@ -94,6 +94,11 @@ fn the_two_logins_are_told_apart() {
     let row = SiteRow {
         nickname: "Alex".into(),
         id: Some(7),
+        skin: Some(SkinRow {
+            id: 4242,
+            tags: vec!["fox".into()],
+            ..SkinRow::default()
+        }),
         ..SiteRow::default()
     };
     let signed = text(&mut site(Some(row)), 120, 30);
@@ -101,6 +106,58 @@ fn the_two_logins_are_told_apart() {
         signed.contains("Alex") && signed.contains("signed in"),
         "{signed}"
     );
+    assert!(signed.contains("skin #4242, fox"), "{signed}");
+}
+
+#[cfg(feature = "ely")]
+#[test]
+fn the_worn_skin_has_a_key() {
+    let mut app = site(None);
+    app.on_key(KeyCode::Right.into());
+    let effects = app.on_key(KeyCode::Char('w').into());
+    let [Effect::LoadSkins(n, SkinSource::Worn, 1, _)] = effects[..] else {
+        panic!("{effects:?}");
+    };
+    app.on_reply(Reply::Skins(n, Ok((Vec::new(), 1))));
+    let out = text(&mut app, 120, 30);
+    assert!(
+        out.contains("You wear no skin") && out.contains("what I wear now"),
+        "{out}"
+    );
+}
+
+#[cfg(feature = "ely")]
+#[test]
+fn skins_are_searched_into_the_list() {
+    let mut app = site(None);
+    app.on_key(KeyCode::Right.into());
+    app.on_key(KeyCode::Char('f').into());
+    for c in "fox".chars() {
+        app.on_key(KeyCode::Char(c).into());
+    }
+    let effects = app.on_key(KeyCode::Enter.into());
+    let [Effect::LoadSkins(n, SkinSource::Catalogue, 1, words)] = &effects[..] else {
+        panic!("{effects:?}");
+    };
+    let filter = crate::cli::commands::ely::filter_of(words).unwrap();
+    assert_eq!(filter.tags, ["fox"]);
+    let row = SkinRow {
+        id: 4242,
+        tags: vec!["fox".into()],
+        ..SkinRow::default()
+    };
+    app.on_reply(Reply::Skins(*n, Ok((vec![row], 3))));
+    let out = text(&mut app, 120, 30);
+    assert!(
+        out.contains("#4242") && out.contains("page 1/3 · --tag"),
+        "{out}"
+    );
+
+    // The next page is one of the same search, until it is ended
+    let effects = app.on_key(KeyCode::Char('n').into());
+    assert!(matches!(&effects[..], [Effect::LoadSkins(_, _, 2, next)] if next == words));
+    let effects = app.on_key(KeyCode::Esc.into());
+    assert!(matches!(&effects[..], [Effect::LoadSkins(_, _, 1, none)] if none.is_empty()));
 }
 
 fn settings() -> App {
@@ -172,7 +229,7 @@ fn states() -> Vec<(&'static str, App)> {
     console.on_reply(Reply::Output(vec![
         "1.21.1  release".into(),
         "warning: one".into(),
-        "漢".repeat(300),
+        "漢".repeat(300).into(),
     ]));
     all.push(("console", console));
     let mut wide = app();
@@ -343,4 +400,26 @@ fn dump() {
             std::fs::write(format!("{dir}/{name}-{width}.svg"), svg).unwrap();
         }
     }
+}
+
+#[test]
+fn the_library_is_divided_into_sections() {
+    let mut app = app();
+    for (width, height) in [(120, 30), (80, 24), (60, 12)] {
+        for _ in 0..4 {
+            let out = text(&mut app, width, height);
+            let name = app.selected().unwrap().target.name.clone();
+            // The bar at the top names the selection too
+            assert!(out.lines().skip(2).any(|l| l.contains(&name)), "{out}");
+            app.on_key(KeyCode::Down.into());
+        }
+        app.on_key(KeyCode::Home.into());
+    }
+    let out = text(&mut app, 120, 30);
+    let at = |name: &str| out.lines().position(|l| l.contains(name)).unwrap();
+    assert!(at("── My instances") < at("── Game directories"));
+    assert!(at("── Game directories") < at("── Installed versions"));
+    // Found rows are ordered by how well they fit
+    app.library.filter("1.21");
+    assert!(!text(&mut app, 120, 30).contains("── "));
 }

@@ -18,6 +18,12 @@ pub enum Field {
     Wrapper,
     Env,
     Window,
+    Betafix,
+    SpawnPath,
+    Versions,
+    Assets,
+    Libs,
+    AuthPath,
 }
 
 #[derive(Args, Debug)]
@@ -56,7 +62,9 @@ pub struct EditArgs {
     )]
     pub neoforge: Option<String>,
 
-    #[arg(short, long, help = "Memory for the JVM (e.g., 4G)")]
+    #[arg(short, long, help = "Memory for the JVM (e.g., 4G)",
+        add = ArgValueCompleter::new(crate::cli::completion::memory_sizes)
+    )]
     pub ram: Option<String>,
 
     #[arg(
@@ -72,21 +80,28 @@ pub struct EditArgs {
         long,
         value_name = "NAME",
         conflicts_with = "username",
-        help = "Play with this saved account profile"
+        help = "Play with this saved account profile",
+        add = ArgValueCompleter::new(crate::cli::completion::profile_names)
     )]
     pub profile: Option<String>,
 
-    #[arg(short, long, help = "Offline player nickname")]
+    #[arg(short, long, help = "Offline player nickname",
+        add = ArgValueCompleter::new(crate::cli::completion::nicknames)
+    )]
     pub username: Option<String>,
 
     #[cfg(feature = "ely")]
     #[arg(short, long, help = "Use Ely.by; turn off with --unset ely")]
     pub ely: bool,
 
-    #[arg(long, allow_hyphen_values = true, help = "Additional JVM arguments")]
+    #[arg(long, allow_hyphen_values = true, help = "Additional JVM arguments",
+        add = ArgValueCompleter::new(crate::cli::completion::jvm_args)
+    )]
     pub jvm_args: Option<String>,
 
-    #[arg(long, allow_hyphen_values = true, help = "Additional game arguments")]
+    #[arg(long, allow_hyphen_values = true, help = "Additional game arguments",
+        add = ArgValueCompleter::new(crate::cli::completion::game_args)
+    )]
     pub game_args: Option<String>,
 
     #[cfg(feature = "resman-worlds")]
@@ -104,7 +119,8 @@ pub struct EditArgs {
         long,
         value_name = "COMMAND",
         allow_hyphen_values = true,
-        help = "Command to start Java with, e.g. \"gamemoderun mangohud\""
+        help = "Command to start Java with, e.g. \"gamemoderun mangohud\"",
+        add = ArgValueCompleter::new(crate::cli::completion::wrappers)
     )]
     pub wrapper: Option<String>,
 
@@ -112,9 +128,13 @@ pub struct EditArgs {
         long,
         value_name = "KEY=VALUE",
         value_parser = crate::cli::commands::launch_args::parse_env,
-        help = "Set a variable for the game; may be repeated"
+        help = "Set a variable for the game; may be repeated",
+        add = ArgValueCompleter::new(crate::cli::completion::variables)
     )]
     pub env: Vec<(String, String)>,
+
+    #[command(flatten)]
+    pub stored: super::stored::StoredArgs,
 
     #[arg(
         long,
@@ -157,6 +177,12 @@ pub fn handle(args: EditArgs) {
             Field::Wrapper => settings.wrapper = None,
             Field::Env => settings.env.clear(),
             Field::Window => settings.window = None,
+            Field::Betafix => config.betafix = None,
+            Field::SpawnPath => config.spawn_path = None,
+            Field::Versions => config.versions = None,
+            Field::Assets => config.assets = None,
+            Field::Libs => config.libs = None,
+            Field::AuthPath => config.auth_path = None,
         }
     }
 
@@ -220,6 +246,7 @@ pub fn handle(args: EditArgs) {
         settings.wrapper = Some(wrapper).filter(|w| !w.trim().is_empty());
     }
     settings.env.extend(args.env);
+    args.stored.store(config, &mut settings);
     let changed = settings != stored
         || (!readable
             && args

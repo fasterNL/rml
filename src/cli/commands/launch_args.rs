@@ -1,6 +1,7 @@
 //! Options of `rml run` for the running game.
 
 use clap::Args;
+use clap_complete::engine::ArgValueCompleter;
 use rmlib::core::run::{
     LaunchExtras, QuickPlay, Resolution, ServerAddress, is_env_name, split_args,
 };
@@ -42,7 +43,8 @@ pub struct LaunchExtraArgs {
         long,
         value_name = "COMMAND",
         allow_hyphen_values = true,
-        help = "Command to start Java with, e.g. \"gamemoderun mangohud\"; \"\" for none"
+        help = "Command to start Java with, e.g. \"gamemoderun mangohud\"; \"\" for none",
+        add = ArgValueCompleter::new(crate::cli::completion::wrappers)
     )]
     pub wrapper: Option<String>,
 
@@ -50,7 +52,8 @@ pub struct LaunchExtraArgs {
         long,
         value_name = "KEY=VALUE",
         value_parser = parse_env,
-        help = "Set a variable for the game; may be repeated"
+        help = "Set a variable for the game; may be repeated",
+        add = ArgValueCompleter::new(crate::cli::completion::variables)
     )]
     pub env: Vec<(String, String)>,
 }

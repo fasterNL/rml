@@ -66,6 +66,7 @@ pub fn draw(frame: &mut Frame, app: &App, theme: Theme, images: &Images) {
             | Overlay::Form(_)
             | Overlay::Filters(_)
             | Overlay::Console
+            | Overlay::Terminal
     );
     if !full {
         match app.screen {

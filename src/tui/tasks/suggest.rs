@@ -1,0 +1,198 @@
+//! Reads what can be suggested for a field of a form.
+
+use std::ffi::OsStr;
+use std::path::PathBuf;
+use std::time::Duration;
+
+use super::super::suggest::{Ask, Candidate};
+use super::super::text::clean;
+use super::versions;
+
+/// More are of no use in a list.
+const MOST: usize = 2000;
+
+/// Commands that also take a version which is not installed.
+fn takes_any_version(command: &str) -> bool {
+    matches!(
+        command,
+        "instance create" | "instance edit" | "versions install"
+    ) || command.starts_with("modrinth")
+}
+
+pub async fn find(ask: Ask) -> Vec<Candidate> {
+    let mut found = match ask.id.as_str() {
+        "version_id" | "version" | "game_version" | "id" if takes_any_version(&ask.command) => {
+            game_versions(ask.offline).await
+        }
+        loader @ ("fabric" | "neoforge") if !ask.about.is_empty() => {
+            loaders(loader, &ask.about, ask.offline).await
+        }
+        #[cfg(feature = "ely")]
+        "tag" | "uploader" | "term" if ask.command.starts_with("ely") => {
+            if ask.offline || ask.about.is_empty() {
+                Vec::new()
+            } else {
+                // Typing goes on, and then this one is given up
+                tokio::time::sleep(Duration::from_millis(250)).await;
+                skin_words(&ask).await
+            }
+        }
+        _ => {
+            let work = tokio::task::spawn_blocking(move || local(&ask));
+            work.await.unwrap_or_default()
+        }
+    };
+    found.truncate(MOST);
+    // It is typed as it is, so one that cannot be shown is not offered
+    found.retain(|c| !c.value.is_empty() && clean(&c.value) == c.value);
+    for candidate in &mut found {
+        candidate.help = clean(&candidate.help);
+    }
+    found
+}
+
+/// The installed ones first, then releases, then the rest.
+async fn game_versions(offline: bool) -> Vec<Candidate> {
+    let wait = Duration::from_secs(10);
+    let rows = match tokio::time::timeout(wait, versions::game_versions(offline)).await {
+        Ok(rows) => rows,
+        Err(_) => versions::game_versions(true).await,
+    };
+    let (mut rows, _) = rows.unwrap_or_default();
+    rows.sort_by_key(|row| (!row.installed, row.kind != "release"));
+    rows.into_iter()
+        .map(|row| {
+            let help = if row.installed {
+                "installed".to_string()
+            } else {
+                format!("{} {}", row.kind, row.date)
+            };
+            Candidate::new(row.id, help)
+        })
+        .collect()
+}
+
+async fn loaders(loader: &str, version: &str, offline: bool) -> Vec<Candidate> {
+    let rows = match versions::loader_versions(loader, version, offline).await {
+        Ok(rows) => rows,
+        Err(_) => versions::loader_versions(loader, version, true)
+            .await
+            .unwrap_or_default(),
+    };
+    let mut rows: Vec<Candidate> = rows
+        .into_iter()
+        .map(|row| Candidate::new(row.version, if row.installed { "installed" } else { "" }))
+        .collect();
+    rows.sort_by_key(|row| row.help.is_empty());
+    rows.insert(
+        0,
+        Candidate::new("latest", "the newest at the first launch"),
+    );
+    rows
+}
+
+#[cfg(feature = "ely")]
+async fn skin_words(ask: &Ask) -> Vec<Candidate> {
+    let site = rmlib::extra::ely::skins::ElySkins::anonymous();
+    if ask.id == "tag" || ask.command.ends_with("tags") {
+        let tags = site.tags(&ask.about).await.unwrap_or_default();
+        return tags.into_iter().map(|t| Candidate::new(t, "")).collect();
+    }
+    let users = site.users(&ask.about).await.unwrap_or_default();
+    users
+        .into_iter()
+        .map(|user| Candidate::new(user.nickname, ""))
+        .collect()
+}
+
+fn local(ask: &Ask) -> Vec<Candidate> {
+    #[cfg(feature = "resman-worlds")]
+    if let Some(dir) = &ask.game_dir
+        && matches!(ask.id.as_str(), "world" | "backup")
+    {
+        return worlds(dir, ask);
+    }
+    let mut found: Vec<Candidate> = Vec::new();
+    if let Some(completer) = &ask.completer
+        && ask.about.is_empty()
+    {
+        for candidate in completer.0.complete(OsStr::new("")) {
+            let help = candidate.get_help().map(|h| h.to_string());
+            let value = candidate.get_value().to_string_lossy();
+            found.push(Candidate::new(value, help.unwrap_or_default()));
+        }
+    }
+    // A runtime has a name; files are for those who start to write a path
+    if ask.path && (found.is_empty() || !ask.about.is_empty()) {
+        found.extend(files(ask));
+    }
+    found
+}
+
+#[cfg(feature = "resman-worlds")]
+fn worlds(dir: &std::path::Path, ask: &Ask) -> Vec<Candidate> {
+    use rmlib::extra::resman::worlds::Worlds;
+    let worlds = Worlds::at(dir.to_path_buf());
+    if ask.id == "backup" {
+        let backups = worlds.backups(&ask.about).unwrap_or_default();
+        return backups
+            .into_iter()
+            .map(|backup| Candidate::new(backup.id, ""))
+            .collect();
+    }
+    let here = worlds.names().unwrap_or_default();
+    let mut found: Vec<Candidate> = here.iter().map(|w| Candidate::new(w, "")).collect();
+    if ask.command.starts_with("resman") {
+        let gone = worlds.backed_up_names().unwrap_or_default();
+        let gone = gone.into_iter().filter(|w| !here.contains(w));
+        found.extend(gone.map(|w| Candidate::new(w, "only backups")));
+    }
+    found
+}
+
+/// The entries of the typed directory, directories first.
+fn files(ask: &Ask) -> Vec<Candidate> {
+    let mut typed = ask.about.clone();
+    let game = ask.game_dir.as_deref();
+    // Where the files of these commands are
+    let group = match ask.command.split(' ').nth(1) {
+        Some("mods") => Some("mods"),
+        Some("resourcepacks") => Some("resourcepacks"),
+        Some("shaders") => Some("shaderpacks"),
+        _ => None,
+    };
+    if typed.is_empty()
+        && ask.command.starts_with("resman")
+        && !ask.directory
+        && let (Some(game), Some(group)) = (game, group)
+    {
+        typed = format!("{}/", game.join(group).display());
+    }
+    // Settings of an instance are relative to it
+    let base = game.filter(|_| ask.command == "instance edit" && ask.id != "java");
+    let dir = musutils::fs::expand(&typed);
+    let dir = match base {
+        Some(base) if !dir.is_absolute() || typed.is_empty() => base.join(&typed),
+        _ if typed.is_empty() => PathBuf::from("."),
+        _ => dir,
+    };
+    let mut found: Vec<(bool, String)> = std::fs::read_dir(&dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .take(MOST)
+        .filter_map(|entry| {
+            let name = entry.file_name().into_string().ok()?;
+            let is_dir = entry.path().is_dir();
+            (!name.starts_with('.') && (is_dir || !ask.directory)).then_some((is_dir, name))
+        })
+        .collect();
+    found.sort_by(|a, b| (!a.0, &a.1).cmp(&(!b.0, &b.1)));
+    found
+        .into_iter()
+        .map(|(is_dir, name)| {
+            let end = if is_dir { "/" } else { "" };
+            Candidate::new(format!("{typed}{name}{end}"), "")
+        })
+        .collect()
+}

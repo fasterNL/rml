@@ -317,6 +317,144 @@ pub fn managed_java_runtimes(current: &OsStr) -> Vec<CompletionCandidate> {
         .collect()
 }
 
+/// How the profiles of Ely.by are marked.
+#[cfg(feature = "profiles")]
+pub const ELY: &str = "Ely.by";
+
+#[cfg(feature = "profiles")]
+/// The saved accounts, with the service each belongs to.
+pub fn profile_names(current: &OsStr) -> Vec<CompletionCandidate> {
+    use rmlib::extra::profiles::{ProfileKind, list_profiles};
+    let prefix = current.to_string_lossy();
+    let mut found = Vec::new();
+    for (kind, service) in [(ProfileKind::Ms, "Microsoft"), (ProfileKind::Ely, ELY)] {
+        for name in list_profiles(kind).unwrap_or_default() {
+            if name.starts_with(prefix.as_ref()) {
+                found.push(CompletionCandidate::new(name).help(Some(service.into())));
+            }
+        }
+    }
+    found
+}
+
+#[cfg(feature = "instances")]
+/// Nicknames that instances play with.
+pub fn nicknames(current: &OsStr) -> Vec<CompletionCandidate> {
+    let prefix = current.to_string_lossy();
+    let Some(instances) = typed_instances() else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = instances
+        .names()
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|name| instances.get(name).ok())
+        .filter(|instance| !instance.config.profile.unwrap_or(false))
+        .filter_map(|instance| instance.config.username)
+        .filter(|name| name.starts_with(prefix.as_ref()))
+        .collect();
+    names.sort();
+    names.dedup();
+    names.into_iter().map(CompletionCandidate::new).collect()
+}
+
+fn known(all: &[(&str, &'static str)], current: &OsStr) -> Vec<CompletionCandidate> {
+    let prefix = current.to_string_lossy();
+    all.iter()
+        .filter(|(value, _)| value.starts_with(prefix.as_ref()))
+        .map(|(value, help)| CompletionCandidate::new(*value).help(Some((*help).into())))
+        .collect()
+}
+
+pub fn memory_sizes(current: &OsStr) -> Vec<CompletionCandidate> {
+    const SIZES: &[(&str, &str)] = &[
+        ("2G", "old versions"),
+        ("3G", ""),
+        ("4G", "the default"),
+        ("6G", "mods"),
+        ("8G", "large modpacks"),
+        ("10G", ""),
+        ("12G", ""),
+        ("16G", ""),
+    ];
+    known(SIZES, current)
+}
+
+#[cfg(feature = "instances")]
+pub fn window_sizes(current: &OsStr) -> Vec<CompletionCandidate> {
+    const SIZES: &[(&str, &str)] = &[
+        ("854x480", "the default of Minecraft"),
+        ("1280x720", "HD"),
+        ("1600x900", ""),
+        ("1920x1080", "Full HD"),
+        ("2560x1440", "QHD"),
+        ("3840x2160", "4K"),
+    ];
+    known(SIZES, current)
+}
+
+pub fn jvm_args(current: &OsStr) -> Vec<CompletionCandidate> {
+    const ARGS: &[(&str, &str)] = &[
+        (
+            "-XX:+UseZGC",
+            "short pauses, more memory; Java 17 and newer",
+        ),
+        ("-XX:+UseG1GC", "the usual garbage collector"),
+        ("-XX:+UseShenandoahGC", "short pauses; not in every Java"),
+        ("-XX:+AlwaysPreTouch", "takes all memory at the start"),
+        ("-Xss4M", "larger stacks, for some large modpacks"),
+    ];
+    known(ARGS, current)
+}
+
+pub fn game_args(current: &OsStr) -> Vec<CompletionCandidate> {
+    const ARGS: &[(&str, &str)] = &[
+        ("--fullscreen", "starts in full screen"),
+        ("--demo", "the demo world"),
+    ];
+    known(ARGS, current)
+}
+
+/// Known tools that are on `PATH`.
+pub fn wrappers(current: &OsStr) -> Vec<CompletionCandidate> {
+    const TOOLS: &[(&str, &str)] = &[
+        ("gamemoderun", "GameMode"),
+        ("mangohud", "MangoHud"),
+        ("gamemoderun mangohud", "GameMode and MangoHud"),
+        ("gamescope --", "gamescope"),
+        ("prime-run", "the NVIDIA card of a laptop"),
+        ("game-performance", "the performance power profile"),
+    ];
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let dirs: Vec<_> = std::env::split_paths(&path).collect();
+    let here = |tool: &str| dirs.iter().any(|dir| dir.join(tool).is_file());
+    let mut found = known(TOOLS, current);
+    found.retain(|c| {
+        let command = c.get_value().to_string_lossy();
+        let mut words = command.split(' ').filter(|w| *w != "--");
+        words.all(here)
+    });
+    found
+}
+
+pub fn variables(current: &OsStr) -> Vec<CompletionCandidate> {
+    const VARIABLES: &[(&str, &str)] = &[
+        ("MANGOHUD=1", "shows MangoHud"),
+        ("DRI_PRIME=1", "the second graphics card, with Mesa"),
+        ("__NV_PRIME_RENDER_OFFLOAD=1", "the NVIDIA card of a laptop"),
+        (
+            "__GLX_VENDOR_LIBRARY_NAME=nvidia",
+            "goes with the one above",
+        ),
+        (
+            "__GL_THREADED_OPTIMIZATIONS=0",
+            "NVIDIA: some crashes at the start",
+        ),
+        ("vblank_mode=0", "Mesa: no vertical synchronisation"),
+    ];
+    known(VARIABLES, current)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

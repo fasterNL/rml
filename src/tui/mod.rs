@@ -16,6 +16,9 @@ mod images;
 mod input;
 mod probe;
 mod process;
+#[cfg(unix)]
+mod pty;
+mod suggest;
 mod tasks;
 mod terminal;
 #[cfg(test)]

@@ -11,6 +11,7 @@ mod modrinth;
 mod overlay;
 mod replies;
 mod settings;
+mod terminal;
 mod types;
 mod versions;
 
@@ -25,17 +26,9 @@ pub use commands::Console;
 pub use list::{List, Row};
 pub use logs::Logs;
 pub use modrinth::Search;
+pub use terminal::Terminal;
 pub use types::*;
 pub use versions::{VersionTab, Versions};
-
-/// Which loaders this build can create.
-pub const LOADERS: &[&str] = &[
-    "none",
-    #[cfg(feature = "fabric")]
-    "fabric",
-    #[cfg(feature = "neoforge")]
-    "neoforge",
-];
 
 /// The newest request of each kind; answers to older ones are ignored.
 #[derive(Debug, Default)]
@@ -44,6 +37,7 @@ struct Requests {
     library: u64,
     content: u64,
     search: u64,
+    suggest: u64,
     versions: u64,
     loaders: u64,
     java: u64,
@@ -96,6 +90,7 @@ pub struct App {
     pub settings: List<SettingRow>,
     pub commands: List<Spec>,
     pub console: Console,
+    pub terminal: Option<Terminal>,
     pub status: Status,
     /// The change being made; only one runs at a time.
     pub job: Option<String>,
@@ -127,6 +122,7 @@ impl Default for App {
             settings: List::default(),
             commands: List::default(),
             console: Console::default(),
+            terminal: None,
             status: Status::default(),
             job: None,
             fetching: None,
@@ -245,10 +241,7 @@ impl App {
                 Screen::Settings => false,
                 Screen::Commands => self.commands.editing,
             },
-            Overlay::Create(_)
-            | Overlay::Prompt { .. }
-            | Overlay::Form(_)
-            | Overlay::Filters(_) => true,
+            Overlay::Prompt { .. } | Overlay::Form(_) | Overlay::Filters(_) => true,
             _ => false,
         }
     }
@@ -294,8 +287,12 @@ impl App {
         Vec::new()
     }
 
-    /// After a command ran on the normal screen.
+    /// After the game or a command that asks questions ended.
     pub fn returned(&mut self, outcome: Outcome<String>) -> Vec<Effect> {
+        self.job = None;
+        if let Some(terminal) = &mut self.terminal {
+            terminal.outcome = Some(outcome.clone());
+        }
         match outcome {
             Ok(text) => self.info(text),
             Err(text) => self.error(text),
@@ -348,6 +345,8 @@ impl App {
         let effects = self.start_job(what.clone(), Effect::Exec(invocation));
         if !effects.is_empty() {
             self.console = Console::new(what);
+            // The last one is what ! shows
+            self.terminal = None;
             self.overlay = Overlay::Console;
         }
         effects
@@ -357,10 +356,22 @@ impl App {
     fn launch(&mut self, title: &str, effect: Effect) -> Vec<Effect> {
         match effect {
             Effect::Exec(invocation) => self.exec(invocation),
-            Effect::Terminal(..) if self.free() => vec![effect],
-            Effect::Terminal(..) => Vec::new(),
+            Effect::Terminal(invocation, name) => self.open_terminal(invocation, name),
+            Effect::Quit => vec![Effect::Quit],
             effect => self.start_job(title.to_lowercase(), effect),
         }
+    }
+
+    /// What the open form wants to know for its suggestions, asked once.
+    pub fn suggest(&mut self) -> Option<Effect> {
+        let dir = self.target().map(|t| t.dir.clone());
+        let offline = self.offline;
+        let (Overlay::Form(form) | Overlay::Filters(form)) = &mut self.overlay else {
+            return None;
+        };
+        let ask = form.ask(dir, offline)?;
+        self.requests.suggest = self.next();
+        Some(Effect::Suggest(self.requests.suggest, Box::new(ask)))
     }
 
     /// What the forms are filled in with.
@@ -391,18 +402,20 @@ impl App {
                 .profiles
                 .current()
                 .map(|a| (a.provider, a.name.clone())),
+            settings: target
+                .filter(|t| t.kind == TargetKind::Instance)
+                .and_then(|t| self.library.all().iter().find(|r| r.target == *t))
+                .map(|r| r.settings.clone())
+                .unwrap_or_default(),
         }
     }
 
-    pub fn on_paste(&mut self, text: &str) {
+    pub fn on_paste(&mut self, text: &str) -> Vec<Effect> {
+        if matches!(self.overlay, Overlay::Terminal) {
+            return self.terminal_paste(text);
+        }
         let typing = self.typing();
         match &mut self.overlay {
-            Overlay::Create(form) => match form.field {
-                0 => form.name.insert(text),
-                1 => form.version.insert(text),
-                3 => form.loader_version.insert(text),
-                _ => {}
-            },
             Overlay::Prompt { input, .. } => input.insert(text),
             Overlay::Form(form) | Overlay::Filters(form) => form.paste(text),
             Overlay::None if typing => match self.screen {
@@ -417,12 +430,16 @@ impl App {
             },
             _ => {}
         }
+        Vec::new()
     }
 
     pub fn on_key(&mut self, key: KeyEvent) -> Vec<Effect> {
+        if matches!(self.overlay, Overlay::Terminal) {
+            return self.terminal_key(key);
+        }
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
         if ctrl && key.code == KeyCode::Char('c') {
-            return vec![Effect::Quit];
+            return self.quit();
         }
         if ctrl && key.code == KeyCode::Char('l') {
             return vec![Effect::Redraw];
@@ -457,13 +474,15 @@ impl App {
                 return Vec::new();
             }
             match key.code {
-                KeyCode::Char('q') => return vec![Effect::Quit],
+                KeyCode::Char('q') => return self.quit(),
                 KeyCode::Char('?') => {
                     self.overlay = Overlay::Help(super::ui::help(self.screen));
                     return Vec::new();
                 }
                 KeyCode::Char('!') => {
-                    if self.console.title.is_empty() {
+                    if self.terminal.is_some() {
+                        self.overlay = Overlay::Terminal;
+                    } else if self.console.title.is_empty() {
                         self.info("no command was run yet");
                     } else {
                         self.overlay = Overlay::Console;

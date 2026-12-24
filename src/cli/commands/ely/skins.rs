@@ -159,6 +159,23 @@ enum Model {
     Slim,
 }
 
+/// The filter in the words of `list`, `mine` or `stored`, the first being that
+/// name. `None` if they ask for more than a list, such as JSON.
+#[cfg(feature = "tui")]
+pub fn filter_of(words: &[std::ffi::OsString]) -> Option<SkinFilter> {
+    #[derive(clap::Parser)]
+    struct Browse {
+        #[command(flatten)]
+        filter: FilterArgs,
+        #[arg(long)]
+        uploader: Option<String>,
+    }
+    let browse = <Browse as clap::Parser>::try_parse_from(words).ok()?;
+    let mut filter = SkinFilter::from(browse.filter);
+    filter.uploader = browse.uploader;
+    Some(filter)
+}
+
 fn kind_parser() -> impl TypedValueParser<Value = SkinKind> {
     PossibleValuesParser::new(SkinKind::NAMES).try_map(|name| name.parse::<SkinKind>())
 }

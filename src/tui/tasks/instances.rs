@@ -7,7 +7,6 @@ use rmlib::extra::instances::{
     UpgradePlan,
 };
 use rmlib::extra::modrinth::VersionType;
-use rmlib::extra::profiles::InstanceConfig;
 use tokio::sync::mpsc::UnboundedSender;
 
 use super::super::app::{Outcome, Page, PlanView, Reply, SnapshotRow};
@@ -19,26 +18,6 @@ pub fn loader_id(instance: &Instance) -> Option<&'static str> {
         Loader::Fabric => "fabric",
         Loader::NeoForge => "neoforge",
     })
-}
-
-pub fn create(
-    instances: &Instances,
-    name: &str,
-    version: String,
-    loader: &str,
-    loader_version: String,
-) -> Outcome<String> {
-    let release = Some(loader_version)
-        .filter(|v| !v.is_empty())
-        .unwrap_or_else(|| "latest".into());
-    let config = InstanceConfig {
-        version_id: Some(version),
-        fabric: (loader == "fabric").then(|| release.clone()),
-        neoforge: (loader == "neoforge").then_some(release),
-        ..Default::default()
-    };
-    instances.create(name, &config).map_err(error)?;
-    Ok(format!("created {name}; p installs and starts it"))
 }
 
 pub fn snapshot(instances: &Instances, name: &str, message: &str) -> Outcome<String> {
@@ -134,11 +113,27 @@ pub async fn plan_upgrade(instances: Instances, name: &str) -> Outcome<PlanView>
     plan.map(|p| plan_view("Upgrade mods", p)).map_err(error)
 }
 
-pub async fn plan_install(instances: Instances, name: &str, project: &str) -> Outcome<PlanView> {
+pub async fn plan_installs(
+    instances: Instances,
+    name: &str,
+    projects: &[String],
+) -> Outcome<PlanView> {
     let plan = instances
-        .plan_mod_install(name, project, VersionType::Release)
+        .plan_mods_install(name, projects, VersionType::Release)
         .await;
-    plan.map(|p| plan_view("Install mod", p)).map_err(error)
+    plan.map(|p| plan_view(INSTALL, p)).map_err(error)
+}
+
+pub async fn plan_install(
+    instances: Instances,
+    name: &str,
+    project: &str,
+    version: &str,
+) -> Outcome<PlanView> {
+    let plan = instances
+        .plan_mod_version_install(name, project, version)
+        .await;
+    plan.map(|p| plan_view(INSTALL, p)).map_err(error)
 }
 
 pub async fn apply(
@@ -169,14 +164,22 @@ pub async fn apply(
     })
 }
 
+const INSTALL: &str = "Install mod";
+
 fn plan_view(title: &str, plan: UpgradePlan) -> PlanView {
     let mut lines = vec![format!(
         "{}: Minecraft {}, {}",
         plan.instance, plan.game_version, plan.loader
     )];
+    // A chosen version may be older
+    let word = if title == INSTALL {
+        "replace"
+    } else {
+        "upgrade"
+    };
     for m in &plan.upgrades {
         lines.push(format!(
-            "upgrade  {} ({}) -> {} ({})",
+            "{word}  {} ({}) -> {} ({})",
             m.file, m.from_version, m.new_file, m.to_version
         ));
     }

@@ -9,6 +9,9 @@ use serde::Serialize;
 
 use crate::cli::fail;
 
+#[cfg(feature = "tui")]
+pub use skins::filter_of;
+
 #[derive(Args)]
 pub struct ElyArgs {
     #[arg(short = 'j', long, global = true, help = "Print results as JSON")]

@@ -272,13 +272,7 @@ impl App {
         };
         match code {
             KeyCode::Char('i') | KeyCode::Enter => self.online(&["versions", "install", &row.id]),
-            KeyCode::Char('n') => {
-                self.overlay = Overlay::Create(CreateForm {
-                    version: row.id.into(),
-                    ..CreateForm::default()
-                });
-                Vec::new()
-            }
+            KeyCode::Char('n') => self.open_form("instance create", &[("version_id", &row.id)]),
             KeyCode::Char('v' | 'V' | 'd') if !row.installed => {
                 self.info(format!("{} is not installed; i installs it", row.id));
                 Vec::new()

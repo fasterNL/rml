@@ -1,6 +1,6 @@
 //! Keys while something is shown over the screen.
 
-use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
 use super::super::input::Input;
 use super::*;
@@ -41,7 +41,6 @@ impl App {
                     Vec::new()
                 }
             },
-            Overlay::Create(form) => self.create_key(form, key),
             Overlay::Prompt { kind, input } => self.prompt_key(kind, input, key),
             Overlay::Snapshots { instance, mut list } => {
                 if list.key(key, page) {
@@ -103,6 +102,66 @@ impl App {
                 Vec::new()
             }
             Overlay::Project(view) => self.project_key(view, code),
+            Overlay::Dependencies {
+                title,
+                mut list,
+                mut marked,
+            } => {
+                if !list.key(key, page) {
+                    let row = list.current().cloned();
+                    let row = row.filter(|row| !row.hit.id.is_empty());
+                    match (code, row) {
+                        (KeyCode::Esc | KeyCode::Char('q'), _) => return Vec::new(),
+                        (KeyCode::Char('i'), _) if !marked.is_empty() => {
+                            return self.install_several(marked);
+                        }
+                        (KeyCode::Char('i'), Some(row)) => return self.install(&row.hit),
+                        (KeyCode::Enter, Some(row)) => {
+                            return self
+                                .fetch("fetching details", |n| Effect::Project(n, row.hit.id));
+                        }
+                        (KeyCode::Char('o'), _) => {
+                            let wanted = list.all().iter().filter(|r| {
+                                r.kind == "optional" && !r.installed && !r.hit.id.is_empty()
+                            });
+                            marked = wanted.map(|r| r.hit.id.clone()).collect();
+                        }
+                        (KeyCode::Char(' '), Some(row)) => {
+                            let id = row.hit.id;
+                            if marked.contains(&id) {
+                                marked.retain(|m| *m != id);
+                            } else if row.installed || row.kind == "incompatible" {
+                                self.info("this one is not to be installed");
+                            } else {
+                                marked.push(id);
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                self.overlay = Overlay::Dependencies {
+                    title,
+                    list,
+                    marked,
+                };
+                Vec::new()
+            }
+            Overlay::Releases { hit, mut list } => {
+                if !list.key(key, page) {
+                    match (code, list.current()) {
+                        (KeyCode::Esc | KeyCode::Char('q'), _) => return Vec::new(),
+                        (KeyCode::Enter | KeyCode::Char('i'), Some(row)) => {
+                            return self.install_release(&hit, row);
+                        }
+                        (KeyCode::Char('d'), Some(row)) => {
+                            return self.dependencies(&hit, Some(row.id.clone()));
+                        }
+                        _ => {}
+                    }
+                }
+                self.overlay = Overlay::Releases { hit, list };
+                Vec::new()
+            }
             Overlay::Plan(mut view) => match code {
                 KeyCode::Char('y' | 'Y') if !view.empty && !view.blocked => {
                     self.start_job("applying the changes", Effect::Apply(view.plan))
@@ -167,6 +226,7 @@ impl App {
                 }
             },
             Overlay::Console => self.console_key(code),
+            Overlay::Terminal => self.terminal_key(key),
         }
     }
 
@@ -174,6 +234,7 @@ impl App {
         let count = view.gallery.len();
         match (code, view.picture) {
             (KeyCode::Char('i'), _) => return self.install(&view.hit),
+            (KeyCode::Char('d'), _) => return self.dependencies(&view.hit, None),
             (KeyCode::Char('v'), _) => {
                 let id = view.hit.id;
                 return self.open_form("modrinth versions", &[("project_id", &id)]);
@@ -246,62 +307,5 @@ impl App {
                 Vec::new()
             }
         }
-    }
-
-    fn create_key(&mut self, mut form: CreateForm, key: KeyEvent) -> Vec<Effect> {
-        match key.code {
-            KeyCode::Esc => return Vec::new(),
-            KeyCode::Tab | KeyCode::Down => form.field = (form.field + 1) % FORM_FIELDS,
-            KeyCode::BackTab | KeyCode::Up => {
-                form.field = (form.field + FORM_FIELDS - 1) % FORM_FIELDS
-            }
-            // Everything `rml instance create` takes
-            KeyCode::Char('o') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                let mut extra = vec![("name", form.name.text()), ("version", form.version.text())];
-                let loader = LOADERS[form.loader.min(LOADERS.len() - 1)];
-                if loader != "none" {
-                    extra.push((loader, form.loader_version.text()));
-                }
-                extra.retain(|(id, value)| !value.is_empty() || *id == loader);
-                return self.open_form("instance create", &extra);
-            }
-            KeyCode::Left if form.field == 2 => {
-                form.loader = (form.loader + LOADERS.len() - 1) % LOADERS.len()
-            }
-            KeyCode::Right | KeyCode::Char(' ') if form.field == 2 => {
-                form.loader = (form.loader + 1) % LOADERS.len()
-            }
-            KeyCode::Enter => {
-                let version = form.version.text().trim().to_string();
-                if form.name.is_empty() || version.is_empty() {
-                    self.error("a name and a Minecraft version are required");
-                } else {
-                    let name = form.name.text().to_string();
-                    let effects = self.start_job(
-                        format!("creating {name}"),
-                        Effect::Create {
-                            name: name.clone(),
-                            version,
-                            loader: LOADERS[form.loader.min(LOADERS.len() - 1)],
-                            loader_version: form.loader_version.text().trim().to_string(),
-                        },
-                    );
-                    if !effects.is_empty() {
-                        self.wanted = Some(Wanted::Named(TargetKind::Instance, name));
-                        return effects;
-                    }
-                }
-            }
-            _ => {
-                match form.field {
-                    0 => form.name.key(key),
-                    1 => form.version.key(key),
-                    3 => form.loader_version.key(key),
-                    _ => false,
-                };
-            }
-        }
-        self.overlay = Overlay::Create(form);
-        Vec::new()
     }
 }

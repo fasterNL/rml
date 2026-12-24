@@ -9,6 +9,7 @@ use ratatui::widgets::{Block, BorderType, Clear, Paragraph};
 use super::super::app::{List, Page, Row};
 use super::super::images::Source;
 use super::super::input::Input;
+use super::super::tasks::is_rule;
 use super::Ui;
 use super::theme::{Colors, Tone};
 
@@ -326,7 +327,25 @@ impl Ui<'_> {
         card: impl Fn(&'a T) -> Card<'a>,
     ) {
         let tall = self.app.cards() && area.width >= 34;
-        self.list(frame, area, list, card, tall);
+        self.list(frame, area, list, card, tall, |_| None);
+    }
+
+    /// The same with a line between rows of different sections.
+    pub fn cards_in_sections<'a, T: Row + 'a>(
+        &self,
+        frame: &mut Frame,
+        area: Rect,
+        list: &'a List<T>,
+        card: impl Fn(&'a T) -> Card<'a>,
+        section: impl Fn(&'a T) -> &'static str,
+    ) {
+        let tall = self.app.cards() && area.width >= 34;
+        let first = list.iter().next().map(&section);
+        // What a filter finds is ordered by how well it fits
+        let divided = list.query.is_empty() && list.iter().any(|row| Some(section(row)) != first);
+        self.list(frame, area, list, card, tall, |row| {
+            divided.then(|| section(row))
+        });
     }
 
     /// The same with one line a row.
@@ -337,7 +356,7 @@ impl Ui<'_> {
         list: &'a List<T>,
         card: impl Fn(&'a T) -> Card<'a>,
     ) {
-        self.list(frame, area, list, card, false);
+        self.list(frame, area, list, card, false, |_| None);
     }
 
     fn list<'a, T: Row + 'a>(
@@ -347,32 +366,77 @@ impl Ui<'_> {
         list: &'a List<T>,
         card: impl Fn(&'a T) -> Card<'a>,
         tall: bool,
+        section: impl Fn(&'a T) -> Option<&'static str>,
     ) {
-        let step: u16 = if tall { 2 } else { 1 };
-        let fits = usize::from((area.height / step).max(1));
-        let top = list
-            .selected
-            .saturating_sub(fits / 2)
-            .min(list.len().saturating_sub(fits));
-        let bar = list.len() > fits && area.width > 10;
+        /// A row by its index, or the head of a section.
+        enum Part {
+            Head(&'static str),
+            Item(usize),
+        }
+        let step = if tall { 2 } else { 1 };
+        // Every part with the line it starts at
+        let mut parts: Vec<(usize, Part)> = Vec::new();
+        let (mut lines, mut chosen, mut last) = (0, 0, None);
+        for (i, item) in list.iter().enumerate() {
+            let name = section(item);
+            if name != last {
+                parts.extend(name.map(|name| (lines, Part::Head(name))));
+                lines += usize::from(name.is_some());
+                last = name;
+            }
+            if i == list.selected {
+                chosen = lines;
+            }
+            parts.push((lines, Part::Item(i)));
+            lines += step;
+        }
+        let fits = usize::from(area.height);
+        let bar = lines > fits && area.width > 10;
         let room = Rect {
             width: area.width - u16::from(bar),
             ..area
         };
-        for (i, item) in list.iter().enumerate().skip(top).take(fits) {
-            let row = Rect {
-                y: room.y + u16::try_from(i - top).unwrap_or(0) * step,
-                height: step.min(room.height),
-                ..room
+        let wanted = chosen
+            .saturating_sub(fits / 2)
+            .min(lines.saturating_sub(fits));
+        // Never half a row at the top, and never past the selected one
+        let starts = parts.iter().map(|p| p.0);
+        let top = starts.clone().find(|at| *at >= wanted).unwrap_or(0);
+        let top = if fits < step { chosen } else { top };
+        let items: Vec<&T> = list.iter().collect();
+        for (at, part) in parts.iter().skip_while(|p| p.0 < top) {
+            let high = match part {
+                Part::Head(_) => 1,
+                Part::Item(_) => step.min(fits),
             };
-            if row.bottom() > room.bottom() {
+            if at - top + high > fits {
                 break;
             }
-            self.card(frame, row, &card(item), i == list.selected, tall);
+            let row = Rect {
+                y: room.y + u16::try_from(at - top).unwrap_or(0),
+                height: u16::try_from(high).unwrap_or(1),
+                ..room
+            };
+            match part {
+                Part::Head(name) => self.section(frame, row, name),
+                Part::Item(i) => self.card(frame, row, &card(items[*i]), *i == list.selected, tall),
+            }
         }
         if bar {
-            self.scrollbar(frame, area, top, fits, list.len());
+            self.scrollbar(frame, area, top.min(lines - fits), fits, lines);
         }
+    }
+
+    fn section(&self, frame: &mut Frame, row: Rect, name: &str) {
+        let room = usize::from(row.width);
+        let name = cut(name, room.saturating_sub(6));
+        let rest = "─".repeat(room.saturating_sub(width(&name) + 5));
+        let line = Line::from(vec![
+            Span::styled("── ", self.theme.border()),
+            Span::styled(name, self.theme.dim()),
+            Span::styled(format!(" {rest}"), self.theme.border()),
+        ]);
+        frame.render_widget(Paragraph::new(line), row);
     }
 
     fn card(&self, frame: &mut Frame, row: Rect, card: &Card, selected: bool, tall: bool) {
@@ -569,6 +633,9 @@ impl Ui<'_> {
 
     /// Headings of Markdown and the first words of plans and reports in colour.
     fn styled(&self, line: &str, room: usize) -> Vec<Line<'static>> {
+        if is_rule(line) {
+            return vec![Line::styled("─".repeat(room), self.theme.border())];
+        }
         let tone = |tone| self.theme.tone(tone);
         let (text, style) = if let Some(head) = line.strip_prefix('#') {
             let head = head.trim_start_matches('#').trim();

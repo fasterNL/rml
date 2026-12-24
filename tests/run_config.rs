@@ -291,3 +291,40 @@ fn old_commands_are_gone() {
         home.run(args, 2);
     }
 }
+
+/// `./` in `rml.json` is the directory of the file, wherever `rml` is started.
+#[cfg(all(unix, feature = "instances"))]
+#[test]
+fn the_game_starts_in_the_directory_of_its_settings() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = Home::new();
+    let java = home.write("java", "#!/bin/sh\necho x > started-here\n");
+    std::fs::set_permissions(&java, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let java = java.to_str().unwrap();
+    home.run(
+        &[
+            "instance",
+            "create",
+            "fun",
+            "--version",
+            "test",
+            "--java",
+            java,
+        ],
+        0,
+    );
+    let settings = serde_json::json!({
+        "version_id": "test", "java": java, "game_path": "./", "spawn_path": "./",
+    });
+    home.write("rml/instances/fun/rml.json", &settings.to_string());
+    let mark = home.path("rml/instances/fun/started-here");
+    for args in [
+        &["run", "fun", "--offline"][..],
+        &["run", "--instance", "rml/instances/fun"],
+    ] {
+        home.run(args, 0);
+        assert!(mark.is_file(), "{args:?}");
+        assert!(!home.path("started-here").exists(), "{args:?}");
+        std::fs::remove_file(&mark).unwrap();
+    }
+}

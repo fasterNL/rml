@@ -26,6 +26,12 @@ rml instance create <NAME> --version <VERSION> [OPTIONS]
 | `--backup-worlds [KEEP]` | [Back up worlds](resman/worlds.md#before-every-launch) before every launch. |
 | `--wrapper <COMMAND>` | [Command to start Java with](run.md#wrapper-and-environment). |
 | `--env <KEY=VALUE>` | Variable for the game; may be repeated. |
+| `--window <WIDTHxHEIGHT>` | Window size, e.g. `1280x720`. |
+| `-b, --betafix` | Betacraft / ely.by fix for pre-1.6 versions. |
+| `-s, --spawn-path <DIR>` | Directory the game is started from. Default: the instance. |
+| `--versions`, `--assets`, `--libs`, `--auth-path <DIR>` | Directories to use instead of the configured ones. |
+
+Relative directories start at the instance.
 
 A name cannot contain `/ \ : < > " | ? *` or `..`, start with a dot, dash or space, end with a dot or space, or be reserved by Windows. `Fun` and `fun` are the same name.
 
@@ -44,7 +50,7 @@ rml instance show <NAME> [-j]
 rml instance edit <NAME> [OPTIONS]
 ```
 
-Takes the options of `create` (`--version` is optional) and `--unset <FIELD,...>`, where a field is one of `ram`, `java`, `profile`, `username`, `ely`, `jvm-args`, `game-args`, `loader`, `backup-worlds`, `wrapper`, `env`, `window` (the size taken from an [imported instance](modpacks.md#import)). `--env` adds to the stored variables, and `--wrapper ""` removes the wrapper. Changing the version of a NeoForge instance selects the latest NeoForge for the new version.
+Takes the options of `create` (`--version` is optional) and `--unset <FIELD,...>`, where a field is one of `ram`, `java`, `profile`, `username`, `ely`, `jvm-args`, `game-args`, `loader`, `backup-worlds`, `wrapper`, `env`, `window`, `betafix`, `spawn-path`, `versions`, `assets`, `libs`, `auth-path`. `--env` adds to the stored variables, and `--wrapper ""` removes the wrapper. Changing the version of a NeoForge instance selects the latest NeoForge for the new version.
 
 ## clone, delete
 

@@ -4,7 +4,7 @@ use clap::{ArgAction, Command, CommandFactory, Parser};
 use rmlib::core::config::PathOverrides;
 
 use super::super::args::{TuiArgs, path_env};
-use super::super::form::{Form, Kind, specs};
+use super::super::form::{Context, Form, Kind, Value, specs};
 use crate::cli::Cli;
 
 type Leaf = (Vec<String>, Vec<String>);
@@ -161,4 +161,134 @@ fn directories_come_from_flags_over_variables() {
     for old in ["instances", "mods", "search", "logs", "config"] {
         assert!(parse(&[old]).unwrap().screen.is_some());
     }
+}
+
+/// The form of `instance edit` for an instance with these settings.
+fn editing(settings: &[(&'static str, &str)]) -> Form {
+    let mut form = Form::of("instance edit").unwrap();
+    form.prefill(&Context {
+        instance: Some("fun".into()),
+        settings: settings
+            .iter()
+            .map(|(id, v)| (*id, v.to_string()))
+            .collect(),
+        ..Context::default()
+    });
+    form
+}
+
+fn empty(form: &mut Form, id: &str) {
+    let at = form.position(id).unwrap();
+    form.values[at] = match form.values[at] {
+        Value::Flag(_) => Value::Flag(false),
+        Value::Optional(..) => Value::Optional(false, Default::default()),
+        _ => Value::Text(Default::default()),
+    };
+}
+
+#[test]
+fn editing_starts_with_the_settings_and_sends_what_changed() {
+    let stored = [
+        ("version_id", "1.21.1"),
+        ("ram", "6G"),
+        ("username", "Musek"),
+        ("jvm_args", "-Da=\"b c\" -Xss1M"),
+        ("env", "A=1 'B=it'\\''s two'"),
+    ];
+    let args = |form: &Form| form.build().unwrap().args;
+    let mut form = editing(&stored);
+    for (id, value) in stored {
+        let Value::Text(input) = &form.values[form.position(id).unwrap()] else {
+            panic!("{id}");
+        };
+        assert_eq!(input.text(), value);
+    }
+    assert_eq!(args(&form), ["instance", "edit", "fun"]);
+
+    form.set("ram", "8G");
+    assert_eq!(args(&form), ["instance", "edit", "--ram=8G", "fun"]);
+
+    // An emptied field goes back to the default
+    empty(&mut form, "ram");
+    empty(&mut form, "jvm_args");
+    assert_eq!(
+        args(&form),
+        ["instance", "edit", "--unset=ram", "--unset=jvm-args", "fun"]
+    );
+
+    // The command only adds variables, so the list is written anew
+    let mut form = editing(&stored);
+    let at = form.position("env").unwrap();
+    form.values[at] = Value::Text("'B=it'\\''s two'".into());
+    assert_eq!(
+        args(&form),
+        ["instance", "edit", "--unset=env", "--env=B=it's two", "fun"]
+    );
+    assert!(!form.build().unwrap().shown.contains("two"));
+
+    let mut form = editing(&stored);
+    empty(&mut form, "version_id");
+    assert!(form.build().unwrap_err().contains("--version"));
+}
+
+#[cfg(all(feature = "fabric", feature = "neoforge", feature = "ely"))]
+#[test]
+fn editing_can_change_the_loader_and_turn_ely_off() {
+    let mut form = editing(&[
+        ("version_id", "1.21.1"),
+        ("fabric", "0.20.1"),
+        ("ely", "true"),
+    ]);
+    empty(&mut form, "fabric");
+    empty(&mut form, "ely");
+    form.set("neoforge", "21.1.5");
+    let args = form.build().unwrap().args;
+    for word in ["--unset=loader", "--neoforge=21.1.5", "--unset=ely"] {
+        assert!(args.contains(&word.into()), "{args:?}");
+    }
+}
+
+/// What is stored in `rml.json` can be changed here, so a new setting needs an option.
+#[test]
+fn every_setting_of_an_instance_can_be_edited() {
+    let form = editing(&[]);
+    let ours = |field: &&str| match *field {
+        // An instance is its own game directory
+        "game_path" => false,
+        "ely" => cfg!(feature = "ely"),
+        "fabric" => cfg!(feature = "fabric"),
+        "neoforge" => cfg!(feature = "neoforge"),
+        _ => true,
+    };
+    // Named by the library, so that one it learns is not forgotten here
+    let known = format!("{:?}", rmlib::extra::profiles::InstanceConfig::default());
+    let fields: Vec<&str> = known
+        .split([' ', '{', ','])
+        .filter_map(|word| word.strip_suffix(':'))
+        .collect();
+    assert!(fields.len() >= 17, "{known}");
+    let extras = ["wrapper", "env", "window"];
+    for field in fields.into_iter().chain(extras).filter(|f| ours(f)) {
+        assert!(form.position(field).is_some(), "{field}");
+    }
+
+    let mut form = editing(&[
+        ("betafix", "true"),
+        ("window", "800x600"),
+        ("spawn_path", "./"),
+    ]);
+    empty(&mut form, "betafix");
+    empty(&mut form, "spawn_path");
+    form.set("window", "1280x720");
+    form.set("libs", "/srv/libs");
+    let args = form.build().unwrap().args;
+    for word in [
+        "--unset=betafix",
+        "--unset=spawn-path",
+        "--window=1280x720",
+        "--libs=/srv/libs",
+    ] {
+        assert!(args.contains(&word.into()), "{args:?}");
+    }
+    assert_eq!(args.len(), 7, "{args:?}");
 }

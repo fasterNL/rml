@@ -3,7 +3,7 @@
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
-use super::super::form::Invocation;
+use super::super::form::{Form, Invocation};
 use super::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -46,11 +46,28 @@ pub struct Accounts {
     pub site: List<SiteRow>,
     pub skins: List<SkinRow>,
     pub source: SkinSource,
+    /// Skins are shown without their outer layer.
+    pub inner_only: bool,
+    /// The search whose skins are shown.
+    pub search: Option<Box<Form>>,
     pub page: u32,
     pub pages: u32,
 }
 
 impl Accounts {
+    /// The words of the search, from the name of the list on.
+    fn wanted(&self) -> Vec<std::ffi::OsString> {
+        let search = self.search.as_ref().and_then(|form| form.build().ok());
+        search.map_or_else(Vec::new, |search| search.args[2..].to_vec())
+    }
+
+    /// What is searched for, to be shown.
+    pub fn searched(&self) -> String {
+        let words = self.wanted();
+        let words = words.iter().skip(1).map(|w| w.to_string_lossy());
+        words.collect::<Vec<_>>().join(" ")
+    }
+
     pub fn loading(&self) -> bool {
         match self.tab {
             AccountTab::Profiles => self.profiles.loading,
@@ -123,6 +140,7 @@ impl App {
                     self.requests.skins,
                     self.accounts.source,
                     self.accounts.page,
+                    self.accounts.wanted(),
                 )]
             }
         }
@@ -139,11 +157,8 @@ impl App {
     }
 
     fn terminal(&mut self, args: &[&str], name: &str) -> Vec<Effect> {
-        if !self.free() {
-            return Vec::new();
-        }
         let invocation = Invocation::new(args.iter().copied()).on_terminal();
-        vec![Effect::Terminal(invocation, name.into())]
+        self.open_terminal(invocation, name.into())
     }
 
     pub(super) fn accounts_key(&mut self, key: KeyEvent) -> Vec<Effect> {
@@ -152,6 +167,9 @@ impl App {
             AccountTab::Profiles => self.accounts.profiles.key(key, page),
             #[cfg(feature = "ely")]
             AccountTab::Site => false,
+            #[cfg(feature = "ely")]
+            // The site is searched, not the page
+            AccountTab::Skins if key.code == KeyCode::Char('/') => false,
             #[cfg(feature = "ely")]
             AccountTab::Skins => self.accounts.skins.key(key, page),
         };
@@ -164,6 +182,16 @@ impl App {
             }
             KeyCode::Right | KeyCode::Char('l' | ']') => self.turn_account_tab(1),
             KeyCode::Char('R') => self.reload_accounts(),
+            #[cfg(feature = "ely")]
+            KeyCode::Char('v') if self.accounts.tab != AccountTab::Profiles => {
+                self.accounts.inner_only = !self.accounts.inner_only;
+                self.info(if self.accounts.inner_only {
+                    "the skin without its outer layer"
+                } else {
+                    "the skin with its outer layer"
+                });
+                Vec::new()
+            }
             KeyCode::Char('m') => {
                 self.accounts_menu();
                 Vec::new()
@@ -210,7 +238,9 @@ impl App {
             AccountTab::Skins => self.open_menu(
                 "Skins",
                 vec![
-                    ("Search with filters", form("ely skins list")),
+                    ("Search the catalogue", form("ely skins list")),
+                    ("Search what I uploaded", form("ely skins mine")),
+                    ("Search my wardrobe", form("ely skins stored")),
                     ("Upload", form("ely skins upload")),
                 ],
             ),
@@ -289,13 +319,71 @@ impl App {
     }
 
     #[cfg(feature = "ely")]
+    fn show_skins(&mut self, source: SkinSource) -> Vec<Effect> {
+        self.accounts.tab = AccountTab::Skins;
+        self.accounts.source = source;
+        self.accounts.search = None;
+        self.accounts.page = 1;
+        self.accounts.skins = List::default();
+        self.reload_accounts()
+    }
+
+    /// The form of a search, as it was filled in last.
+    #[cfg(feature = "ely")]
+    fn open_skin_search(&mut self) -> Vec<Effect> {
+        let command = match self.accounts.source {
+            SkinSource::Mine => "ely skins mine",
+            SkinSource::Stored => "ely skins stored",
+            SkinSource::Catalogue | SkinSource::Worn => "ely skins list",
+        };
+        let last = self.accounts.search.clone();
+        let Some(mut form) = last.or_else(|| Form::of(command).map(Box::new)) else {
+            return Vec::new();
+        };
+        form.at = form.position("tag").unwrap_or(0);
+        self.overlay = Overlay::Form(form);
+        Vec::new()
+    }
+
+    /// Shows what a command that lists skins finds as a list. `false` if the form
+    /// is something else or wants more than that.
+    #[cfg(feature = "ely")]
+    pub(super) fn lists_skins(&self, form: &Form, invocation: &Invocation) -> bool {
+        matches!(
+            form.spec.title().as_str(),
+            "ely skins list" | "ely skins mine" | "ely skins stored"
+        ) && crate::cli::commands::ely::filter_of(&invocation.args[2..]).is_some()
+    }
+
+    #[cfg(feature = "ely")]
+    pub(super) fn search_skins(&mut self, mut form: Box<Form>) -> Vec<Effect> {
+        let source = match form.spec.path.last().map(String::as_str) {
+            Some("mine") => SkinSource::Mine,
+            Some("stored") => SkinSource::Stored,
+            _ => SkinSource::Catalogue,
+        };
+        let page = form.value("page").and_then(|page| page.parse().ok());
+        // n and N turn the pages of what was found
+        form.set("page", "");
+        self.screen = Screen::Accounts;
+        self.accounts.tab = AccountTab::Skins;
+        self.accounts.source = source;
+        self.accounts.search = Some(form);
+        self.accounts.page = page.unwrap_or(1);
+        self.accounts.skins = List::default();
+        self.reload_accounts()
+    }
+
+    #[cfg(feature = "ely")]
     fn skins_key(&mut self, code: KeyCode) -> Vec<Effect> {
         match code {
             KeyCode::Char('s') => {
-                self.accounts.source = self.accounts.source.next();
-                self.accounts.page = 1;
-                self.accounts.skins = List::default();
-                return self.reload_accounts();
+                return self.show_skins(self.accounts.source.next());
+            }
+            KeyCode::Char('w') => return self.show_skins(SkinSource::Worn),
+            KeyCode::Char('/' | 'f') => return self.open_skin_search(),
+            KeyCode::Esc if self.accounts.search.is_some() => {
+                return self.show_skins(self.accounts.source);
             }
             KeyCode::Char(c @ ('n' | 'N')) => {
                 let by = if c == 'n' { 1 } else { -1 };
@@ -304,6 +392,7 @@ impl App {
                     return Vec::new();
                 }
                 self.accounts.page = page;
+                self.accounts.skins.restart();
                 return self.reload_accounts();
             }
             KeyCode::Char('U') => return self.open_form("ely skins upload", &[]),

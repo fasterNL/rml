@@ -8,6 +8,8 @@ use rmlib::extra::instances::UpgradePlan;
 use super::super::form::{Form, Invocation, Spec};
 use super::super::images::Source;
 use super::super::input::Input;
+use super::super::suggest::{Ask, Candidate};
+use super::super::text::Output;
 use super::list::{List, Row, moved};
 use ratatui::crossterm::event::KeyCode;
 
@@ -86,6 +88,10 @@ pub struct LibraryRow {
     /// Time played, for the row.
     pub played: String,
     pub details: Vec<(&'static str, String)>,
+    /// How often it was started lately: the higher, the earlier in the list.
+    pub recent: u64,
+    /// What the form of `instance edit` starts with.
+    pub settings: Vec<(&'static str, String)>,
     pub icon: Option<Source>,
 }
 
@@ -329,6 +335,8 @@ pub struct SiteRow {
     pub variable: bool,
     pub problem: Option<String>,
     pub icon: Option<Source>,
+    /// What the account wears.
+    pub skin: Option<SkinRow>,
 }
 
 impl Row for SiteRow {
@@ -414,6 +422,61 @@ impl Page {
 }
 
 #[derive(Debug, Clone, Default)]
+pub struct DependencyRequest {
+    pub project: Hit,
+    pub version: Option<String>,
+    pub game: String,
+    pub loader: String,
+    /// The game directory, to see what is there already.
+    pub dir: PathBuf,
+}
+
+/// Something a version of a project names as its dependency.
+#[derive(Debug, Clone, Default)]
+pub struct DependencyRow {
+    /// Without an id it is not on Modrinth.
+    pub hit: Hit,
+    /// `required`, `optional`, `incompatible` or `embedded`.
+    pub kind: String,
+    pub installed: bool,
+}
+
+impl Row for DependencyRow {
+    fn id(&self) -> String {
+        format!("{} {}", self.hit.id, self.hit.title)
+    }
+
+    fn text(&self) -> String {
+        format!("{} {}", self.hit.title, self.kind)
+    }
+}
+
+/// A version of a Modrinth project.
+#[derive(Debug, Clone, Default)]
+pub struct ReleaseRow {
+    pub id: String,
+    pub number: String,
+    /// `release`, `beta` or `alpha`.
+    pub channel: String,
+    pub date: String,
+    pub games: String,
+    pub loaders: String,
+}
+
+impl Row for ReleaseRow {
+    fn id(&self) -> String {
+        self.id.clone()
+    }
+
+    fn text(&self) -> String {
+        let Self {
+            number, channel, ..
+        } = self;
+        format!("{number} {channel} {} {}", self.games, self.loaders)
+    }
+}
+
+#[derive(Debug, Clone, Default)]
 pub struct PlanView {
     pub page: Page,
     pub empty: bool,
@@ -432,17 +495,6 @@ pub struct ProjectView {
     /// The picture shown instead of the text.
     pub picture: Option<usize>,
 }
-
-#[derive(Debug, Clone, Default)]
-pub struct CreateForm {
-    pub field: usize,
-    pub name: Input,
-    pub version: Input,
-    pub loader: usize,
-    pub loader_version: Input,
-}
-
-pub const FORM_FIELDS: usize = 4;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Prompt {
@@ -483,7 +535,6 @@ pub enum Overlay {
         /// What a no leads back to.
         back: Box<Overlay>,
     },
-    Create(CreateForm),
     Prompt {
         kind: Prompt,
         input: Input,
@@ -498,6 +549,17 @@ pub enum Overlay {
         list: List<BackupRow>,
     },
     Project(Box<ProjectView>),
+    /// Which version to install.
+    Releases {
+        hit: Box<Hit>,
+        list: List<ReleaseRow>,
+    },
+    Dependencies {
+        title: String,
+        list: List<DependencyRow>,
+        /// Ids of the projects to install together.
+        marked: Vec<String>,
+    },
     Plan(PlanView),
     Menu {
         title: String,
@@ -508,6 +570,8 @@ pub enum Overlay {
     Filters(Box<Form>),
     /// The output of the last command.
     Console,
+    /// The terminal of a game or a login.
+    Terminal,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -546,6 +610,8 @@ pub enum SkinSource {
     Catalogue,
     Mine,
     Stored,
+    /// The one the account wears.
+    Worn,
 }
 
 impl SkinSource {
@@ -554,6 +620,7 @@ impl SkinSource {
             Self::Catalogue => "catalogue",
             Self::Mine => "uploaded by me",
             Self::Stored => "my wardrobe",
+            Self::Worn => "what I wear now",
         }
     }
 
@@ -561,7 +628,8 @@ impl SkinSource {
         match self {
             Self::Catalogue => Self::Mine,
             Self::Mine => Self::Stored,
-            Self::Stored => Self::Catalogue,
+            Self::Stored => Self::Worn,
+            Self::Worn => Self::Catalogue,
         }
     }
 }
@@ -587,12 +655,6 @@ pub enum Effect {
         world: String,
         backup: String,
     },
-    Create {
-        name: String,
-        version: String,
-        loader: &'static str,
-        loader_version: String,
-    },
     Clone(String, String),
     Delete(String),
     Snapshot(String, String),
@@ -601,10 +663,17 @@ pub enum Effect {
     PlanRollback(u64, String, u64),
     Rollback(String, u64),
     PlanUpgrade(u64, String),
-    PlanInstall(u64, String, String),
+    /// Versions of a project for this Minecraft version and loader, if known.
+    Releases(u64, Box<Hit>, String, String),
+    /// What a project needs: of this version, or of the newest that fits.
+    Dependencies(u64, Box<DependencyRequest>),
+    /// Instance and projects, each in its newest release.
+    PlanInstalls(u64, String, Vec<String>),
+    /// Instance, project and version.
+    PlanInstall(u64, String, String, String),
     Apply(Option<Arc<UpgradePlan>>),
-    /// A modpack as a new instance, for this game version if one is given.
-    InstallPack(String, String),
+    /// This version of a modpack as a new instance.
+    InstallPack(String),
     Search(u64, SearchRequest),
     Project(u64, String),
     /// Drop the plan or details still being fetched.
@@ -618,7 +687,8 @@ pub enum Effect {
     LoadAccounts(u64),
     /// With `true` the site is not asked.
     LoadSite(u64, bool),
-    LoadSkins(u64, SkinSource, u32),
+    /// With the page, and the words of the command that searches, if any.
+    LoadSkins(u64, SkinSource, u32, Vec<std::ffi::OsString>),
     LoadSettings(u64),
     SetPath(&'static str, Option<String>),
     LoadLog(u64, PathBuf, LogSource, Option<Stamp>),
@@ -628,6 +698,10 @@ pub enum Effect {
     StopExec,
     /// Run `rml` on the normal screen; the name is for messages.
     Terminal(Invocation, String),
+    Suggest(u64, Box<Ask>),
+    /// Keys for the program in the terminal, and its rows and columns.
+    Type(Vec<u8>),
+    Resize((u16, u16)),
 }
 
 pub type Outcome<T> = Result<T, String>;
@@ -640,6 +714,9 @@ pub enum Reply {
     /// Hits and how many there are in all.
     Search(u64, Outcome<(Vec<Hit>, u64)>),
     Project(u64, Outcome<Box<ProjectView>>),
+    Releases(u64, Outcome<(Box<Hit>, Vec<ReleaseRow>)>),
+    /// The project with the version, and what it needs.
+    Dependencies(u64, Outcome<(String, Vec<DependencyRow>)>),
     Plan(u64, Outcome<PlanView>),
     /// Snapshots, newest first, and whether a change was interrupted.
     Snapshots(u64, Outcome<(Vec<SnapshotRow>, bool)>),
@@ -656,8 +733,13 @@ pub enum Reply {
     Settings(u64, Outcome<Vec<SettingRow>>),
     Log(u64, Outcome<Option<(Vec<String>, Option<Stamp>)>>),
     Crash(u64, Vec<String>),
-    Output(Vec<String>),
+    Output(Vec<Output>),
     Exited(Outcome<String>),
+    /// What the program in the terminal wrote, and how it ended.
+    Printed(Vec<u8>),
+    /// What fits the field of a form.
+    Suggested(u64, Vec<Candidate>),
+    Returned(Outcome<String>),
     Progress(String),
     JobDone(Outcome<String>),
 }

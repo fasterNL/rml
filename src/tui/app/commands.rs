@@ -3,6 +3,7 @@
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
 use super::super::form;
+use super::super::text::Output;
 use super::list::moved;
 use super::*;
 
@@ -12,7 +13,7 @@ pub const KEPT: usize = 5000;
 #[derive(Debug, Default)]
 pub struct Console {
     pub title: String,
-    pub lines: Vec<String>,
+    pub lines: Vec<Output>,
     pub top: usize,
     pub follow: bool,
     /// How it ended.
@@ -29,7 +30,7 @@ impl Console {
         }
     }
 
-    pub fn push(&mut self, lines: Vec<String>) {
+    pub fn push(&mut self, lines: Vec<Output>) {
         self.lines.extend(lines);
         let extra = self.lines.len().saturating_sub(KEPT);
         self.lines.drain(..extra);
@@ -78,6 +79,15 @@ impl App {
                 return Vec::new();
             }
         };
+        #[cfg(feature = "ely")]
+        if self.lists_skins(&form, &invocation) {
+            return self.search_skins(before);
+        }
+        if form.spec.title() == "instance create" {
+            // Selected once it is there
+            let name = form.value("name").unwrap_or_default();
+            self.wanted = Some(Wanted::Named(TargetKind::Instance, name));
+        }
         let name = form.spec.title();
         let effect = if invocation.terminal {
             Effect::Terminal(invocation, name)

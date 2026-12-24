@@ -28,9 +28,9 @@ A missing `--instances` directory is created after a `y`.
 | --- | --- |
 | Library (`1`) | Instances, installed versions and game directories. The selected one is what the other screens work on |
 | Content (`2`) | Its mods, resource packs, shaders and worlds: switch on and off, remove, [upgrade](resman/mods.md#upgrade), back up and restore |
-| Modrinth (`3`) | Search all project types with filters, see details and pictures, install; a modpack becomes a new instance |
+| Modrinth (`3`) | Search all project types with filters (`f`; `x` drops them all, and once more fits them to the selection), see details and pictures, install; a modpack becomes a new instance |
 | Versions (`4`) | Minecraft versions, mod loaders and Java: install, verify, remove |
-| Accounts (`5`) | **Game accounts**: Microsoft and Ely.by, to play with. **Skin site login**: the separate login of the website ely.by, used only for **Skins** |
+| Accounts (`5`) | **Game accounts**: Microsoft and Ely.by, to play with. **Skin site login**: the separate login of the website ely.by, used only for **Skins**; it shows the skin you wear, as does `w` on **Skins**. There `f` searches by tag, kind, colour, model or uploader and lists what it finds, `Esc` ends the search, and `v` shows the skin with or without its outer layer |
 | Logs (`6`) | `rml-latest.log`, `latest.log`, the newest crash report and the [crash analysis](crash.md) |
 | Settings (`7`) | The directories of `paths.json`. Changing one does not move its files |
 | Commands (`8`) | A form for every command of `rml`, with all its arguments |
@@ -39,17 +39,31 @@ Parts that this build of `rml` does not have are left out.
 
 `~/.minecraft` is listed if it exists; `a` adds other directories. The list is kept in `tui.json` in the configuration directory of `rml`; `d` takes a directory off it and leaves its files alone.
 
+`i` on a project lists its versions for the selected instance or directory, with the newest release selected; `Enter` installs the chosen one. If another version of the mod is installed, it is replaced, also by an older one.
+
+`d` on a project or one of its versions lists what it needs: required, optional and incompatible projects. `Space` chooses some, `o` all optional ones that are missing, and `i` installs them together.
+
 Mods for an instance show their plan first and take a [snapshot](snapshots.md) before changing anything. Changes run one at a time; quitting waits for a running one, and `Ctrl+C` abandons it.
 
 ## Commands
 
-A form is filled in for the selection and shows the command line it makes. The output appears in the interface; `Esc` stops the command, `b` leaves it running and `!` shows the output again. What deletes something asks for a `y` first. Commands that ask questions get the normal screen.
+A form is filled in for the selection and shows the command line it makes. The output appears in the interface; `Esc` stops the command, `b` leaves it running and `!` shows the output again. Colours are kept. What deletes something asks for a `y` first. Commands that ask questions get a [terminal](#playing) inside the interface.
+
+The library lists your instances first, those started most often lately on top, then game directories and installed versions, which play in `~/.minecraft`.
+
+`i` in the library shows everything about the selection: account, time played, number of mods, packs, shaders, screenshots and crashes, worlds, size and settings.
+
+`n` makes an instance, with every option of [`rml instance create`](instance.md#create).
+
+Beside the arguments is what the active one means and what it can be: Minecraft and loader versions, saved accounts, Java, memory, worlds, files and directories, tags of ely.by and whatever else the shell would complete. Typing narrows the list; `Tab` and `Shift+Tab` choose from it, and after the last one comes what was typed. Choosing an Ely.by account also turns `--ely` on.
+
+`e` on an instance opens its settings as they are now. Change what you need: only that is saved. An emptied field goes back to the default.
 
 Tokens and passwords are not shown. Where a command only takes one as an argument, other programs on the computer can see it while the command runs; the form says so.
 
 ## Playing
 
-`p` runs [`rml run`](run.md) on the normal screen; `Ctrl+C` stops the game and `Enter` returns to the interface. `P` plays offline, and `o` opens a form with all options.
+`p` runs [`rml run`](run.md) in a terminal inside the interface. Logins and commands that ask questions use it too. Everything typed goes to the program: `Ctrl+C` stops it, `Esc` leaves it running behind the other screens and `!` shows it again, `PgUp` and `PgDn` scroll. Leaving the interface stops the game, after a question. On Windows the program gets the whole screen instead, and `Enter` returns to the interface. `P` plays offline, and `o` opens a form with all options.
 
 Closing the terminal ends the interface with status 129. `SIGTERM` and `SIGHUP` are passed on to a running game.
 

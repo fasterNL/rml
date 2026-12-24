@@ -5,10 +5,12 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use clap::{ArgAction, CommandFactory};
+use clap_complete::engine::ArgValueCompleter;
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use rmlib::core::run::split_args;
 
 use super::input::Input;
+use super::suggest::{Completer, Suggest};
 
 pub const HIDDEN: &str = "••••";
 
@@ -41,7 +43,12 @@ pub struct Field {
     /// Not shown, and kept out of the arguments where the command allows it.
     pub secret: bool,
     /// The value is a path: a leading `~` is expanded, as a shell would.
-    path: bool,
+    pub path: bool,
+    /// It has to be a directory.
+    pub directory: bool,
+    /// The values it can have, where [`Kind`] does not hold them.
+    pub values: Vec<(String, String)>,
+    pub completer: Option<Completer>,
     /// Every value takes the option again (`--env A=1 --env B=2`).
     append: bool,
     /// How many words of the command come before it.
@@ -92,6 +99,7 @@ fn field(command: &clap::Command, arg: &clap::Arg, level: usize) -> Field {
             (v.get_name().to_string(), help)
         })
         .collect();
+    let many = values.clone();
     let mut help = arg
         .get_long_help()
         .or_else(|| arg.get_help())
@@ -111,6 +119,7 @@ fn field(command: &clap::Command, arg: &clap::Arg, level: usize) -> Field {
         _ if range.min_values() == 0 => Kind::Optional,
         _ => Kind::Text,
     };
+    let known = if kind == Kind::Many { many } else { Vec::new() };
     let default: Vec<String> = arg
         .get_default_values()
         .iter()
@@ -133,6 +142,9 @@ fn field(command: &clap::Command, arg: &clap::Arg, level: usize) -> Field {
         },
         secret,
         path: arg.get_value_parser().type_id() == std::any::TypeId::of::<PathBuf>(),
+        directory: name == "DIR",
+        values: known,
+        completer: arg.get::<ArgValueCompleter>().cloned().map(Completer),
         append,
         level,
         conflicts: command
@@ -232,12 +244,40 @@ pub struct Context {
     pub runtime: Option<String>,
     /// Provider and name of the selected account.
     pub account: Option<(&'static str, String)>,
+    /// Settings of the instance by the arguments of `instance edit`.
+    pub settings: Vec<(&'static str, String)>,
 }
+
+/// Arguments of `instance edit` with the word that `--unset` has for them.
+const UNSET: &[(&str, &str)] = &[
+    ("fabric", "loader"),
+    ("neoforge", "loader"),
+    ("ram", "ram"),
+    ("java", "java"),
+    ("profile", "profile"),
+    ("username", "username"),
+    ("ely", "ely"),
+    ("jvm_args", "jvm-args"),
+    ("game_args", "game-args"),
+    ("backup_worlds", "backup-worlds"),
+    ("wrapper", "wrapper"),
+    ("env", "env"),
+    ("window", "window"),
+    ("betafix", "betafix"),
+    ("spawn_path", "spawn-path"),
+    ("versions", "versions"),
+    ("assets", "assets"),
+    ("libs", "libs"),
+    ("auth_path", "auth-path"),
+];
 
 #[derive(Debug, Clone)]
 pub struct Form {
     pub spec: Spec,
     pub values: Vec<Value>,
+    /// What is stored already, for a form that edits: only differences are sent.
+    stored: Option<Vec<Value>>,
+    pub suggest: Suggest,
     pub at: usize,
     pub error: Option<String>,
 }
@@ -262,7 +302,7 @@ impl std::fmt::Debug for Invocation {
     }
 }
 
-fn quoted(word: &str) -> String {
+pub fn quoted(word: &str) -> String {
     let plain = |c: char| c.is_alphanumeric() || "-_=./:,@+%~•".contains(c);
     if !word.is_empty() && word.chars().all(plain) {
         word.to_string()
@@ -323,6 +363,8 @@ impl Form {
         Self {
             spec,
             values,
+            stored: None,
+            suggest: Suggest::default(),
             at: 0,
             error: None,
         }
@@ -361,6 +403,54 @@ impl Form {
         true
     }
 
+    /// Fills in the stored settings, given as they are typed.
+    fn load(&mut self, settings: &[(&'static str, String)]) {
+        for (id, text) in settings {
+            let Some(at) = self.position(id) else {
+                continue;
+            };
+            match &mut self.values[at] {
+                // Several values are quoted already
+                Value::Text(input) => *input = text.clone().into(),
+                _ => {
+                    self.set(id, text);
+                }
+            }
+        }
+        self.stored = Some(self.values.clone());
+    }
+
+    /// Whether the field still says what is stored.
+    fn unchanged(&self, at: usize) -> bool {
+        let id = self.spec.fields[at].id.as_str();
+        let setting = id == "version_id" || UNSET.iter().any(|u| u.0 == id);
+        let Some(stored) = self.stored.as_ref().filter(|_| setting) else {
+            return false;
+        };
+        match (&stored[at], &self.values[at]) {
+            (Value::Flag(a), Value::Flag(b)) => a == b,
+            (Value::Choice(a), Value::Choice(b)) => a == b,
+            (Value::Text(a), Value::Text(b)) => a.text() == b.text(),
+            (Value::Optional(a, x), Value::Optional(b, y)) => a == b && x.text() == y.text(),
+            _ => false,
+        }
+    }
+
+    /// The word for `--unset` if a stored value has to go: the field was emptied, or
+    /// it is a list, to which the command would only add.
+    fn unset(&self, at: usize) -> Result<Option<&'static str>, String> {
+        let field = &self.spec.fields[at];
+        if self.stored.is_none() || self.unchanged(at) {
+            return Ok(None);
+        }
+        let emptied = !self.is_set(at);
+        if emptied && field.id == "version_id" {
+            return Err(format!("{}: an instance needs a version", field.label));
+        }
+        let word = UNSET.iter().find(|u| u.0 == field.id).map(|u| u.1);
+        Ok(word.filter(|_| emptied || field.kind == Kind::Many))
+    }
+
     /// Fills in what the context tells, never two arguments that exclude each other.
     pub fn prefill(&mut self, context: &Context) {
         let path: Vec<&str> = self.spec.path.iter().map(String::as_str).collect();
@@ -381,6 +471,7 @@ impl Form {
             ["modrinth", ..] => wanted.extend([
                 ("id_or_slug", context.project.as_deref()),
                 ("ids_or_slugs", context.project.as_deref()),
+                ("targets", context.project.as_deref()),
                 ("project_id", context.project.as_deref()),
                 ("game_path", dir),
                 ("game_version", version),
@@ -420,6 +511,7 @@ impl Form {
                 }
             }
         }
+        let edits = path == ["instance", "edit"] && instance.is_some();
         for (id, value) in wanted {
             let (Some(value), Some(at)) = (value, self.position(id)) else {
                 continue;
@@ -439,7 +531,11 @@ impl Form {
         // Start where something is missing
         self.at = (0..self.values.len())
             .find(|&i| self.spec.fields[i].required && !self.is_set(i))
-            .unwrap_or(0);
+            // The name is known: at the first setting
+            .unwrap_or(usize::from(edits));
+        if edits {
+            self.load(&context.settings);
+        }
     }
 
     pub fn is_set(&self, at: usize) -> bool {
@@ -464,6 +560,7 @@ impl Form {
             }
             _ => {}
         }
+        self.edited();
         self.revalidate();
     }
 
@@ -473,7 +570,10 @@ impl Form {
         if count == 0 {
             return false;
         }
+        let before = self.at;
         match key.code {
+            KeyCode::Tab if self.pick(true) => {}
+            KeyCode::BackTab if self.pick(false) => {}
             KeyCode::Down | KeyCode::Tab => self.at = (self.at + 1) % count,
             KeyCode::Up | KeyCode::BackTab => self.at = (self.at + count - 1) % count,
             KeyCode::PageDown => self.at = (self.at + page).min(count - 1),
@@ -533,8 +633,12 @@ impl Form {
                     }
                     _ => return false,
                 }
+                self.edited();
                 self.revalidate();
             }
+        }
+        if self.at != before {
+            self.entered();
         }
         true
     }
@@ -650,7 +754,15 @@ impl Form {
                 shown.push(self.spec.path[level - 1].clone());
             }
             for (at, field) in self.spec.fields.iter().enumerate() {
-                if field.level != level || !self.is_set(at) {
+                if field.level != level || self.unchanged(at) {
+                    continue;
+                }
+                if let Some(word) = self.unset(at)? {
+                    let unset = format!("--unset={word}");
+                    shown.push(unset.clone());
+                    args.push(unset.into());
+                }
+                if !self.is_set(at) {
                     continue;
                 }
                 if deliver && field.secret {

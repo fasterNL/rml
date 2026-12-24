@@ -22,6 +22,8 @@ pub struct List<T> {
     /// Indexes of those that match the filter.
     view: Vec<usize>,
     pub selected: usize,
+    /// The next rows are others: their selection starts at the top.
+    fresh: bool,
     pub loading: bool,
     /// Why there is nothing.
     pub error: Option<String>,
@@ -35,6 +37,7 @@ impl<T> Default for List<T> {
             all: Vec::new(),
             view: Vec::new(),
             selected: 0,
+            fresh: false,
             loading: false,
             error: None,
             query: Input::default(),
@@ -129,9 +132,19 @@ impl<T: Row> List<T> {
         self.select(self.selected);
     }
 
+    /// Goes to the top and stays there when the rows of another page come.
+    pub fn restart(&mut self) {
+        self.selected = 0;
+        self.fresh = true;
+    }
+
     /// Replaces the rows and keeps the selection.
     pub fn set(&mut self, items: Vec<T>) {
-        let keep = self.current().map(Row::id);
+        let fresh = std::mem::take(&mut self.fresh);
+        let keep = self.current().filter(|_| !fresh).map(Row::id);
+        if fresh {
+            self.selected = 0;
+        }
         self.loading = false;
         self.error = None;
         self.all = items;

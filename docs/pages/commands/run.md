@@ -109,7 +109,7 @@ rml run --instance-file ./game/rml.json
 rml run --instance-file /path/to/some.json
 ```
 
-`--instance <DIR>` reads `<DIR>/rml.json` and, if `game_path` is not in the file or CLI, uses `DIR` as the game directory.
+`--instance <DIR>` reads `<DIR>/rml.json` and, if `game_path` is not in the file or CLI, uses `DIR` as the game directory. Relative paths in the file start at `DIR`, as they start at its directory for an [instance](#starting-an-instance); those given as flags start at the current directory.
 
 **Override on launch:** command-line flags win over the instance file, in memory only:
 

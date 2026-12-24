@@ -12,6 +12,7 @@ pub mod playtime;
 pub mod shortcut;
 pub mod show;
 pub mod snapshot;
+mod stored;
 
 use std::path::PathBuf;
 

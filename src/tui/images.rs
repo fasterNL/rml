@@ -43,11 +43,24 @@ pub enum Source {
     Skin {
         url: String,
         slim: bool,
+        /// With the outer layer: hat, jacket, sleeves and trousers.
+        outer: bool,
     },
     /// The face of a skin texture.
     Face(String),
     /// The face of the Mojang account with this UUID.
     Player(String),
+}
+
+impl Source {
+    /// The same skin with or without its outer layer; other pictures as they are.
+    pub fn with_outer(&self, with: bool) -> Self {
+        let mut source = self.clone();
+        if let Self::Skin { outer, .. } = &mut source {
+            *outer = with;
+        }
+        source
+    }
 }
 
 type Key = (Source, u16, u16);
@@ -331,13 +344,15 @@ impl Raw {
 async fn prepare(raw: &Raw, picker: Picker, key: &Key, offline: bool) -> Option<Protocol> {
     let _turn = raw.limit.0.acquire().await.ok()?;
     let (source, width, height) = key.clone();
-    let bytes = match raw.get(&source) {
+    // Both pictures of a skin are made from one file
+    let file = source.with_outer(true);
+    let bytes = match raw.get(&file) {
         Some(bytes) => bytes,
         None => {
             let bytes = Arc::new(read(&source, offline).await?);
             // A file of the disk may change, and is read again quickly
             if !matches!(source, Source::File(_)) {
-                raw.put(source.clone(), Arc::clone(&bytes));
+                raw.put(file, Arc::clone(&bytes));
             }
             bytes
         }
@@ -346,7 +361,7 @@ async fn prepare(raw: &Raw, picker: Picker, key: &Key, offline: bool) -> Option<
     tokio::task::spawn_blocking(move || {
         let picture = decode(&bytes)?;
         let picture = match source {
-            Source::Skin { slim, .. } => player(&picture, slim)?,
+            Source::Skin { slim, outer, .. } => player(&picture, slim, outer)?,
             Source::Face(_) | Source::Player(_) => face(&picture)?,
             Source::File(_) | Source::Url(_) | Source::Shot { .. } => picture,
         };
@@ -549,7 +564,7 @@ fn face(skin: &DynamicImage) -> Option<DynamicImage> {
 }
 
 /// The player seen from the front, 16 by 32 texels.
-pub fn player(skin: &DynamicImage, slim: bool) -> Option<DynamicImage> {
+pub fn player(skin: &DynamicImage, slim: bool, outer: bool) -> Option<DynamicImage> {
     let scale = texels(skin)?;
     let old = skin.height() < skin.width();
     let mut out = RgbaImage::new(16 * scale, 32 * scale);
@@ -561,10 +576,10 @@ pub fn player(skin: &DynamicImage, slim: bool) -> Option<DynamicImage> {
         ([4, 20, 4, 12], (4, 20)),
     ];
     if !old {
+        layers.extend([([36, 52, arm, 12], (12, 8)), ([20, 52, 4, 12], (8, 20))]);
+    }
+    if !old && outer {
         layers.extend([
-            ([36, 52, arm, 12], (12, 8)),
-            ([20, 52, 4, 12], (8, 20)),
-            // The outer layer
             ([20, 36, 8, 12], (4, 8)),
             ([44, 36, arm, 12], (4 - arm, 8)),
             ([52, 52, arm, 12], (12, 8)),
@@ -582,7 +597,7 @@ pub fn player(skin: &DynamicImage, slim: bool) -> Option<DynamicImage> {
             part(&mut out, &mirrored, scale, [60 - x, 20, 4, 12], to);
         }
     }
-    if !blank(skin, scale, [40, 8, 8, 8]) {
+    if outer && !blank(skin, scale, [40, 8, 8, 8]) {
         part(&mut out, skin, scale, [40, 8, 8, 8], (4, 0));
     }
     Some(out.into())

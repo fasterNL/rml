@@ -125,6 +125,7 @@ impl App {
             return Vec::new();
         }
         self.search.filters.page = page;
+        self.search.results.restart();
         self.run_search()
     }
 
@@ -177,6 +178,34 @@ impl App {
         self.run_search()
     }
 
+    /// Drops every filter; with none left, those that fit the selection come back.
+    /// The query is not a filter and stays.
+    fn reset_filters(&mut self) -> Vec<Effect> {
+        let none = SearchRequest {
+            query: self.search.filters.query.clone(),
+            kind: "any".into(),
+            page: self.search.filters.page,
+            limit: self.search.filters.limit,
+            ..SearchRequest::default()
+        };
+        self.search.chosen = self.search.filters != none;
+        self.search.filters = if self.search.chosen {
+            none
+        } else {
+            SearchRequest::default()
+        };
+        self.search.stale();
+        let effects = self.run_search();
+        if !effects.is_empty() {
+            self.info(if self.search.chosen {
+                "all filters dropped; x again fits the search to the selection"
+            } else {
+                "the search fits the selection again"
+            });
+        }
+        effects
+    }
+
     fn modrinth_menu(&mut self) {
         let form = |path| Act::Form(path, Vec::new());
         self.open_menu(
@@ -199,38 +228,93 @@ impl App {
         );
     }
 
-    /// Installs what the type and the target allow, the shortest safe way.
+    /// Asks for the versions that fit the target, to choose one.
     pub(super) fn install(&mut self, hit: &Hit) -> Vec<Effect> {
         if self.offline {
             self.error("this is an offline session (--offline)");
             return Vec::new();
         }
-        let id = hit.id.clone();
+        let (mut game, mut loader) = (String::new(), String::new());
         if hit.kind == "modpack" {
-            let lines = vec![
-                format!("Install '{}' as a new instance?", hit.title),
-                match self.search.filters.game_version.as_str() {
-                    "" => "The newest release is taken.".into(),
-                    version => format!("The newest release for Minecraft {version} is taken."),
-                },
-            ];
-            let version = self.search.filters.game_version.clone();
-            self.confirm("Install modpack", lines, Effect::InstallPack(id, version));
+            game.clone_from(&self.search.filters.game_version);
+        } else {
+            let Some(target) = self.target() else {
+                self.error("nothing to install into: make an instance first (1, n)");
+                return Vec::new();
+            };
+            game.push_str(target.version.as_deref().unwrap_or_default());
+            if hit.kind == "mod" {
+                loader.push_str(target.loader.unwrap_or_default());
+            }
+        }
+        if hit.kind == "datapack" {
+            // It belongs to a world, which the form asks for
+            return self.open_form("modrinth install-datapack", &[("id_or_slug", &hit.id)]);
+        }
+        let hit = Box::new(hit.clone());
+        self.fetch("looking for versions", |n| {
+            Effect::Releases(n, hit, game, loader)
+        })
+    }
+
+    /// Shows what a version needs, or the newest one for the target.
+    pub(super) fn dependencies(&mut self, hit: &Hit, version: Option<String>) -> Vec<Effect> {
+        if self.offline {
+            self.error("this is an offline session (--offline)");
             return Vec::new();
         }
+        let target = self.target().cloned().unwrap_or_default();
+        let loader = target.loader.filter(|_| hit.kind == "mod");
+        let request = Box::new(DependencyRequest {
+            project: hit.clone(),
+            version,
+            game: target.version.unwrap_or_default(),
+            loader: loader.unwrap_or_default().into(),
+            dir: target.dir,
+        });
+        self.fetch("looking for dependencies", |n| {
+            Effect::Dependencies(n, request)
+        })
+    }
+
+    /// Installs the newest releases of several projects.
+    pub(super) fn install_several(&mut self, ids: Vec<String>) -> Vec<Effect> {
         let Some(target) = self.target().cloned() else {
             self.error("nothing to install into: make an instance first (1, n)");
             return Vec::new();
         };
-        if hit.kind == "mod" && target.kind == TargetKind::Instance {
-            let name = target.name;
+        if target.kind == TargetKind::Instance && target.loader.is_some() {
             return self.fetch("planning the installation", |n| {
-                Effect::PlanInstall(n, name, id)
+                Effect::PlanInstalls(n, target.name, ids)
             });
         }
-        let project = [("id_or_slug", id.as_str()), ("ids_or_slugs", id.as_str())];
-        if hit.kind == "datapack" {
-            return self.open_form("modrinth install-datapack", &project);
+        // The form asks for what is not known
+        let mut form_of = vec![("deps", "true")];
+        let all = ids.join(" ");
+        form_of.push(("targets", &all));
+        form_of.extend(target.version.as_deref().map(|v| ("minecraft_version", v)));
+        self.open_form("modrinth install", &form_of)
+    }
+
+    /// Installs a version the way its type and the target allow.
+    pub(super) fn install_release(&mut self, hit: &Hit, release: &ReleaseRow) -> Vec<Effect> {
+        let (id, number) = (release.id.clone(), &release.number);
+        if hit.kind == "modpack" {
+            let lines = vec![format!(
+                "Install '{}' {number} as a new instance?",
+                hit.title
+            )];
+            self.confirm("Install modpack", lines, Effect::InstallPack(id));
+            return Vec::new();
+        }
+        let Some(target) = self.target().cloned() else {
+            return Vec::new();
+        };
+        if hit.kind == "mod" && target.kind == TargetKind::Instance {
+            let (name, project) = (target.name, hit.id.clone());
+            return self.fetch("planning the installation", |n| {
+                Effect::PlanInstall(n, name, project, id)
+            });
         }
         let needs_loader = hit.kind == "mod";
         let known = target.version.is_some() && (!needs_loader || target.loader.is_some());
@@ -238,11 +322,11 @@ impl App {
         let (Some(version), true, Some(dir)) =
             (&target.version, known && simple, target.dir.to_str())
         else {
-            return self.open_form("modrinth install", &project);
+            return self.open_form("modrinth install-version", &[("version_id", &id)]);
         };
         let mut args = vec![
             "modrinth".to_string(),
-            "install".into(),
+            "install-version".into(),
             format!("--game-path={dir}"),
             format!("--game-version={version}"),
             "--deps".into(),
@@ -252,7 +336,10 @@ impl App {
         }
         args.push("--".into());
         args.push(id);
-        let lines = vec![format!("Install '{}' into {}?", hit.title, target.name)];
+        let lines = vec![format!(
+            "Install '{}' {number} into {}?",
+            hit.title, target.name
+        )];
         self.confirm("Install", lines, Effect::Exec(Invocation::new(args)));
         Vec::new()
     }
@@ -302,6 +389,7 @@ impl App {
                 self.open_filters();
                 Vec::new()
             }
+            KeyCode::Char('x') => self.reset_filters(),
             KeyCode::Char('m') => {
                 self.modrinth_menu();
                 Vec::new()
@@ -314,6 +402,10 @@ impl App {
                     let id = hit.id.clone();
                     self.fetch("fetching details", |n| Effect::Project(n, id))
                 }
+                None => Vec::new(),
+            },
+            KeyCode::Char('d') => match self.search.results.current().cloned() {
+                Some(hit) => self.dependencies(&hit, None),
                 None => Vec::new(),
             },
             KeyCode::Char('i') => match self.search.results.current().cloned() {

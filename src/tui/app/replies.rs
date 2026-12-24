@@ -141,6 +141,32 @@ impl App {
                     self.overlay = Overlay::Project(view);
                 }
             }
+            Reply::Dependencies(request, result) => {
+                if let Some((title, rows)) = self.fetched(request, result)
+                    && matches!(self.overlay, Overlay::None)
+                {
+                    if rows.is_empty() {
+                        self.info(format!("{title} names no dependencies"));
+                    } else {
+                        self.overlay = Overlay::Dependencies {
+                            title,
+                            list: List::of(rows),
+                            marked: Vec::new(),
+                        };
+                    }
+                }
+            }
+            Reply::Releases(request, result) => {
+                if let Some((hit, rows)) = self.fetched(request, result)
+                    && matches!(self.overlay, Overlay::None | Overlay::Project(_))
+                {
+                    let mut list = List::of(rows);
+                    // What is taken unless something else is chosen
+                    list.select_where(|row| row.channel == "release");
+                    self.overlay = Overlay::Releases { hit, list };
+                    return vec![Effect::FlushInput];
+                }
+            }
             Reply::Plan(request, result) => {
                 if let Some(view) = self.fetched(request, result)
                     && matches!(self.overlay, Overlay::None | Overlay::Project(_))
@@ -224,11 +250,25 @@ impl App {
                 self.logs.crash.scroll = 0;
             }
             Reply::Output(lines) => self.console.push(lines),
+            Reply::Printed(bytes) => {
+                if let Some(terminal) = &mut self.terminal {
+                    terminal.parser.process(&bytes);
+                }
+            }
+            Reply::Suggested(request, found) if request == self.requests.suggest => {
+                if let Overlay::Form(form) | Overlay::Filters(form) = &mut self.overlay {
+                    form.suggested(found);
+                }
+            }
+            Reply::Returned(outcome) => return self.returned(outcome),
             Reply::Exited(outcome) => {
                 self.job = None;
                 match &outcome {
                     Ok(text) => self.info(text.clone()),
-                    Err(e) => self.error(e.clone()),
+                    Err(e) => {
+                        self.wanted = None;
+                        self.error(e.clone())
+                    }
                 }
                 self.console.outcome = Some(outcome);
                 return self.reload();

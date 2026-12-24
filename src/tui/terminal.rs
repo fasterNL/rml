@@ -10,8 +10,10 @@ use ratatui::Terminal;
 use ratatui::backend::CrosstermBackend;
 use ratatui::crossterm::cursor::{Hide, Show};
 use ratatui::crossterm::event::{
-    self, DisableBracketedPaste, EnableBracketedPaste, Event, KeyCode, KeyEventKind, KeyModifiers,
+    self, DisableBracketedPaste, EnableBracketedPaste, Event, KeyEventKind,
 };
+#[cfg(not(unix))]
+use ratatui::crossterm::event::{KeyCode, KeyModifiers};
 use ratatui::crossterm::execute;
 use ratatui::crossterm::terminal::{
     Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
@@ -19,8 +21,11 @@ use ratatui::crossterm::terminal::{
 use rmlib::core::config::{get_instances_path, path_overrides};
 use tokio::sync::mpsc;
 
-use super::app::{App, Effect, Outcome, Reply, Start, TargetKind, Wanted};
+#[cfg(not(unix))]
+use super::app::Outcome;
+use super::app::{App, Effect, Reply, Start, TargetKind, Wanted};
 use super::args::{TuiArgs, absolute};
+#[cfg(not(unix))]
 use super::form::Invocation;
 use super::images::{self, Images, Prepared};
 use super::probe;
@@ -163,6 +168,7 @@ fn discard_input() {
     }
 }
 
+#[cfg(not(unix))]
 /// Runs `rml` on the normal screen, then waits for Enter.
 /// Returns what to show, and whether to leave.
 async fn hand_over(
@@ -212,6 +218,7 @@ async fn hand_over(
 }
 
 /// `true` to leave.
+#[cfg(not(unix))]
 async fn wait_for_enter(signals: &Signals) -> bool {
     ACTIVE.store(true, Ordering::SeqCst);
     if enable_raw_mode().is_err() {
@@ -284,6 +291,12 @@ async fn event_loop(
                     changed = true;
                 }
                 Effect::FlushInput => discard_input(),
+                #[cfg(unix)]
+                Effect::Terminal(invocation, name) => {
+                    let (rows, columns) = app.terminal_size();
+                    tasks.terminal(invocation, name, (rows.get(), columns.get()));
+                }
+                #[cfg(not(unix))]
                 Effect::Terminal(invocation, name) => {
                     images.reset();
                     let (outcome, leave) = hand_over(&invocation, &name, signals).await;
@@ -298,6 +311,7 @@ async fn event_loop(
                 effect => tasks.run(effect),
             }
         }
+        effects.extend(app.suggest());
         beat();
         if signals.any() || hung_up() {
             return Ok(());
@@ -307,7 +321,9 @@ async fn event_loop(
         }
         if changed {
             let size = terminal.size()?;
-            app.size = (size.width, size.height);
+            if app.size != (size.width, size.height) {
+                effects.extend(app.resized((size.width, size.height)));
+            }
             let before = images.begin();
             terminal.draw(|frame| draw(frame, &app, *theme, images))?;
             if images.leftovers(&before) {
@@ -325,9 +341,9 @@ async fn event_loop(
                 Event::Key(key) if key.kind != KeyEventKind::Release => {
                     effects.extend(app.on_key(key))
                 }
-                Event::Paste(text) => app.on_paste(&text),
+                Event::Paste(text) => effects.extend(app.on_paste(&text)),
                 Event::Resize(width, height) => {
-                    app.size = (width, height);
+                    effects.extend(app.resized((width, height)));
                     // The terminal moved or dropped them
                     images.reset();
                 }
@@ -425,6 +441,15 @@ pub async fn run(args: TuiArgs) {
             Instant::now() + Duration::from_secs(seconds)
         })
     };
+    // A game goes with us, and saves the time played
+    if session.tasks.in_terminal()
+        && session.tasks.stop_command()
+        && let Some(mut job) = session.tasks.running_job()
+    {
+        while tokio::time::timeout(POLL, &mut job).await.is_err() {
+            beat();
+        }
+    }
     // A change is finished, not cut in half
     if let Some(mut job) = session.tasks.running_job() {
         // The terminal may be gone: a failed message must not panic

@@ -6,8 +6,12 @@ use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
-use super::super::app::{AccountTab, ContentKind, LogSource, TargetKind, VersionTab};
+use super::super::app::{
+    AccountTab, ContentKind, LibraryRow, LogSource, SkinSource, TargetKind, VersionTab,
+};
 use super::super::form::Kind;
+use super::super::images::Source;
+use super::super::text::clean;
 use super::theme::{Theme, Tone};
 use super::widgets::{Card, count, cut, split_top, width, wrap};
 use super::{Ui, target_mark};
@@ -53,7 +57,8 @@ impl Ui<'_> {
         let head = "No instances yet";
         let hint = "n makes one, a adds a game directory such as ~/.minecraft, 3 finds modpacks";
         if !self.nothing(frame, inner, list, head, hint) {
-            self.cards(frame, inner, list, |row| {
+            let card = |row| {
+                let row: &LibraryRow = row;
                 let target = &row.target;
                 let mut right = Vec::new();
                 if row.broken {
@@ -93,6 +98,11 @@ impl Ui<'_> {
                     off: row.broken,
                     mark: Some(target_mark(target.kind)),
                 }
+            };
+            self.cards_in_sections(frame, inner, list, card, |row| match row.target.kind {
+                TargetKind::Instance => "My instances",
+                TargetKind::Directory => "Game directories",
+                TargetKind::Version => "Installed versions, played in ~/.minecraft",
             });
         }
         let Some(right) = right else { return };
@@ -521,15 +531,30 @@ impl Ui<'_> {
         if inner.height > 6 {
             let [line, rest] = split_top(inner, 1);
             let pages = accounts.pages.max(1);
-            let text = format!(
+            let mut text = format!(
                 " {} · page {}/{pages}",
                 accounts.source.title(),
                 accounts.page.max(1)
             );
+            let searched = accounts.searched();
+            if !searched.is_empty() {
+                text = format!("{text} · {}", clean(&searched));
+            }
+            let text = cut(&text, usize::from(line.width));
             frame.render_widget(Paragraph::new(text).style(self.theme.dim()), line);
             inner = rest;
         }
-        let gone = self.nothing(frame, inner, list, "No skins", "s looks elsewhere");
+        let head = match accounts.source {
+            SkinSource::Worn => "You wear no skin",
+            _ if accounts.search.is_some() => "No such skins",
+            _ => "No skins",
+        };
+        let hint = if accounts.search.is_some() {
+            "f changes the search, Esc ends it"
+        } else {
+            "s looks elsewhere"
+        };
+        let gone = self.nothing(frame, inner, list, head, hint);
         if !gone {
             self.cards(frame, inner, list, |row| Card {
                 icon: row.icon.as_ref(),
@@ -554,23 +579,42 @@ impl Ui<'_> {
         let mut facts = vec![
             ("Skin", format!("#{}", row.id)),
             ("Model", model.into()),
+            (
+                "Layers",
+                if accounts.inner_only {
+                    "base only, v adds the outer one".into()
+                } else {
+                    "base and outer, v hides the outer one".into()
+                },
+            ),
             ("Worn by", row.wearers.to_string()),
             ("Views", row.views.to_string()),
             ("Tags", row.tags.join(", ")),
         ];
         facts.retain(|f| !f.1.is_empty());
         let facts = self.facts(&facts, self.room(inner));
+        self.portrait(frame, inner, row.icon.as_ref(), facts);
+    }
+
+    /// The player as large as the text below it allows.
+    fn portrait(
+        &self,
+        frame: &mut Frame,
+        inner: Rect,
+        icon: Option<&Source>,
+        facts: Vec<Line<'static>>,
+    ) {
         let below = u16::try_from(facts.len()).unwrap_or(u16::MAX);
-        // The player as large as the rest allows
         let height = inner.height.saturating_sub(below + 2).min(20);
         let mut text = Rect {
             x: inner.x + 1,
             width: inner.width.saturating_sub(2),
             ..inner
         };
-        if let Some(icon) = &row.icon
+        if let Some(icon) = icon
             && height >= 6
         {
+            let icon = &icon.with_outer(!self.app.accounts.inner_only);
             let picture = Rect {
                 y: inner.y + 1,
                 height,
@@ -623,6 +667,12 @@ impl Ui<'_> {
             let mut facts = vec![("Key from", from.into())];
             if let Some(id) = row.id {
                 facts.insert(0, ("Site id", format!("#{id}")));
+                let skin = match &row.skin {
+                    Some(skin) if skin.tags.is_empty() => format!("skin #{}", skin.id),
+                    Some(skin) => format!("skin #{}, {}", skin.id, skin.tags.join(", ")),
+                    None => "no skin".into(),
+                };
+                facts.insert(0, ("Wears", skin));
             }
             body.extend(self.facts(&facts, room));
             body.push(Line::default());
@@ -637,6 +687,11 @@ impl Ui<'_> {
                     .map(|l| Line::styled(l, self.theme.dim())),
             );
             body.push(Line::default());
+        }
+        let skin = list.current().and_then(|row| row.skin.as_ref());
+        if let Some(skin) = skin {
+            self.portrait(frame, inner, skin.icon.as_ref(), body);
+            return;
         }
         let title = "Ely.by site";
         self.details(frame, inner, None, title, Vec::new(), body);

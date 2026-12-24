@@ -1,5 +1,7 @@
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
+use super::super::form::Value;
+use super::super::suggest::{Ask, Candidate};
 use super::*;
 
 fn args(effects: &[Effect]) -> Vec<String> {
@@ -8,6 +10,14 @@ fn args(effects: &[Effect]) -> Vec<String> {
     };
     let text = |a: &std::ffi::OsString| a.to_string_lossy().into_owned();
     run.args.iter().map(text).collect()
+}
+
+/// What a key runs in the terminal, which is closed again.
+fn played(app: &mut App, key: char) -> Vec<String> {
+    let run = args(&press(app, KeyCode::Char(key)));
+    app.on_reply(Reply::Returned(Ok("exited".into())));
+    app.overlay = Overlay::None;
+    run
 }
 
 fn directory(app: &mut App) {
@@ -95,10 +105,10 @@ fn ctrl_c_quits_from_anywhere() {
 #[test]
 fn every_target_plays() {
     let mut app = app();
-    let run = args(&press(&mut app, KeyCode::Char('P')));
+    let run = played(&mut app, 'P');
     assert_eq!(run, ["run", "--offline", "--instance-name=fun"]);
     app.offline = true;
-    let run = args(&press(&mut app, KeyCode::Char('p')));
+    let run = played(&mut app, 'p');
     assert!(run.contains(&"--offline".to_string()));
     app.offline = false;
 
@@ -110,7 +120,7 @@ fn every_target_plays() {
 
     app.library
         .select_where(|r| r.target.kind == TargetKind::Version);
-    let run = args(&press(&mut app, KeyCode::Char('p')));
+    let run = played(&mut app, 'p');
     assert_eq!(run[0], "run");
     assert!(run.iter().any(|a| a == "1.21.1"), "{run:?}");
 
@@ -171,19 +181,13 @@ fn directories_are_added_and_only_taken_off_the_list() {
 fn the_form_creates_an_instance() {
     let mut app = app();
     press(&mut app, KeyCode::Char('n'));
+    // A name and a version are missing
     assert!(press(&mut app, KeyCode::Enter).is_empty());
-    assert!(app.status.error);
     typed(&mut app, "new one");
-    press(&mut app, KeyCode::Tab);
+    press(&mut app, KeyCode::Down);
     typed(&mut app, "1.21.1");
-    press(&mut app, KeyCode::Tab);
-    press(&mut app, KeyCode::Right);
-    let effects = press(&mut app, KeyCode::Enter);
-    assert!(
-        matches!(&effects[..], [Effect::Create { name, version, loader, .. }]
-            if name == "new one" && version == "1.21.1" && *loader == LOADERS[1 % LOADERS.len()]),
-        "{effects:?}"
-    );
+    let run = args(&press(&mut app, KeyCode::Enter));
+    assert_eq!(run, ["instance", "create", "--version=1.21.1", "new one"]);
 }
 
 #[test]
@@ -290,6 +294,27 @@ fn a_plan_is_applied_only_when_it_can_be() {
     }
 }
 
+/// Asks to install the selected project and answers with three versions.
+fn choose(app: &mut App, game: &str, loader: &str) {
+    let effects = press(app, KeyCode::Char('i'));
+    let [Effect::Releases(n, hit, g, l)] = &effects[..] else {
+        panic!("{effects:?}");
+    };
+    assert_eq!([g.as_str(), l.as_str()], [game, loader]);
+    let row = |id: &str, channel: &str| ReleaseRow {
+        id: id.into(),
+        number: id.into(),
+        channel: channel.into(),
+        ..ReleaseRow::default()
+    };
+    let rows = vec![
+        row("v3", "beta"),
+        row("v2", "release"),
+        row("v1", "release"),
+    ];
+    app.on_reply(Reply::Releases(*n, Ok((hit.clone(), rows))));
+}
+
 #[test]
 fn mods_of_an_instance_are_planned_and_the_rest_uses_the_command() {
     let mut app = app();
@@ -311,20 +336,33 @@ fn mods_of_an_instance_are_planned_and_the_rest_uses_the_command() {
     );
 
     let mut app = with_hits("mod");
-    let effects = press(&mut app, KeyCode::Char('i'));
-    assert!(matches!(&effects[..], [Effect::PlanInstall(_, i, p)] if i == "fun" && p == "AAA"));
+    // The newest release is offered first, and any other can be taken
+    choose(&mut app, "1.21.1", "fabric");
+    let Overlay::Releases { list, .. } = &app.overlay else {
+        panic!("{:?}", app.overlay);
+    };
+    assert_eq!(list.current().unwrap().id, "v2");
+    press(&mut app, KeyCode::Down);
+    let effects = press(&mut app, KeyCode::Enter);
+    let [Effect::PlanInstall(_, instance, project, version)] = &effects[..] else {
+        panic!("{effects:?}");
+    };
+    assert_eq!([instance, project, version], ["fun", "AAA", "v1"]);
 
     let mut app = with_hits("mod");
     directory(&mut app);
     // No loader is known: the form asks
-    assert!(press(&mut app, KeyCode::Char('i')).is_empty());
+    choose(&mut app, "1.21.1", "");
+    assert!(press(&mut app, KeyCode::Enter).is_empty());
     assert!(matches!(app.overlay, Overlay::Form(_)));
 
     let mut app = with_hits("resourcepack");
     directory(&mut app);
-    assert!(press(&mut app, KeyCode::Char('i')).is_empty());
+    choose(&mut app, "1.21.1", "");
+    assert!(press(&mut app, KeyCode::Enter).is_empty());
     let run = args(&press(&mut app, KeyCode::Char('y')));
-    assert_eq!(run[..2], ["modrinth", "install"], "{run:?}");
+    assert_eq!(run[..2], ["modrinth", "install-version"], "{run:?}");
+    assert_eq!(run.last().unwrap(), "v2");
     assert!(run.iter().any(|a| a.contains(".minecraft")), "{run:?}");
 }
 
@@ -478,4 +516,246 @@ fn a_world_is_backed_up_and_restored_after_a_yes() {
         &press(&mut app, KeyCode::Char('b'))[..],
         [Effect::BackupWorld(_, w)] if w == "home"
     ));
+}
+
+/// Goes to a field of the open form and answers what it asks.
+fn offered(app: &mut App, id: &str, found: &[(&str, &str)]) -> Ask {
+    let Overlay::Form(form) = &app.overlay else {
+        panic!("{:?}", app.overlay);
+    };
+    for _ in form.at..form.position(id).unwrap() {
+        press(app, KeyCode::Down);
+    }
+    let Some(Effect::Suggest(n, ask)) = app.suggest() else {
+        panic!("{id} asks for nothing");
+    };
+    assert!(app.suggest().is_none(), "asked twice");
+    let found = found.iter().map(|(v, help)| Candidate::new(*v, *help));
+    app.on_reply(Reply::Suggested(n, found.collect()));
+    *ask
+}
+
+fn suggested(app: &App) -> (Vec<String>, String) {
+    let Overlay::Form(form) = &app.overlay else {
+        panic!("{:?}", app.overlay);
+    };
+    let found = form.suggestions().0.into_iter().map(|c| c.value).collect();
+    let (Value::Text(input) | Value::Optional(_, input)) = &form.values[form.at] else {
+        panic!("not a text");
+    };
+    (found, input.text().to_string())
+}
+
+#[test]
+fn a_new_instance_is_offered_what_fits() {
+    let mut app = app();
+    press(&mut app, KeyCode::Char('n'));
+    let versions = [("26.4.1", "installed"), ("26.3", "release"), ("1.21.1", "")];
+    offered(&mut app, "version_id", &versions);
+    assert_eq!(suggested(&app).0, ["26.4.1", "26.3", "1.21.1"]);
+    typed(&mut app, "26");
+    assert!(app.suggest().is_none(), "typing needs no other list");
+    assert_eq!(suggested(&app).0, ["26.4.1", "26.3"]);
+    for (key, text) in [
+        (KeyCode::Tab, "26.4.1"),
+        (KeyCode::Tab, "26.3"),
+        // After the last is what was typed
+        (KeyCode::Tab, "26"),
+        (KeyCode::BackTab, "26.3"),
+        (KeyCode::BackTab, "26.4.1"),
+    ] {
+        press(&mut app, key);
+        assert_eq!(suggested(&app).1, text);
+    }
+
+    // An account of Ely.by turns Ely.by on, another one off
+    let accounts = [("Alex", "Microsoft"), ("Steve", crate::tui::suggest::ELY)];
+    offered(&mut app, "profile", &accounts);
+    let ely = |app: &App| match &app.overlay {
+        Overlay::Form(form) => form.flag("ely"),
+        _ => false,
+    };
+    press(&mut app, KeyCode::BackTab);
+    assert_eq!(suggested(&app).1, "Steve");
+    assert_eq!(ely(&app), cfg!(feature = "ely"));
+    press(&mut app, KeyCode::BackTab);
+    assert!(suggested(&app).1 == "Alex" && !ely(&app));
+
+    // Several words: only the last one is replaced
+    offered(&mut app, "jvm_args", &[("-XX:+UseZGC", ""), ("-Xss4M", "")]);
+    typed(&mut app, "-Da=b -Xs");
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(suggested(&app).1, "-Da=b -Xss4M");
+}
+
+#[cfg(feature = "fabric")]
+#[test]
+fn loaders_are_offered_for_the_version() {
+    let mut app = app();
+    press(&mut app, KeyCode::Char('n'));
+    press(&mut app, KeyCode::Down);
+    typed(&mut app, "1.21.1");
+    let ask = offered(&mut app, "fabric", &[("latest", ""), ("0.20.1", "")]);
+    assert_eq!(ask.about, "1.21.1");
+    press(&mut app, KeyCode::Tab);
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(suggested(&app).1, "0.20.1");
+}
+
+#[test]
+fn another_page_starts_at_its_top() {
+    let row = |name: &str| target(TargetKind::Version, name, None);
+    let mut list = List::of(vec![row("a"), row("b"), row("c")]);
+    list.select(2);
+    list.set(vec![row("c"), row("d")]);
+    assert_eq!(list.selected, 0, "the same row stays selected");
+    list.select(1);
+    list.restart();
+    list.set(vec![row("x"), row("d")]);
+    assert_eq!(list.selected, 0);
+    list.select(1);
+    list.set(vec![row("x"), row("y"), row("d")]);
+    assert_eq!(list.selected, 2);
+}
+
+#[test]
+fn optional_dependencies_are_chosen_and_installed_together() {
+    let row = |id: &str, kind: &str, installed: bool| DependencyRow {
+        hit: hit(id, "mod"),
+        kind: kind.into(),
+        installed,
+    };
+    let opened = || {
+        let mut app = with_hits("mod");
+        let effects = press(&mut app, KeyCode::Char('d'));
+        let [Effect::Dependencies(n, request)] = &effects[..] else {
+            panic!("{effects:?}");
+        };
+        assert_eq!(
+            (request.game.as_str(), request.loader.as_str()),
+            ("1.21.1", "fabric")
+        );
+        let rows = vec![
+            row("lib", "required", false),
+            row("map", "optional", false),
+            row("menu", "optional", false),
+            row("have", "optional", true),
+            row("bad", "incompatible", false),
+        ];
+        app.on_reply(Reply::Dependencies(*n, Ok(("AAA 1".into(), rows))));
+        app
+    };
+    let mut app = opened();
+    press(&mut app, KeyCode::Char('o'));
+    let effects = press(&mut app, KeyCode::Char('i'));
+    let [Effect::PlanInstalls(_, name, ids)] = &effects[..] else {
+        panic!("{effects:?}");
+    };
+    assert_eq!(
+        (name.as_str(), &ids[..]),
+        ("fun", &["map".to_string(), "menu".into()][..])
+    );
+
+    let mut app = opened();
+    press(&mut app, KeyCode::Down);
+    press(&mut app, KeyCode::Down);
+    press(&mut app, KeyCode::Char(' '));
+    press(&mut app, KeyCode::End);
+    press(&mut app, KeyCode::Char(' '));
+    let effects = press(&mut app, KeyCode::Char('i'));
+    assert!(matches!(&effects[..], [Effect::PlanInstalls(_, _, ids)] if ids == &["menu"]));
+
+    // Without a mark it is the selected one, with its versions
+    let mut app = opened();
+    let effects = press(&mut app, KeyCode::Char('i'));
+    assert!(matches!(&effects[..], [Effect::Releases(_, hit, ..)] if hit.id == "lib"));
+}
+
+#[cfg(unix)]
+#[test]
+fn the_game_has_a_terminal_inside_the_interface() {
+    let mut app = app();
+    let effects = press(&mut app, KeyCode::Char('P'));
+    assert!(
+        matches!(&effects[..], [Effect::Terminal(..)]),
+        "{effects:?}"
+    );
+    app.on_reply(Reply::Printed(
+        b"\x1b[31mred\x1b[0m plain\r\nName: ".to_vec(),
+    ));
+    let terminal = app.terminal.as_ref().unwrap();
+    let screen = terminal.parser.screen();
+    assert_eq!(screen.contents(), "red plain\nName: ");
+    assert_eq!(screen.cell(0, 0).unwrap().fgcolor(), vt100::Color::Idx(1));
+
+    // Keys are the program's, those that would quit as well
+    let ctrl_c = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
+    for (key, bytes) in [
+        (KeyCode::Char('q').into(), &b"q"[..]),
+        (KeyCode::Enter.into(), b"\r"),
+        (KeyCode::Up.into(), b"\x1b[A"),
+        (ctrl_c, b"\x03"),
+    ] {
+        let effects = app.on_key(key);
+        assert!(
+            matches!(&effects[..], [Effect::Type(typed)] if typed == bytes),
+            "{effects:?}"
+        );
+    }
+    let effects = app.on_paste("a\nb\x1b");
+    assert!(matches!(&effects[..], [Effect::Type(typed)] if typed == b"a\rb"));
+    assert!(matches!(
+        app.resized((100, 40))[..],
+        [Effect::Resize((_, 100))]
+    ));
+
+    // It goes on behind the other screens, and leaving asks first
+    press(&mut app, KeyCode::Esc);
+    assert!(matches!(app.overlay, Overlay::None));
+    assert!(press(&mut app, KeyCode::Char('P')).is_empty());
+    assert!(press(&mut app, KeyCode::Char('q')).is_empty());
+    assert!(matches!(app.overlay, Overlay::Confirm { .. }));
+    press(&mut app, KeyCode::Char('n'));
+    press(&mut app, KeyCode::Char('q'));
+    let effects = press(&mut app, KeyCode::Char('y'));
+    assert!(matches!(effects[..], [Effect::Quit]));
+
+    press(&mut app, KeyCode::Char('!'));
+    assert!(matches!(app.overlay, Overlay::Terminal));
+    app.on_reply(Reply::Returned(Ok("fun exited".into())));
+    assert!(app.job.is_none() && matches!(app.overlay, Overlay::Terminal));
+    press(&mut app, KeyCode::Enter);
+    assert!(matches!(
+        press(&mut app, KeyCode::Char('q'))[..],
+        [Effect::Quit]
+    ));
+}
+
+#[test]
+fn all_filters_are_dropped_and_come_back() {
+    let mut app = app();
+    let fitting = press(&mut app, KeyCode::Char('3'));
+    typed(&mut app, "sodium");
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Char('s'));
+    let request = |effects: &[Effect]| match effects {
+        [Effect::Search(_, request)] => request.clone(),
+        other => panic!("{other:?}"),
+    };
+    let fitting = request(&fitting);
+    assert!(!fitting.game_version.is_empty() && !fitting.loader.is_empty());
+    let none = SearchRequest {
+        query: "sodium".into(),
+        kind: "any".into(),
+        page: 1,
+        limit: 50,
+        ..SearchRequest::default()
+    };
+    assert_eq!(request(&press(&mut app, KeyCode::Char('x'))), none);
+    let again = request(&press(&mut app, KeyCode::Char('x')));
+    let expected = SearchRequest {
+        query: "sodium".into(),
+        ..fitting
+    };
+    assert_eq!(again, expected);
 }

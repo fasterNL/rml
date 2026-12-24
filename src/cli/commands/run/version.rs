@@ -148,7 +148,9 @@ async fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
     if let Some(dir) = &args.instance {
         let path = instance_default_path(dir);
         match load_instance(&path) {
-            Ok(base) => cfg.merge_missing_from(&base),
+            // Saved again, they stay as they are written
+            Ok(base) if args.instance_output.is_some() => cfg.merge_missing_from(&base),
+            Ok(base) => cfg.merge_missing_from(&base.resolved_in(&musutils::fs::expand(dir))),
             Err(e) => eprintln!(
                 "{}: failed to load instance {}: {}",
                 Status::Warn.as_colored_str(),

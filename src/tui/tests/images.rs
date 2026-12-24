@@ -34,10 +34,30 @@ fn skins_become_players() {
     let old = decode(&png(64, 32)).unwrap();
     let new = decode(&png(64, 64)).unwrap();
     for (skin, slim) in [(&old, false), (&new, false), (&new, true)] {
-        let player = player(skin, slim).unwrap();
-        assert!(player.height() > player.width());
+        for outer in [false, true] {
+            let player = player(skin, slim, outer).unwrap();
+            assert!(player.height() > player.width());
+        }
     }
-    assert!(player(&decode(&png(3, 5)).unwrap(), false).is_none());
+    assert!(player(&decode(&png(3, 5)).unwrap(), false, true).is_none());
+
+    // A hat and a jacket over a plain body
+    let mut skin = image::RgbaImage::new(64, 64);
+    for (x, y, pixel) in skin.enumerate_pixels_mut() {
+        let hat = (40..48).contains(&x) && (8..12).contains(&y);
+        let jacket = (20..28).contains(&x) && (36..48).contains(&y);
+        *pixel = image::Rgba(match (hat || jacket, y < 32) {
+            (true, _) => [255, 0, 0, 255],
+            (false, true) if x < 32 || y >= 16 => [0, 0, 255, 255],
+            _ => [0; 4],
+        });
+    }
+    let red = |outer| {
+        let picture = player(&skin.clone().into(), false, outer).unwrap();
+        let red = |p: &&image::Rgba<u8>| p.0 == [255, 0, 0, 255];
+        picture.to_rgba8().pixels().filter(red).count()
+    };
+    assert_eq!((red(false), red(true)), (0, 8 * 4 + 8 * 12));
     assert_eq!(base64("aGk=").as_deref(), Some(&b"hi"[..]));
 }
 

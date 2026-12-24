@@ -378,14 +378,21 @@ fn stalling_modrinth() -> (String, Arc<AtomicBool>) {
                     "description":"d","categories":[],"versions":[],"downloads":1,
                     "follows":1,"date_created":"x","date_modified":"x"}]}"#
                         .to_string()
-                } else if request.contains(" /project/AAA/version") {
-                    format!(
-                        r#"[{{"id":"v","project_id":"AAA","version_number":"1",
+                } else if request.contains(" /project/AAA/version")
+                    || request.contains(" /version/v ")
+                {
+                    let version = format!(
+                        r#"{{"id":"v","project_id":"AAA","version_number":"1",
                         "version_type":"release","date_published":"2024",
                         "game_versions":["1.21.1"],"loaders":["fabric"],"files":[
                         {{"filename":"cool.jar","primary":true,"url":"{url}/files/cool.jar",
-                        "hashes":{{"sha1":"00","sha512":"00"}}}}]}}]"#
-                    )
+                        "hashes":{{"sha1":"00","sha512":"00"}}}}]}}"#
+                    );
+                    if request.contains(" /version/v ") {
+                        version
+                    } else {
+                        format!("[{version}]")
+                    }
                 } else if request.contains(" /files/") || request.contains("/STALL") {
                     flag.store(true, Ordering::SeqCst);
                     std::thread::sleep(Duration::from_secs(600));
@@ -420,6 +427,8 @@ fn a_closed_terminal_ends_it_during_a_change() {
     tui.send("cool\r");
     tui.wait_for("Coolmod");
     tui.send("i");
+    tui.wait_for("install this version");
+    tui.send("\r");
     tui.wait_for("cool.jar");
     tui.send("y");
     wait_until("no download", || downloading.load(Ordering::SeqCst));
@@ -517,13 +526,12 @@ fn ctrl_c_during_the_game_keeps_the_time_played() {
     home.endless_game();
     let (mut tui, game) = start_game(&home, &["tui"], true);
     tui.send("\x03");
-    tui.wait_for("Press Enter");
+    tui.wait_for("fun stopped");
     assert!(!alive(game));
     let (launches, seconds) = playtime(&home);
     assert_eq!(launches, 1);
     assert!(seconds >= 1);
     tui.send("\r");
-    tui.wait_for("stopped");
     tui.send("q");
     assert!(tui.exit(SOON).success());
 
@@ -551,12 +559,10 @@ fn playing_uses_the_settings_and_counts_the_time() {
     let mut tui = Tui::start(&home, true);
     tui.wait_for("never played");
     tui.send("P");
-    tui.wait_for("Press Enter");
-    let seen = String::from_utf8_lossy(&tui.seen).into_owned();
-    assert!(
-        seen.contains("game process exited with status: 3"),
-        "{seen}"
-    );
+    tui.wait_for("failed");
+    // Without spaces: the interface moves over them
+    let seen = shown(&tui.seen);
+    assert!(seen.contains("gameprocessexitedwithstatus:3"), "{seen}");
     tui.send("\r");
     tui.wait_for("launches");
     tui.send("q");
@@ -650,4 +656,28 @@ fn directories_and_versions_are_listed_and_settings_saved() {
     assert!(tui.exit(SOON).success());
     let shown = home.run(&["config", "show"]);
     assert!(String::from_utf8_lossy(&shown).contains("elsewhere"));
+}
+
+#[test]
+fn an_instance_is_made_with_suggested_settings() {
+    let home = Home::new();
+    let mut tui = Tui::spawn(&home, &["tui", "--offline"], true);
+    tui.wait_for("Library");
+    tui.press("n");
+    tui.wait_for("New instance");
+    tui.press("made\x1b[B1.21.1");
+    // To the memory, whatever loaders this build has above it
+    let loaders = usize::from(cfg!(feature = "fabric")) + usize::from(cfg!(feature = "neoforge"));
+    tui.press(&"\x1b[B".repeat(loaders + 1));
+    tui.wait_for("the default");
+    tui.press("\t\t\t\r");
+    tui.wait_for("created");
+    let config = std::fs::read_to_string(home.path("rml/instances/made/rml.json")).unwrap();
+    assert!(
+        config.contains("\"4G\"") && config.contains("1.21.1"),
+        "{config}"
+    );
+    tui.press("\r");
+    tui.press("q");
+    assert!(tui.exit(SOON).success());
 }

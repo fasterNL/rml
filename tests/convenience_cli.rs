@@ -162,6 +162,22 @@ fn wrapper_and_variables() {
     );
     assert!(text(&command.stdout).starts_with("env -u X "));
 
+    let set = [
+        "--window=1280x720",
+        "--betafix",
+        "--spawn-path=./",
+        "--auth-path=~/a",
+    ];
+    home.run(&[&["instance", "edit", "fun"], &set[..]].concat(), 0);
+    let shown = home.json(&["instance", "show", "fun", "-j"], 0);
+    assert_eq!(shown["config"]["window"], "1280x720");
+    assert_eq!(shown["config"]["betafix"], true);
+    assert_eq!(shown["config"]["spawn_path"], "./");
+    home.run(&["instance", "edit", "fun", "--window", "0x5"], 2);
+    let unset = "window,betafix,spawn-path,auth-path";
+    home.run(&["instance", "edit", "fun", "--unset", unset], 0);
+    let shown = home.json(&["instance", "show", "fun", "-j"], 0);
+    assert!(shown["config"].get("window").is_none() && shown["config"]["betafix"].is_null());
     home.run(&["instance", "edit", "fun", "--unset", "wrapper,env"], 0);
     let shown = home.json(&["instance", "show", "fun", "-j"], 0);
     assert!(shown["config"].get("wrapper").is_none() && shown["config"].get("env").is_none());

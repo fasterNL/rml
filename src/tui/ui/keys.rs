@@ -25,6 +25,7 @@ fn screen_keys(screen: Screen) -> Keys {
             ("p / P", "play / play offline"),
             ("o", "launch with options"),
             ("Enter", "mods, packs, shaders and worlds"),
+            ("i", "all details"),
             ("n", "new instance"),
             ("e", "edit the instance"),
             ("c", "copy"),
@@ -50,9 +51,11 @@ fn screen_keys(screen: Screen) -> Keys {
             ("t / T", "next, previous project type"),
             ("s", "sort"),
             ("f", "all filters"),
+            ("x", "drop all filters; again: fit the selection"),
             ("n / N", "next, previous page"),
             ("Enter", "details and pictures"),
-            ("i", "install into the selection"),
+            ("i", "install into the selection: choose a version"),
+            ("d", "dependencies, required and optional"),
         ],
         Screen::Versions => &[
             ("h/l, [ ]", "Minecraft, loaders, Java"),
@@ -71,7 +74,10 @@ fn screen_keys(screen: Screen) -> Keys {
             ("b", "skin site: take the login from a browser"),
             ("k", "skin site: enter a key"),
             ("d", "delete the account, login or skin"),
-            ("s", "skins: catalogue, mine, wardrobe"),
+            ("f, /", "skins: search by tag, kind, colour, uploader"),
+            ("w", "skins: the one you wear now"),
+            ("v", "skins: with or without the outer layer"),
+            ("s", "skins: catalogue, mine, wardrobe, worn"),
             ("n / N", "skins: next, previous page"),
             ("a, Enter", "skins: wear"),
             ("U, e, D", "skins: upload, edit, download"),
@@ -95,7 +101,8 @@ fn screen_keys(screen: Screen) -> Keys {
         Screen::Commands => &[
             ("/", "find a command"),
             ("Enter", "open its form"),
-            ("Up/Down, Tab", "form: move between arguments"),
+            ("Up/Down", "form: move between arguments"),
+            ("Tab, Shift+Tab", "form: choose a suggestion"),
             ("Left/Right, Space", "form: switch or choose"),
             ("Enter", "form: run"),
             ("Esc", "output: stop the command"),
@@ -126,13 +133,6 @@ pub fn help(screen: Screen) -> Page {
 pub fn hints(app: &App) -> Keys {
     match &app.overlay {
         Overlay::Confirm { .. } => &[("y", "yes"), ("n", "no")],
-        Overlay::Create(_) => &[
-            ("Enter", "create"),
-            ("Tab", "field"),
-            ("←/→", "loader"),
-            ("Ctrl+O", "all options"),
-            ("Esc", "cancel"),
-        ],
         Overlay::Prompt { .. } => &[("Enter", "ok"), ("Esc", "cancel")],
         Overlay::Snapshots { .. } => &[
             ("Enter", "roll back to it"),
@@ -140,11 +140,26 @@ pub fn hints(app: &App) -> Keys {
             ("Esc", "close"),
         ],
         Overlay::Backups { .. } => &[("Enter", "restore"), ("Esc", "close")],
+        Overlay::Dependencies { .. } => &[
+            ("Space", "choose"),
+            ("o", "all optional"),
+            ("i", "install"),
+            ("Enter", "details"),
+            ("/", "find"),
+            ("Esc", "close"),
+        ],
+        Overlay::Releases { .. } => &[
+            ("Enter", "install this version"),
+            ("d", "dependencies"),
+            ("/", "find"),
+            ("Esc", "close"),
+        ],
         Overlay::Project(view) if view.picture.is_some() => {
             &[("←/→", "pictures"), ("i", "install"), ("Esc", "text")]
         }
         Overlay::Project(_) => &[
             ("i", "install"),
+            ("d", "dependencies"),
             ("g", "pictures"),
             ("v", "versions"),
             ("j/k", "scroll"),
@@ -167,13 +182,14 @@ pub fn hints(app: &App) -> Keys {
             match (run, chosen || optional) {
                 (true, true) => &[
                     ("Enter", "run"),
-                    ("←/→", "change"),
+                    ("←/→, Tab", "change"),
                     ("↑/↓", "argument"),
                     ("Esc", "close"),
                 ],
                 (true, false) => &[
                     ("Enter", "run"),
                     ("↑/↓", "argument"),
+                    ("Tab", "suggestion"),
                     ("Ctrl+U", "clear"),
                     ("Esc", "close"),
                 ],
@@ -191,6 +207,12 @@ pub fn hints(app: &App) -> Keys {
                 ],
             }
         }
+        Overlay::Terminal if app.terminal.as_ref().is_some_and(|t| t.running()) => &[
+            ("Ctrl+C", "stop"),
+            ("Esc", "background"),
+            ("PgUp/PgDn", "scroll"),
+        ],
+        Overlay::Terminal => &[("Enter", "close"), ("j/k, PgUp/PgDn", "scroll")],
         Overlay::Console if app.console.outcome.is_none() => {
             &[("Esc", "stop"), ("b", "background"), ("j/k", "scroll")]
         }
@@ -213,6 +235,7 @@ pub fn hints(app: &App) -> Keys {
             Screen::Library => &[
                 ("p", "play"),
                 ("o", "options"),
+                ("i", "info"),
                 ("n", "new"),
                 ("e", "edit"),
                 ("s", "snapshot"),
@@ -255,6 +278,7 @@ pub fn hints(app: &App) -> Keys {
                 ("t", "type"),
                 ("s", "sort"),
                 ("f", "filters"),
+                ("x", "no filters"),
                 ("n", "next page"),
                 ("m", "more"),
                 ("?", "help"),
@@ -307,7 +331,10 @@ pub fn hints(app: &App) -> Keys {
                 ("?", "help"),
             ],
             Screen::Accounts => &[
+                ("f", "search"),
                 ("a", "wear"),
+                ("w", "worn now"),
+                ("v", "layers"),
                 ("s", "source"),
                 ("n", "next page"),
                 ("U", "upload"),
