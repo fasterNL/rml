@@ -359,8 +359,10 @@ fn a_terminal_that_says_it_is_kitty_gets_whole_pictures() {
     };
     tui.until("question", has("\x1b[c"));
     tui.send("\x1bP>|kitty(0.40.0)\x1b\\\x1b[6;40;20t\x1b[?62;52;c");
-    tui.wait_for("Worlds");
-    tui.send("h");
+    tui.wait_for("Mods");
+    let before = usize::from(cfg!(feature = "resman-resourcepacks"))
+        + usize::from(cfg!(feature = "resman-shaders"));
+    tui.send(&"l".repeat(1 + before));
     // The picture itself, then the characters that stand for its parts
     tui.until("picture", has("\x1b_G"));
     tui.until("placeholder", has("\u{10EEEE}"));
