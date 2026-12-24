@@ -194,6 +194,9 @@ fn plan_view(title: &str, plan: UpgradePlan) -> PlanView {
     for m in &plan.skipped {
         lines.push(format!("kept     {}: {}", m.file, m.reason));
     }
+    for m in &plan.other_loaders {
+        lines.push(format!("left out {m}"));
+    }
     for problem in &plan.problems {
         lines.push(format!("problem  {problem}"));
     }

@@ -340,7 +340,7 @@ fn command_line(home: &Home, args: &[&str]) -> (String, String) {
     let base = ["run", "--just-command", "--java", "java"];
     let out = home.run(&[&base[..], args].concat(), 0);
     (
-        // A path is quoted if it needs it, as that of `RUNNER~1` on Windows
+        // Paths with backslashes are quoted
         text(&out.stdout)
             .replace("//", "/")
             .replace(['"', '\''], ""),
