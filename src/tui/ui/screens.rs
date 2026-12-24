@@ -38,6 +38,7 @@ fn halves(area: Rect, at_least: u16, percent: u16) -> (Rect, Option<Rect>) {
 fn loader_badge(theme: Theme, loader: &str) -> Span<'static> {
     let tone = match loader {
         "fabric" => Tone::Warn,
+        "quilt" => Tone::Special,
         "neoforge" => Tone::Bad,
         _ => Tone::Quiet,
     };
@@ -171,7 +172,7 @@ impl Ui<'_> {
                 );
             }
             for badge in &row.badges {
-                let known = badge == "fabric" || badge == "neoforge";
+                let known = matches!(badge.as_str(), "fabric" | "quilt" | "neoforge");
                 right.push(match badge.as_str() {
                     _ if known => loader_badge(self.theme, badge),
                     "open" => self.theme.badge(badge, Tone::Warn),
@@ -217,7 +218,7 @@ impl Ui<'_> {
         if !row.version.is_empty() {
             under.push(Line::raw(cut(&row.version, self.room(inner))));
         }
-        if !worlds {
+        if !worlds && !servers {
             let (text, tone) = if row.enabled {
                 ("enabled", Tone::Accent)
             } else {

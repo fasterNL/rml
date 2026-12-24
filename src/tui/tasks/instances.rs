@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use rmlib::extra::instances::{
-    Change, Instance, Instances, Loader, SnapshotEvent, SnapshotKind, UpgradeEvent, UpgradeKind,
+    Change, Instance, Instances, SnapshotEvent, SnapshotKind, UpgradeEvent, UpgradeKind,
     UpgradeOptions, UpgradePlan,
 };
 use rmlib::extra::modrinth::VersionType;
@@ -14,10 +14,7 @@ use super::super::text::clean;
 use super::{date, error};
 
 pub fn loader_id(instance: &Instance) -> Option<&'static str> {
-    instance.loader().map(|(loader, _)| match loader {
-        Loader::Fabric => "fabric",
-        Loader::NeoForge => "neoforge",
-    })
+    instance.loader().map(|(loader, _)| loader.id())
 }
 
 pub fn snapshot(instances: &Instances, name: &str, message: &str) -> Outcome<String> {

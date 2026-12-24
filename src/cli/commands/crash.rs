@@ -3,10 +3,10 @@ use std::path::PathBuf;
 use clap::Args;
 use clap_complete::engine::ArgValueCompleter;
 use musutils::types::Status;
+use rmlib::extra::instances::Instance;
 use rmlib::extra::instances::crash::{
     CrashContext, CrashReport, Finding, inspect, inspect_file, mask,
 };
-use rmlib::extra::instances::{Instance, Loader};
 
 #[derive(Args, Debug)]
 pub struct CrashArgs {
@@ -57,10 +57,7 @@ pub fn handle(args: CrashArgs) {
         Some(instance) => {
             context.instance = Some(instance.name.clone());
             context.minecraft = instance.config.version_id.clone();
-            context.loader = instance.loader().map(|(loader, _)| match loader {
-                Loader::Fabric => "fabric".into(),
-                Loader::NeoForge => "neoforge".into(),
-            });
+            context.loader = instance.loader().map(|(loader, _)| loader.id().into());
             instance.dir.clone()
         }
         None => game_directory(args.game_path),

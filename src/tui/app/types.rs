@@ -74,7 +74,7 @@ pub struct Target {
     /// The game directory.
     pub dir: PathBuf,
     pub version: Option<String>,
-    /// `fabric` or `neoforge`.
+    /// `fabric`, `quilt` or `neoforge`.
     pub loader: Option<&'static str>,
     /// The directory has its launch settings in `rml.json`.
     pub saved: bool,

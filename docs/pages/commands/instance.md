@@ -16,6 +16,7 @@ rml instance create <NAME> --version <VERSION> [OPTIONS]
 | --- | --- |
 | `--version <VERSION>` | Minecraft version (required). |
 | `--fabric [LOADER]` | Use Fabric. Without a value, the latest loader at the first launch. |
+| `--quilt [LOADER]` | Use Quilt, which also runs most Fabric mods. Without a value, the latest loader that is not a beta at the first launch. |
 | `--neoforge [VERSION]` | Use NeoForge. Without a value, the latest release at the first launch. |
 | `-r, --ram <RAM>` | Memory for the JVM. Default `4G`. |
 | `--java <RUNTIME_OR_PATH>` | Java to use instead of the one matching the version. |
@@ -50,7 +51,7 @@ rml instance show <NAME> [-j]
 rml instance edit <NAME> [OPTIONS]
 ```
 
-Takes the options of `create` (`--version` is optional) and `--unset <FIELD,...>`, where a field is one of `ram`, `java`, `profile`, `username`, `ely`, `jvm-args`, `game-args`, `loader`, `backup-worlds`, `wrapper`, `env`, `window`, `betafix`, `spawn-path`, `versions`, `assets`, `libs`, `auth-path`. `--env` adds to the stored variables, and `--wrapper ""` removes the wrapper. Changing the version of a NeoForge instance selects the latest NeoForge for the new version.
+Takes the options of `create` (`--version` is optional) and `--unset <FIELD,...>`, where a field is one of `ram`, `java`, `profile`, `username`, `ely`, `jvm-args`, `game-args`, `loader`, `backup-worlds`, `wrapper`, `env`, `window`, `betafix`, `spawn-path`, `versions`, `assets`, `libs`, `auth-path`. `--env` adds to the stored variables, and `--wrapper ""` removes the wrapper. An instance has one mod loader: a new one takes the place of the other. Changing the version of a NeoForge instance selects the latest NeoForge for the new version.
 
 ## clone, delete
 
@@ -67,7 +68,7 @@ rml instance delete <NAME> [-y]
 rml instance install <FILE.mrpack> [--name <NAME>]
 ```
 
-Creates an instance from a Modrinth modpack: its Minecraft version and loader, its mods, then `overrides` and `client-overrides`. The name defaults to the pack name. A pack that needs Forge or Quilt is refused before anything is downloaded, and a failed installation leaves no instance behind. An `rml.json` inside the pack is ignored.
+Creates an instance from a Modrinth modpack: its Minecraft version and loader, its mods, then `overrides` and `client-overrides`. The name defaults to the pack name. A pack that needs Forge is refused before anything is downloaded, and a failed installation leaves no instance behind. An `rml.json` inside the pack is ignored.
 
 A modpack can contain any mod: install packs only from sources you trust.
 

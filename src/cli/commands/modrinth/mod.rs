@@ -120,6 +120,12 @@ impl InstallFlags {
             install_dir: self.install_dir.clone(),
             minecraft_version: self.minecraft_version.clone(),
             loader: self.loader.clone(),
+            fallback_loaders: self
+                .loader
+                .iter()
+                .flat_map(|l| rmlib::extra::modrinth::fallback_loaders(l))
+                .map(|l| l.to_string())
+                .collect(),
             version_type,
             install_required_dependencies: self.deps,
             overwrite: self.overwrite,

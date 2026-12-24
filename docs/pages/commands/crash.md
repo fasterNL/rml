@@ -15,7 +15,7 @@ Reads the logs of the last run and says why the game stopped, with the line it r
 
 The last run is read from the newest of `logs/rml-latest.log` and `logs/latest.log`, with the `crash-reports/*.txt` and `hs_err_pid*.log` written during it. Older reports are listed as left out; pass one to `--file` to read it. Of a large log the first 512 KiB and the last 4 MiB are read.
 
-Recognised: wrong Java version, out of memory, a killed process, invalid JVM options, missing or incompatible mod dependencies (Fabric, NeoForge), duplicate mods, mixin failures, mods for another loader, missing classes or methods, OpenGL and GLFW failures, damaged jar or zip files, damaged world data, authentication problems and native JVM crashes.
+Recognised: wrong Java version, out of memory, a killed process, invalid JVM options, missing or incompatible mod dependencies (Fabric, Quilt, NeoForge), duplicate mods, mixin failures, mods for another loader, missing classes or methods, OpenGL and GLFW failures, damaged jar or zip files, damaged world data, authentication problems and native JVM crashes.
 
 Each finding has a confidence: `high` when the failing program names the cause itself, `medium` when it is inferred, `low` for a hint that may be unrelated. With nothing better than `low` the command says that the cause is unknown and shows the key exception lines. It exits with 0 in that case too, and with 1 when there is nothing to read.
 

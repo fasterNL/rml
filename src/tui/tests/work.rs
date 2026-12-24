@@ -1,7 +1,7 @@
 use rmlib::extra::instances::Instances;
 
 use super::super::form::{Form, Value};
-use super::super::tasks::{Tasks, plain, read_tail, remove_in, suggest};
+use super::super::tasks::{Tasks, own_builds_first, plain, read_tail, remove_in, suggest};
 use super::super::text::{Cleaner, clean, clean_lines, sanitize};
 use super::*;
 
@@ -84,6 +84,7 @@ fn only_versions_are_removed() {
     };
     make("1.21.1/1.21.1.json");
     make("modloaders/fabric/1.21.1/0.16.0.json");
+    make("modloaders/quilt/1.21.1/0.29.2.json");
     make("other/file");
     for bad in ["..", ".", "", "modloaders", "other", "a/b", "missing"] {
         assert!(remove_in(dir.path(), bad).is_err(), "{bad}");
@@ -91,6 +92,7 @@ fn only_versions_are_removed() {
     remove_in(dir.path(), "1.21.1").unwrap();
     assert!(!dir.path().join("1.21.1").exists());
     assert!(!dir.path().join("modloaders/fabric/1.21.1").exists());
+    assert!(!dir.path().join("modloaders/quilt/1.21.1").exists());
     assert!(dir.path().join("other/file").exists());
 }
 
@@ -292,4 +294,32 @@ async fn files_and_what_the_shell_completes_are_suggested() {
     );
     #[cfg(feature = "resman-worlds")]
     assert_eq!(ask("resman worlds backup", "world", "").await, ["World"]);
+}
+
+#[test]
+fn a_quilt_build_goes_before_the_fabric_build_of_its_release() {
+    let version = |number: &str, loader: &str| rmlib::extra::modrinth::Version {
+        id: format!("{number} {loader}"),
+        version_number: format!("{number}+{loader}"),
+        loaders: vec![loader.into()],
+        ..Default::default()
+    };
+    let mut versions = vec![
+        version("3", "fabric"),
+        version("2", "fabric"),
+        version("2", "quilt"),
+        version("1", "quilt"),
+    ];
+    let ids = |versions: &[rmlib::extra::modrinth::Version]| {
+        let ids = versions.iter().map(|v| v.id.clone());
+        ids.collect::<Vec<_>>()
+    };
+    let before = ids(&versions);
+    own_builds_first(&mut versions, "fabric");
+    assert_eq!(ids(&versions), before);
+    own_builds_first(&mut versions, "quilt");
+    assert_eq!(
+        ids(&versions),
+        ["3 fabric", "2 quilt", "2 fabric", "1 quilt"]
+    );
 }

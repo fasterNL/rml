@@ -200,6 +200,8 @@ fn states() -> Vec<(&'static str, App)> {
         ("versions", versions()),
         ("accounts", accounts()),
         ("settings", settings()),
+        #[cfg(feature = "quilt")]
+        ("quilt loaders", quilt_tab()),
         #[cfg(feature = "ely")]
         ("site", site(None)),
     ];
@@ -387,6 +389,20 @@ fn shows_the_state_at_80x24() {
     let mut help = app();
     typed(&mut help, "?");
     assert!(text(&mut help, 80, 40).contains("switch screen"));
+}
+
+#[cfg(feature = "quilt")]
+#[test]
+fn quilt_is_shown_with_its_loaders() {
+    let shown = text(&mut quilt_tab(), 80, 24);
+    assert!(
+        shown.contains("Quilt") && shown.contains("0.29.2"),
+        "{shown}"
+    );
+    let mut app = app();
+    let quilt = target(TargetKind::Instance, "fun", Some("quilt"));
+    list(&mut app, vec![quilt]);
+    assert!(text(&mut app, 80, 24).contains("quilt"));
 }
 
 #[test]

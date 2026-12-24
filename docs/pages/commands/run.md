@@ -46,8 +46,9 @@ Run Minecraft client, or start an [instance](instance.md).
 | `-g, --game-path <GAME_PATH>` | **Optional.** Path to the game directory (working directory for launch). Created if it does not exist. | `~/.minecraft` |
 | `-s, --spawn-path <SPAWN_PATH>` | **Optional.** Path to the directory from which the game is launched. | `GAME_PATH` |
 | `--java <RUNTIME_OR_PATH>` | **Optional.** Runtime name from `rml java list`, executable path, or command on `PATH`. | Installed Java, else a fitting Java on the system, else `java` from `PATH` |
-| `--fabric <FABRIC_VERSION>` | **Optional.** Specify Fabric Loader version to run. Conflicts with `--neoforge`. | — |
-| `--neoforge <NEOFORGE_VERSION>` | **Optional.** Specify NeoForge version to run. Conflicts with `--fabric`. | — |
+| `--fabric <FABRIC_VERSION>` | **Optional.** Specify Fabric Loader version to run. Conflicts with `--quilt` and `--neoforge`. | — |
+| `--quilt <QUILT_VERSION>` | **Optional.** Specify Quilt Loader version to run. Conflicts with `--fabric` and `--neoforge`. | — |
+| `--neoforge <NEOFORGE_VERSION>` | **Optional.** Specify NeoForge version to run. Conflicts with `--fabric` and `--quilt`. | — |
 
 ### Launch summary
 
@@ -151,9 +152,9 @@ resolved executable path.
 
 ### Modloaders
 
-The `--fabric` and `--neoforge` options allow you to run a specific modloader version.
+The `--fabric`, `--quilt` and `--neoforge` options allow you to run a specific modloader version.
 
-These options are mutually exclusive.
+These options are mutually exclusive. One of them also takes the place of the loader of `--instance` or `--instance-file`.
 
 ### Custom Arguments
 
@@ -241,6 +242,12 @@ Run a Fabric installation:
 
 ```sh
 rml run 26.2 --fabric 0.17.2
+```
+
+Run a Quilt installation:
+
+```sh
+rml run 26.2 --quilt 0.29.2
 ```
 
 Run a NeoForge installation:

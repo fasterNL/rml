@@ -119,7 +119,7 @@ impl Form {
             // Only a list has several words: a path can contain spaces
             _ if field.path && self.several() => parent(&text[last_word(text)..]).to_string(),
             _ if field.path => parent(text.trim_start()).to_string(),
-            "fabric" | "neoforge" => written("version_id"),
+            "fabric" | "quilt" | "neoforge" => written("version_id"),
             "backup" => written("world"),
             "tag" | "uploader" | "term" if command.starts_with("ely") => {
                 text[last_word(text)..].to_string()

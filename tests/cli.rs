@@ -576,6 +576,34 @@ fn instance_loader_flags() {
     run(&root, &["run", "fab", "--offline"], 1);
 }
 
+#[cfg(all(feature = "instances", feature = "quilt"))]
+#[test]
+fn instance_quilt_flags() {
+    let root = TempDir::new().unwrap();
+    let config = |name: &str| -> serde_json::Value {
+        let shown = run(&root, &["instance", "show", name, "-j"], 0);
+        serde_json::from_slice::<serde_json::Value>(&shown.stdout).unwrap()["config"].clone()
+    };
+    let create = ["instance", "create", "q", "--version", "1.21", "--quilt"];
+    run(&root, &create, 0);
+    assert_eq!(config("q")["quilt"], "latest");
+    run(&root, &["run", "q", "--offline"], 1);
+    run(&root, &["instance", "edit", "q", "--quilt", "0.29.2"], 0);
+    assert_eq!(config("q")["quilt"], "0.29.2");
+    #[cfg(feature = "fabric")]
+    {
+        let both = ["instance", "edit", "q", "--quilt", "--fabric"];
+        run(&root, &both, 2);
+        run(&root, &["instance", "edit", "q", "--fabric", "0.16.0"], 0);
+        assert_eq!(config("q")["fabric"], "0.16.0");
+        assert!(config("q")["quilt"].is_null());
+        run(&root, &["instance", "edit", "q", "--quilt", "0.29.2"], 0);
+        assert!(config("q")["fabric"].is_null());
+    }
+    run(&root, &["instance", "edit", "q", "--unset", "loader"], 0);
+    assert!(config("q")["quilt"].is_null());
+}
+
 #[cfg(feature = "instances")]
 #[test]
 fn play_just_command() {
@@ -754,7 +782,10 @@ fn instance_names_complete() {
 }
 
 /// A loader profile that needs no libraries, under the default paths.
-#[cfg(all(feature = "instances", any(feature = "fabric", feature = "neoforge")))]
+#[cfg(all(
+    feature = "instances",
+    any(feature = "fabric", feature = "quilt", feature = "neoforge")
+))]
 fn fake_loader(root: &TempDir, profile: &str) {
     let path = root.path().join("rml/versions/modloaders").join(profile);
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -762,7 +793,10 @@ fn fake_loader(root: &TempDir, profile: &str) {
 }
 
 /// `--just-command` prints the command and nothing else; a launch prints the game only.
-#[cfg(all(feature = "instances", any(feature = "fabric", feature = "neoforge")))]
+#[cfg(all(
+    feature = "instances",
+    any(feature = "fabric", feature = "quilt", feature = "neoforge")
+))]
 fn assert_stdout_is_clean(root: &TempDir, flag: &str) {
     run(
         root,
@@ -807,6 +841,46 @@ fn play_with_fabric_keeps_stdout_clean() {
     fake_version(&root);
     fake_loader(&root, "fabric/local/1.json");
     assert_stdout_is_clean(&root, "--fabric");
+}
+
+#[cfg(all(feature = "instances", feature = "quilt"))]
+#[test]
+fn play_with_quilt_keeps_stdout_clean() {
+    let root = TempDir::new().unwrap();
+    fake_version(&root);
+    fake_loader(&root, "quilt/local/1.json");
+    assert_stdout_is_clean(&root, "--quilt");
+}
+
+/// The loader of the flags takes the place of that of the file.
+#[cfg(all(feature = "profiles", feature = "quilt"))]
+#[test]
+fn run_quilt_over_the_loader_of_a_file() {
+    let root = TempDir::new().unwrap();
+    fake_version(&root);
+    let profile = root
+        .path()
+        .join("rml/versions/modloaders/quilt/local/1.json");
+    std::fs::create_dir_all(profile.parent().unwrap()).unwrap();
+    std::fs::write(profile, r#"{"mainClass":"QuiltMain","libraries":[]}"#).unwrap();
+    let game = root.path().join("game");
+    std::fs::create_dir(&game).unwrap();
+    let file = r#"{"version_id":"local","fabric":"0.16.0","java":"java"}"#;
+    std::fs::write(game.join("rml.json"), file).unwrap();
+    let out = run(
+        &root,
+        &[
+            "run",
+            "--instance",
+            "game",
+            "--quilt",
+            "1",
+            "--just-command",
+        ],
+        0,
+    );
+    let out = String::from_utf8(out.stdout).unwrap();
+    assert!(out.contains("QuiltMain"), "{out}");
 }
 
 #[cfg(all(feature = "instances", feature = "neoforge"))]

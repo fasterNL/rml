@@ -11,6 +11,8 @@ pub enum VersionTab {
     Game,
     #[cfg(feature = "fabric")]
     Fabric,
+    #[cfg(feature = "quilt")]
+    Quilt,
     #[cfg(feature = "neoforge")]
     Neoforge,
     Java,
@@ -21,6 +23,8 @@ impl VersionTab {
         Self::Game,
         #[cfg(feature = "fabric")]
         Self::Fabric,
+        #[cfg(feature = "quilt")]
+        Self::Quilt,
         #[cfg(feature = "neoforge")]
         Self::Neoforge,
         Self::Java,
@@ -31,6 +35,8 @@ impl VersionTab {
             Self::Game => "Minecraft",
             #[cfg(feature = "fabric")]
             Self::Fabric => "Fabric",
+            #[cfg(feature = "quilt")]
+            Self::Quilt => "Quilt",
             #[cfg(feature = "neoforge")]
             Self::Neoforge => "NeoForge",
             Self::Java => "Java",
@@ -43,6 +49,8 @@ impl VersionTab {
             Self::Game | Self::Java => None,
             #[cfg(feature = "fabric")]
             Self::Fabric => Some("fabric"),
+            #[cfg(feature = "quilt")]
+            Self::Quilt => Some("quilt"),
             #[cfg(feature = "neoforge")]
             Self::Neoforge => Some("neoforge"),
         }

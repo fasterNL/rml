@@ -88,7 +88,7 @@ pub fn installed_shaders_in(dir: &Path, current: &OsStr) -> Vec<CompletionCandid
         .collect()
 }
 
-#[cfg(any(feature = "fabric", feature = "neoforge"))]
+#[cfg(any(feature = "fabric", feature = "quilt", feature = "neoforge"))]
 /// Return installed versions of a modloader matching the current shell word.
 pub fn installed_modloader_versions_in(
     versions_dir: &Path,
@@ -117,7 +117,7 @@ pub fn installed_modloader_versions_in(
             if !id.starts_with(prefix.as_ref()) {
                 continue;
             }
-            // Fabric stores <loader-version>.json directly under the Minecraft
+            // Fabric and Quilt store <loader-version>.json directly under the Minecraft
             // version directory; NeoForge stores it one directory deeper.
             let direct_json = entry.path().is_file() && id.ends_with(".json");
             let nested_json = entry.file_type().is_ok_and(|kind| kind.is_dir())
@@ -143,6 +143,14 @@ pub fn installed_fabric_versions(current: &OsStr) -> Vec<CompletionCandidate> {
         return Vec::new();
     };
     installed_modloader_versions_in(&paths.versions_pathbuf(), "fabric", current)
+}
+
+#[cfg(feature = "quilt")]
+pub fn installed_quilt_versions(current: &OsStr) -> Vec<CompletionCandidate> {
+    let Ok(paths) = rmlib::core::config::Paths::load() else {
+        return Vec::new();
+    };
+    installed_modloader_versions_in(&paths.versions_pathbuf(), "quilt", current)
 }
 
 #[cfg(feature = "neoforge")]
@@ -627,6 +635,20 @@ mod tests {
             .map(|candidate| candidate.get_value().to_owned())
             .collect::<Vec<_>>();
         assert_eq!(values, ["fabric"]);
+    }
+
+    #[cfg(feature = "quilt")]
+    #[test]
+    fn suggests_installed_quilt_versions() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path().join("modloaders/quilt/1.21.1");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("0.29.2.json"), "{}").unwrap();
+        let values = installed_modloader_versions_in(temp.path(), "quilt", OsStr::new(""))
+            .into_iter()
+            .map(|candidate| candidate.get_value().to_owned())
+            .collect::<Vec<_>>();
+        assert_eq!(values, ["0.29.2", "latest"]);
     }
 
     #[cfg(feature = "resman-shaders")]

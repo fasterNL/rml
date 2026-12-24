@@ -106,6 +106,7 @@ pub fn json(instance: &Instance) -> serde_json::Value {
     for (key, value) in [
         ("version_id", serde_json::json!(c.version_id)),
         ("fabric", serde_json::json!(c.fabric)),
+        ("quilt", serde_json::json!(c.quilt)),
         ("neoforge", serde_json::json!(c.neoforge)),
         ("ram", serde_json::json!(c.ram)),
         ("java", serde_json::json!(c.java)),

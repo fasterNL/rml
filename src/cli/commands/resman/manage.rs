@@ -81,7 +81,9 @@ pub struct UpdateArgs {
 
 #[cfg(feature = "modrinth")]
 pub async fn update(args: UpdateArgs, ext: &str) {
-    use rmlib::extra::modrinth::{VersionFilters, VersionType, hash, version};
+    use rmlib::extra::modrinth::{
+        VersionFilters, VersionType, compatible_loaders, hash, prefer_loader, version,
+    };
     let path = local_file(args.file, ext);
     let digest = hash::sha1_file(&path).unwrap_or_else(|e| fail(e));
     let old = version::get_version_by_hash(&digest)
@@ -95,17 +97,21 @@ pub async fn update(args: UpdateArgs, ext: &str) {
     }
     let filters = VersionFilters {
         game_versions: Some(vec![args.game_version]),
-        loaders: loader.map(|l| vec![l]),
+        loaders: loader.as_deref().map(compatible_loaders),
         version_type: Some(VersionType::Release),
     };
     let releases = version::get_project_versions(&old.project_id, &filters)
         .await
         .unwrap_or_else(|e| fail(e));
-    let latest = version::filter_versions(&releases, &filters)
-        .into_iter()
-        .filter(|v| v.project_id == old.project_id)
+    let mut releases = version::filter_versions(&releases, &filters);
+    releases.retain(|v| v.project_id == old.project_id);
+    let mut latest = releases
+        .iter()
         .max_by(|a, b| a.date_published.cmp(&b.date_published))
         .unwrap_or_else(|| fail("no compatible release found"));
+    if let Some(loader) = &loader {
+        latest = prefer_loader(&releases, latest, loader);
+    }
     let available = latest.id != old.id && latest.date_published > old.date_published;
     let applied = available && !args.check;
     if applied {

@@ -44,6 +44,7 @@ nav:
       - java: pages/commands/java.md
       - modloaders:
           - fabric: pages/commands/modloaders/fabric.md
+          - quilt: pages/commands/modloaders/quilt.md
           - neoforge: pages/commands/modloaders/neoforge.md
       - login:
           - ely: pages/commands/login/ely.md
