@@ -11,7 +11,7 @@ pub mod instance;
 pub mod java;
 pub mod launch_args;
 pub mod login;
-#[cfg(any(feature = "fabric", feature = "neoforge"))]
+#[cfg(any(feature = "fabric", feature = "quilt", feature = "neoforge"))]
 pub mod modloaders;
 #[cfg(feature = "modrinth")]
 pub mod modrinth;
@@ -32,7 +32,7 @@ pub mod versions;
 
 use clap::{Subcommand, ValueEnum};
 use login::LoginCommands;
-#[cfg(any(feature = "fabric", feature = "neoforge"))]
+#[cfg(any(feature = "fabric", feature = "quilt", feature = "neoforge"))]
 use modloaders::ModloadersCommands;
 #[cfg(feature = "modrinth")]
 use modrinth::ModrinthArgs;
@@ -122,7 +122,7 @@ pub enum Commands {
     #[cfg(feature = "modrinth")]
     /// Search and install projects from Modrinth
     Modrinth(ModrinthArgs),
-    #[cfg(any(feature = "fabric", feature = "neoforge"))]
+    #[cfg(any(feature = "fabric", feature = "quilt", feature = "neoforge"))]
     /// List or install compatible mod loaders
     Modloaders {
         #[command(subcommand)]

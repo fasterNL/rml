@@ -13,8 +13,8 @@ use super::RunArgs;
 
 #[cfg(feature = "profiles")]
 use rmlib::extra::profiles::{
-    Account, DEFAULT_USERNAME, ProfileKind, find_profile, instance_default_path, load_instance,
-    save_instance,
+    Account, DEFAULT_USERNAME, InstanceConfig, ProfileKind, find_profile, instance_default_path,
+    load_instance, save_instance,
 };
 
 #[allow(dead_code)]
@@ -37,6 +37,7 @@ struct LaunchValues {
     spawn_path: PathBuf,
     java: Option<PathBuf>,
     fabric: Option<String>,
+    quilt: Option<String>,
     neoforge: Option<String>,
 }
 
@@ -92,6 +93,11 @@ fn resolve_plain(args: &RunArgs) -> Option<LaunchValues> {
     #[cfg(not(feature = "fabric"))]
     let fabric: Option<String> = None;
 
+    #[cfg(feature = "quilt")]
+    let quilt = args.quilt.clone();
+    #[cfg(not(feature = "quilt"))]
+    let quilt: Option<String> = None;
+
     #[cfg(feature = "neoforge")]
     let neoforge = args.neoforge.clone();
     #[cfg(not(feature = "neoforge"))]
@@ -137,8 +143,19 @@ fn resolve_plain(args: &RunArgs) -> Option<LaunchValues> {
         spawn_path,
         java: args.java.clone(),
         fabric,
+        quilt,
         neoforge,
     })
+}
+
+/// Takes what the flags do not say from a file. A loader of the flags takes the
+/// place of the one there.
+#[cfg(feature = "profiles")]
+fn add_missing(config: &mut InstanceConfig, mut base: InstanceConfig) {
+    if config.has_loader() {
+        base.clear_loader();
+    }
+    config.merge_missing_from(&base);
 }
 
 #[cfg(feature = "profiles")]
@@ -149,8 +166,8 @@ async fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
         let path = instance_default_path(dir);
         match load_instance(&path) {
             // Saved again, they stay as they are written
-            Ok(base) if args.instance_output.is_some() => cfg.merge_missing_from(&base),
-            Ok(base) => cfg.merge_missing_from(&base.resolved_in(&musutils::fs::expand(dir))),
+            Ok(base) if args.instance_output.is_some() => add_missing(&mut cfg, base),
+            Ok(base) => add_missing(&mut cfg, base.resolved_in(&musutils::fs::expand(dir))),
             Err(e) => eprintln!(
                 "{}: failed to load instance {}: {}",
                 Status::Warn.as_colored_str(),
@@ -163,7 +180,7 @@ async fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
         }
     } else if let Some(path) = &args.instance_file {
         match load_instance(path) {
-            Ok(base) => cfg.merge_missing_from(&base),
+            Ok(base) => add_missing(&mut cfg, base),
             Err(e) => eprintln!(
                 "{}: failed to load instance {}: {}",
                 Status::Warn.as_colored_str(),
@@ -271,6 +288,11 @@ async fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
     #[cfg(not(feature = "fabric"))]
     let fabric: Option<String> = None;
 
+    #[cfg(feature = "quilt")]
+    let quilt = cfg.quilt.clone();
+    #[cfg(not(feature = "quilt"))]
+    let quilt: Option<String> = None;
+
     #[cfg(feature = "neoforge")]
     let neoforge = cfg.neoforge.clone();
     #[cfg(not(feature = "neoforge"))]
@@ -310,6 +332,7 @@ async fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
         spawn_path,
         java: cfg.java.clone(),
         fabric,
+        quilt,
         neoforge,
     })
 }
@@ -349,6 +372,7 @@ async fn do_launch(
             .into_owned(),
         version_id: v.version_id,
         fabric_version: v.fabric,
+        quilt_version: v.quilt,
         neoforge_version: v.neoforge,
         ram_count: v.ram,
         username: v.username,

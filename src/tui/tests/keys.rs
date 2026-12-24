@@ -745,6 +745,46 @@ fn loaders_are_offered_for_the_version() {
     assert_eq!(suggested(&app).1, "0.20.1");
 }
 
+#[cfg(feature = "quilt")]
+#[test]
+fn quilt_loaders_are_installed_from_their_tab() {
+    let mut app = quilt_tab();
+    let effects = press(&mut app, KeyCode::Char('i'));
+    let wanted = ["modloaders", "quilt", "install", "1.21.1", "0.29.2"];
+    assert_eq!(args(&effects), wanted);
+}
+
+#[cfg(feature = "quilt")]
+#[test]
+fn a_quilt_instance_searches_for_fabric_mods_too() {
+    let mut app = App::default();
+    app.start(Start::default());
+    list(
+        &mut app,
+        vec![target(TargetKind::Instance, "fun", Some("quilt"))],
+    );
+    press(&mut app, KeyCode::Char('3'));
+    typed(&mut app, "x");
+    let effects = press(&mut app, KeyCode::Enter);
+    let Some(Effect::Search(_, request)) = effects.first() else {
+        panic!("{effects:?}");
+    };
+    assert_eq!(request.loader, "quilt fabric");
+    // The form shows them as separate values
+    press(&mut app, KeyCode::Char('f'));
+    let Overlay::Filters(form) = &app.overlay else {
+        panic!("{:?}", app.overlay);
+    };
+    let args = form.build().unwrap().args;
+    for word in ["--loader=quilt", "--loader=fabric"] {
+        assert!(args.contains(&word.into()), "{args:?}");
+    }
+    // An argument for one loader gets that of the instance
+    let mut form = crate::tui::form::Form::of("modrinth install").unwrap();
+    form.set_loaders(&request.loader);
+    assert_eq!(form.value("loader").as_deref(), Some("quilt"));
+}
+
 #[test]
 fn another_page_starts_at_its_top() {
     let row = |name: &str| target(TargetKind::Version, name, None);

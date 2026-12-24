@@ -1,0 +1,16 @@
+pub mod fetch_list;
+pub mod install;
+
+use clap::Subcommand;
+use fetch_list::FetchListArgs;
+use install::InstallArgs;
+
+#[derive(Subcommand)]
+pub enum QuiltCommands {
+    #[command(name = "fetch-list")]
+    /// List available versions
+    FetchList(FetchListArgs),
+    #[command()]
+    /// Install the selected content
+    Install(InstallArgs),
+}

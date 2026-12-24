@@ -30,9 +30,9 @@ rml instance import <PATH> [--name <NAME>]
 
 Creates an instance from a Prism Launcher or MultiMC instance: its directory (the one with `instance.cfg`) or an exported zip. The source is only read.
 
-Taken over: the Minecraft version, Fabric or NeoForge, the contents of `.minecraft` (or `minecraft`), memory, JVM arguments and window size.
+Taken over: the Minecraft version, Fabric, Quilt or NeoForge, the contents of `.minecraft` (or `minecraft`), memory, JVM arguments and window size.
 
-An instance with Forge, Quilt, jar mods or a customised component is refused before anything is copied, and a failed import leaves nothing behind.
+An instance with Forge, jar mods or a customised component is refused before anything is copied, and a failed import leaves nothing behind.
 
 Commands (pre-launch, wrapper, post-exit), environment variables, the Java path and JVM arguments that run a command or load code (`-javaagent`, `-agentpath`, `-XX:OnError`, …) are **not** imported; each is reported. Set what you trust with [`instance edit`](instance.md#edit). Links that lead outside the instance and archive entries with absolute paths are skipped with a warning. A damaged `instance.cfg` is reported by name; what it does not say gets the default.
 

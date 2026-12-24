@@ -26,7 +26,7 @@ Backed by `rmlib::extra::resman::mods`.
 rml resman mods upgrade <INSTANCE> (--all | <FILE>... | --check) [OPTIONS]
 ```
 
-Upgrades the [instance's](../instance.md) mods that Modrinth knows, for its Minecraft version and loader. Jars are recognized by their hash, whatever their names.
+Upgrades the [instance's](../instance.md) mods that Modrinth knows, for its Minecraft version and loader. Jars are recognized by their hash, whatever their names. A Quilt instance takes Quilt and Fabric builds, preferring the Quilt build of a release.
 
 | Option | Description |
 | --- | --- |
@@ -91,7 +91,7 @@ rml resman mods list --game-path ./game --priority modrinth --fallback-fields ic
 
 `--priority` controls where mod metadata comes from:
 
-- `local` — read the JAR manifest (`META-INF/neoforge.mods.toml` / `fabric.mod.json`).
+- `local` — read the JAR manifest (`META-INF/neoforge.mods.toml` / `fabric.mod.json` / `quilt.mod.json`).
 - `modrinth` — look the JAR up by SHA-1 in the Modrinth API (requires the `modrinth` feature).
 
 Sources are tried in order; the first that resolves a mod wins. **With `modrinth,local`, empty fields from Modrinth are filled from the local JAR.** With `--priority modrinth` alone, nothing is filled from the local JAR and, if Modrinth has no match, the local JAR is not consulted.

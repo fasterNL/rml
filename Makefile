@@ -1,5 +1,5 @@
 .PHONY: all quick fmt fmt-check clippy clippy-no-default \
-	    check-default check-no-default check-ely check-fabric check-neoforge check-all check check-ci \
+	    check-default check-no-default check-ely check-fabric check-quilt check-neoforge check-all check check-ci \
 	    check-windows \
 	    build build-windows dist clean help
 
@@ -35,11 +35,14 @@ check-ely:
 check-fabric:
 	cargo check --all-targets --no-default-features --features fabric
 
+check-quilt:
+	cargo check --all-targets --no-default-features --features quilt
+
 check-neoforge:
 	cargo check --all-targets --no-default-features --features neoforge
 
-check-all: check-default check-no-default check-ely check-fabric check-neoforge
-	for feature in profiles instances instances,fabric instances,neoforge instances,modrinth modrinth resman resman-mods resman-resourcepacks resman-shaders resman-worlds instances,resman-worlds resman-screenshots instances,resman-screenshots resman-servers instances,resman-servers tui tui,fabric tui,neoforge tui,ely; do cargo check --all-targets --no-default-features --features "$$feature" || exit 1; done
+check-all: check-default check-no-default check-ely check-fabric check-quilt check-neoforge
+	for feature in profiles instances instances,fabric instances,quilt instances,neoforge instances,modrinth modrinth resman resman-mods resman-resourcepacks resman-shaders resman-worlds instances,resman-worlds resman-screenshots instances,resman-screenshots resman-servers instances,resman-servers tui tui,fabric tui,quilt tui,neoforge tui,ely; do cargo check --all-targets --no-default-features --features "$$feature" || exit 1; done
 
 check: fmt-check clippy clippy-no-default
 	cargo test --all-features
@@ -84,10 +87,11 @@ help:
 	@echo "  clippy            Clippy (default features, -D warnings)"
 	@echo "  clippy-no-default Clippy (no features, -D warnings)"
 	@echo ""
-	@echo "  check-default     cargo check (default: ely + fabric + neoforge)"
+	@echo "  check-default     cargo check (default: ely + fabric + quilt + neoforge)"
 	@echo "  check-no-default  cargo check --no-default-features"
 	@echo "  check-ely         cargo check with only 'ely'"
 	@echo "  check-fabric      cargo check with only 'fabric'"
+	@echo "  check-quilt       cargo check with only 'quilt'"
 	@echo "  check-neoforge    cargo check with only 'neoforge'"
 	@echo "  check-all         run all of the above check-* targets"
 	@echo "  check             fmt-check + both clippys + test --all-features + build"

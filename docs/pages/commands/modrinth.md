@@ -132,7 +132,7 @@ Without `--install-dir`, the target is chosen by content type:
 | Datapack | `<game>/saves/<world>/datapacks/` |
 | Modpack / World | requires `--install-dir` |
 
-`install` selects a version matching `--mc` / `--loader` / `--version-type`; if no compatible version exists, the command fails instead of installing a random one.
+`install` selects a version matching `--mc` / `--loader` / `--version-type`; if no compatible version exists, the command fails instead of installing a random one. With `--loader quilt`, `install` and `deps` also take Fabric versions. `install` prefers the Quilt build of a release and does not add Fabric API beside Quilted Fabric API. `search` and `versions` filter by exactly the loaders given: repeat `--loader` for both.
 
 `install` accepts **several** projects at once. Both forms are equivalent:
 

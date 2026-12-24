@@ -27,7 +27,7 @@ pub use library::short;
 pub use logs::read_tail;
 pub use modrinth::is_rule;
 #[cfg(test)]
-pub use modrinth::plain;
+pub use modrinth::{own_builds_first, plain};
 #[cfg(test)]
 pub use versions::remove_in;
 

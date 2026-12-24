@@ -3,7 +3,8 @@
 use rmlib::extra::instances::Instances;
 use rmlib::extra::modrinth::{
     ProjectType, SearchIndex, SearchOptions, SideSupport, Version, VersionFilters,
-    download_to_sha512, hash, project, search, version,
+    compatible_loaders, download_to_sha512, hash, prefer_loader, project, replaces, search,
+    version,
 };
 use tokio::sync::mpsc::UnboundedSender;
 
@@ -50,7 +51,11 @@ pub async fn find(request: &SearchRequest) -> Outcome<(Vec<Hit>, u64)> {
         query: Some(request.query.clone()),
         project_type: project_type(&request.kind),
         game_versions: some(&request.game_version),
-        loaders: some(&request.loader),
+        loaders: request
+            .loader
+            .split_whitespace()
+            .map(str::to_string)
+            .collect(),
         categories: some(&request.category),
         client_side: side(&request.client_side),
         server_side: side(&request.server_side),
@@ -251,7 +256,9 @@ pub async fn releases(id: &str, game: &str, loader: &str) -> Outcome<Vec<Release
     let wanted = |text| Some(some(text)).filter(|v| !v.is_empty());
     let filters = VersionFilters {
         game_versions: wanted(game),
-        loaders: wanted(loader),
+        loaders: Some(loader)
+            .filter(|l| !l.is_empty())
+            .map(compatible_loaders),
         ..VersionFilters::default()
     };
     let mut versions = version::get_project_versions(id, &filters)
@@ -265,6 +272,7 @@ pub async fn releases(id: &str, game: &str, loader: &str) -> Outcome<Vec<Release
         });
     }
     versions.sort_by(|a, b| b.date_published.cmp(&a.date_published));
+    own_builds_first(&mut versions, loader);
     let row = |v: Version| ReleaseRow {
         games: clean(&match (v.game_versions.first(), v.game_versions.last()) {
             (Some(old), Some(new)) if old != new => format!("{old} – {new}"),
@@ -278,6 +286,17 @@ pub async fn releases(id: &str, game: &str, loader: &str) -> Outcome<Vec<Release
         id: v.id,
     };
     Ok(versions.into_iter().map(row).collect())
+}
+
+/// Puts the build for `loader` itself before the others of the same release.
+pub fn own_builds_first(versions: &mut [Version], loader: &str) {
+    for at in 0..versions.len() {
+        let rest = &versions[at..];
+        let own = &prefer_loader(rest, &rest[0], loader).id;
+        if let Some(by) = rest.iter().position(|v| v.id == *own) {
+            versions[at..=at + by].rotate_right(1);
+        }
+    }
 }
 
 /// The projects of the mods in a game directory.
@@ -361,7 +380,9 @@ pub async fn dependencies(request: &DependencyRequest) -> Outcome<(String, Vec<D
         };
         if !hit.title.is_empty() && !rows.iter().any(|r| r.hit.title == hit.title) {
             rows.push(DependencyRow {
-                installed: present.contains(&hit.id),
+                installed: present
+                    .iter()
+                    .any(|p| replaces(Some(&request.loader), p, &hit.id)),
                 kind: clean(&dependency.dependency_type),
                 hit,
             });

@@ -44,7 +44,7 @@ fn releases(versions: &Path, loader: &str, id: &str) -> Vec<String> {
         .flatten()
         .filter_map(|entry| {
             let name = entry.file_name().into_string().ok()?;
-            // Fabric keeps a file, NeoForge a directory with one
+            // Fabric and Quilt keep a file, NeoForge a directory with one
             match name.strip_suffix(".json") {
                 Some(release) => Some(release.to_string()),
                 None => entry
@@ -59,7 +59,11 @@ fn releases(versions: &Path, loader: &str, id: &str) -> Vec<String> {
 
 pub fn installed_loaders(versions: &Path, id: &str) -> Vec<String> {
     let mut found = Vec::new();
-    for (loader, title) in [("fabric", "Fabric"), ("neoforge", "NeoForge")] {
+    for (loader, title) in [
+        ("fabric", "Fabric"),
+        ("quilt", "Quilt"),
+        ("neoforge", "NeoForge"),
+    ] {
         for release in releases(versions, loader, id) {
             found.push(sanitize(&format!("{title} {release}")));
         }
@@ -146,6 +150,8 @@ async fn fetch(loader: &str, id: &str) -> Outcome<Vec<String>> {
     match loader {
         #[cfg(feature = "fabric")]
         "fabric" => rmlib::extra::fabric::fetch_list(id).await.map_err(error),
+        #[cfg(feature = "quilt")]
+        "quilt" => rmlib::extra::quilt::fetch_list(id).await.map_err(error),
         #[cfg(feature = "neoforge")]
         "neoforge" => rmlib::extra::neoforge::fetch_list(id).await.map_err(error),
         _ => Err(format!("this build has no {loader}")),
@@ -186,7 +192,7 @@ pub fn remove_in(versions: &Path, id: &str) -> Outcome<String> {
         return Err(format!("{id} is not installed"));
     }
     std::fs::remove_dir_all(&dir).map_err(error)?;
-    for loader in ["fabric", "neoforge"] {
+    for loader in ["fabric", "quilt", "neoforge"] {
         let dir = versions.join("modloaders").join(loader).join(id);
         if real(&dir) {
             std::fs::remove_dir_all(&dir).map_err(error)?;

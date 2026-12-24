@@ -1,12 +1,14 @@
 use crate::cli::Cli;
 use crate::cli::commands::login::LoginCommands;
 use crate::cli::commands::login::ms::MsCommands;
-#[cfg(any(feature = "fabric", feature = "neoforge"))]
+#[cfg(any(feature = "fabric", feature = "quilt", feature = "neoforge"))]
 use crate::cli::commands::modloaders::ModloadersCommands;
 #[cfg(feature = "fabric")]
 use crate::cli::commands::modloaders::fabric::FabricCommands;
 #[cfg(feature = "neoforge")]
 use crate::cli::commands::modloaders::neoforge::NeoforgeCommands;
+#[cfg(feature = "quilt")]
+use crate::cli::commands::modloaders::quilt::QuiltCommands;
 #[cfg(feature = "modrinth")]
 use crate::cli::commands::modrinth::ModrinthCommands;
 #[cfg(any(
@@ -321,7 +323,7 @@ pub async fn handle_cli() -> bool {
                     }
                 }
             }
-            #[cfg(any(feature = "fabric", feature = "neoforge"))]
+            #[cfg(any(feature = "fabric", feature = "quilt", feature = "neoforge"))]
             Commands::Modloaders { subcommand } => match subcommand {
                 #[cfg(feature = "fabric")]
                 ModloadersCommands::Fabric { subcommand } => match subcommand {
@@ -330,6 +332,15 @@ pub async fn handle_cli() -> bool {
                     }
                     FabricCommands::Install(args) => {
                         commands::modloaders::fabric::install::handler(args).await;
+                    }
+                },
+                #[cfg(feature = "quilt")]
+                ModloadersCommands::Quilt { subcommand } => match subcommand {
+                    QuiltCommands::FetchList(args) => {
+                        commands::modloaders::quilt::fetch_list::handler(args).await;
+                    }
+                    QuiltCommands::Install(args) => {
+                        commands::modloaders::quilt::install::handler(args).await;
                     }
                 },
                 #[cfg(feature = "neoforge")]

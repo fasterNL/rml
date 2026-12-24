@@ -24,7 +24,7 @@ pub async fn find(ask: Ask) -> Vec<Candidate> {
         "version_id" | "version" | "game_version" | "id" if takes_any_version(&ask.command) => {
             game_versions(ask.offline).await
         }
-        loader @ ("fabric" | "neoforge") if !ask.about.is_empty() => {
+        loader @ ("fabric" | "quilt" | "neoforge") if !ask.about.is_empty() => {
             loaders(loader, &ask.about, ask.offline).await
         }
         #[cfg(feature = "ely")]

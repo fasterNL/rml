@@ -248,6 +248,22 @@ fn editing_can_change_the_loader_and_turn_ely_off() {
     }
 }
 
+#[cfg(all(feature = "fabric", feature = "quilt"))]
+#[test]
+fn editing_can_change_the_loader_to_quilt() {
+    let mut form = editing(&[("version_id", "1.21.1"), ("fabric", "0.20.1")]);
+    empty(&mut form, "fabric");
+    form.set("quilt", "0.29.2");
+    let args = form.build().unwrap().args;
+    for word in ["--unset=loader", "--quilt=0.29.2"] {
+        assert!(args.contains(&word.into()), "{args:?}");
+    }
+    let mut form = editing(&[("version_id", "1.21.1"), ("quilt", "0.29.2")]);
+    empty(&mut form, "quilt");
+    let args = form.build().unwrap().args;
+    assert!(args.contains(&"--unset=loader".into()), "{args:?}");
+}
+
 /// What is stored in `rml.json` can be changed here, so a new setting needs an option.
 #[test]
 fn every_setting_of_an_instance_can_be_edited() {
@@ -257,6 +273,7 @@ fn every_setting_of_an_instance_can_be_edited() {
         "game_path" => false,
         "ely" => cfg!(feature = "ely"),
         "fabric" => cfg!(feature = "fabric"),
+        "quilt" => cfg!(feature = "quilt"),
         "neoforge" => cfg!(feature = "neoforge"),
         _ => true,
     };
@@ -266,7 +283,7 @@ fn every_setting_of_an_instance_can_be_edited() {
         .split([' ', '{', ','])
         .filter_map(|word| word.strip_suffix(':'))
         .collect();
-    assert!(fields.len() >= 17, "{known}");
+    assert!(fields.len() >= 18, "{known}");
     let extras = ["wrapper", "env", "window"];
     for field in fields.into_iter().chain(extras).filter(|f| ours(f)) {
         assert!(form.position(field).is_some(), "{field}");

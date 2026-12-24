@@ -8,6 +8,7 @@ use clap::{ArgAction, CommandFactory};
 use clap_complete::engine::ArgValueCompleter;
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use rmlib::core::run::split_args;
+use rmlib::extra::modrinth::compatible_loaders;
 
 use super::input::Input;
 use super::suggest::{Completer, Suggest};
@@ -251,6 +252,7 @@ pub struct Context {
 /// Arguments of `instance edit` with the word that `--unset` has for them.
 const UNSET: &[(&str, &str)] = &[
     ("fabric", "loader"),
+    ("quilt", "loader"),
     ("neoforge", "loader"),
     ("ram", "ram"),
     ("java", "java"),
@@ -403,6 +405,21 @@ impl Form {
         true
     }
 
+    /// Fills in the loaders: an argument that takes several gets all of them.
+    pub fn set_loaders(&mut self, loaders: &str) {
+        let Some(at) = self.position("loader") else {
+            return;
+        };
+        match &mut self.values[at] {
+            Value::Text(input) if self.spec.fields[at].kind == Kind::Many => {
+                *input = loaders.into();
+            }
+            _ => {
+                self.set("loader", loaders.split(' ').next().unwrap_or(""));
+            }
+        }
+    }
+
     /// Fills in the stored settings, given as they are typed.
     fn load(&mut self, settings: &[(&'static str, String)]) {
         for (id, text) in settings {
@@ -528,7 +545,9 @@ impl Form {
                             .conflicts
                             .contains(&self.spec.fields[at].id))
             });
-            if !taken {
+            if !taken && id == "loader" {
+                self.set_loaders(&compatible_loaders(value).join(" "));
+            } else if !taken {
                 self.set(id, value);
             }
         }

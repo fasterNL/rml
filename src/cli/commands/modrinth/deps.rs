@@ -64,7 +64,10 @@ pub async fn handler(args: DepsArgs, json: bool) {
         };
         let filters = VersionFilters {
             game_versions: args.minecraft_version.clone().map(|v| vec![v]),
-            loaders: args.loader.clone().map(|l| vec![l]),
+            loaders: args
+                .loader
+                .as_deref()
+                .map(rmlib::extra::modrinth::compatible_loaders),
             version_type,
         };
         match project::get_project_dependencies_filtered(&project_id, &filters).await {

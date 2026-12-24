@@ -1,6 +1,7 @@
 //! Searching Modrinth and installing from it.
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
+use rmlib::extra::modrinth::compatible_loaders;
 
 use super::super::form::{Form, Invocation};
 use super::super::input::Input;
@@ -74,7 +75,10 @@ impl Search {
         let loader = target
             .and_then(|t| t.loader)
             .filter(|_| filters.kind == "mod");
-        filters.loader = loader.unwrap_or("").into();
+        // With those whose mods it runs too
+        filters.loader = loader
+            .map(|l| compatible_loaders(l).join(" "))
+            .unwrap_or_default();
     }
 }
 
@@ -141,7 +145,6 @@ impl App {
             ("type", &f.kind),
             ("project_type", &f.kind),
             ("game_version", &f.game_version),
-            ("loader", &f.loader),
             ("category", &f.category),
             ("client_side", &f.client_side),
             ("server_side", &f.server_side),
@@ -152,6 +155,9 @@ impl App {
             if !value.is_empty() {
                 form.set(id, value);
             }
+        }
+        if !f.loader.is_empty() {
+            form.set_loaders(&f.loader);
         }
         self.overlay = Overlay::Filters(Box::new(form));
     }

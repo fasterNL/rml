@@ -24,8 +24,9 @@ Thanks for your interest in the project!
   - `crash.rs`, `clean.rs` — gated behind `#[cfg(feature = "instances")]`
   - `login/` — `ely.rs`, `mod.rs` — gated behind `#[cfg(feature = "ely")]`
   - `versions/` — `fetch_list.rs`, `install.rs`, `mod.rs`
-  - `modloaders/` — gated behind `#[cfg(any(feature = "fabric", feature = "neoforge"))]`
+  - `modloaders/` — gated behind `#[cfg(any(feature = "fabric", feature = "quilt", feature = "neoforge"))]`
     - `fabric/` (`fetch_list.rs`, `install.rs`, `mod.rs`) — `#[cfg(feature = "fabric")]`
+    - `quilt/` (`fetch_list.rs`, `install.rs`, `mod.rs`) — `#[cfg(feature = "quilt")]`
     - `neoforge/` (`fetch_list.rs`, `install.rs`, `mod.rs`) — `#[cfg(feature = "neoforge")]`
     - `mod.rs`
   - `mod.rs` — the `Commands` enum (clap `Subcommand`) and re-exports of nested `Commands` enums.
@@ -58,7 +59,7 @@ The CLI is a thin layer on top of `rmlib`. `rml` must not re-implement launcher 
 
 4. **Arguments live next to the handler.** Each action defines its own `#[derive(Args)]` struct in the same file as its `handle`/`handler` function. The parent `mod.rs` only declares `pub mod <action>;` and references `<action>::Args` from the parent enum.
 
-5. **Use `rmlib` for launcher logic.** Installation, downloads, classpath, JVM arguments, auth — call into `rmlib` (`rmlib::core::...`, `rmlib::extra::ely::...`, `rmlib::extra::fabric::...`, `rmlib::extra::neoforge::...`). Do not duplicate its code in `rml`. If a helper is missing, add it to `rmlib` first.
+5. **Use `rmlib` for launcher logic.** Installation, downloads, classpath, JVM arguments, auth — call into `rmlib` (`rmlib::core::...`, `rmlib::extra::ely::...`, `rmlib::extra::fabric::...`, `rmlib::extra::quilt::...`, `rmlib::extra::neoforge::...`). Do not duplicate its code in `rml`. If a helper is missing, add it to `rmlib` first.
 
 6. **Use `musutils` for utilities.** Colored status output (`musutils::types::Status`), line drawing (`musutils::types::line`), pagination (`musutils::vec::get_page`), JSON tables (`musutils::vec::print_json_as_table`). Do not re-implement these.
 
@@ -66,9 +67,10 @@ The CLI is a thin layer on top of `rmlib`. `rml` must not re-implement launcher 
 
    ```toml
    [features]
-   default = ["ely", "fabric", "neoforge"]
+   default = ["ely", "fabric", "quilt", "neoforge"]
    ely = ["rmlib/ely"]
    fabric = ["rmlib/fabric"]
+   quilt = ["rmlib/quilt"]
    neoforge = ["rmlib/neoforge"]
    ```
 
@@ -78,6 +80,7 @@ The CLI is a thin layer on top of `rmlib`. `rml` must not re-implement launcher 
    |---|---|
    | `ely` | `rml login ely …` subcommand; `rml ely …` command; `-e, --ely` flag on `rml run` |
    | `fabric` | `rml modloaders fabric …` subcommands; `--fabric` flag on `rml run` |
+   | `quilt` | `rml modloaders quilt …` subcommands; `--quilt` flag on `rml run` |
    | `neoforge` | `rml modloaders neoforge …` subcommands; `--neoforge` flag on `rml run` |
    | `instances` | `rml instance …`, `rml run <INSTANCE>`, `rml crash`, `rml clean` (on by default; implies `profiles`) |
    | `resman` | `rml resman …` command group |
@@ -128,7 +131,7 @@ The CLI is a thin layer on top of `rmlib`. `rml` must not re-implement launcher 
     - `cargo test --all-features`
     - `cargo build` (restores the normal binary in `target/debug`)
 
-    All must be green. The full feature matrix is CI's job: `make check-ci` adds the `cargo check` of every feature combination and the tests without default features. The individual targets are also available (`make fmt-check`, `make clippy`, `make clippy-no-default`, `make check-default`, `make check-no-default`, `make check-ely`, `make check-fabric`, `make check-neoforge`, `make check-all`).
+    All must be green. The full feature matrix is CI's job: `make check-ci` adds the `cargo check` of every feature combination and the tests without default features. The individual targets are also available (`make fmt-check`, `make clippy`, `make clippy-no-default`, `make check-default`, `make check-no-default`, `make check-ely`, `make check-fabric`, `make check-quilt`, `make check-neoforge`, `make check-all`).
 
     Additionally, if you touched anything that may affect the Windows build (conditionals, `cfg` attributes, platform-specific code, new dependencies), run:
 
@@ -216,8 +219,9 @@ Questions and suggestions — in Issues.
   - `crash.rs`, `clean.rs` — под `#[cfg(feature = "instances")]`
   - `login/` — `ely.rs`, `mod.rs` — под `#[cfg(feature = "ely")]`
   - `versions/` — `fetch_list.rs`, `install.rs`, `mod.rs`
-  - `modloaders/` — под `#[cfg(any(feature = "fabric", feature = "neoforge"))]`
+  - `modloaders/` — под `#[cfg(any(feature = "fabric", feature = "quilt", feature = "neoforge"))]`
     - `fabric/` (`fetch_list.rs`, `install.rs`, `mod.rs`) — `#[cfg(feature = "fabric")]`
+    - `quilt/` (`fetch_list.rs`, `install.rs`, `mod.rs`) — `#[cfg(feature = "quilt")]`
     - `neoforge/` (`fetch_list.rs`, `install.rs`, `mod.rs`) — `#[cfg(feature = "neoforge")]`
     - `mod.rs`
   - `mod.rs` — enum `Commands` (clap `Subcommand`) и реэкспорт вложенных enum-ов.
@@ -250,7 +254,7 @@ CLI — тонкий слой над `rmlib`. `rml` не должен занов
 
 4. **Аргументы — рядом с обработчиком.** Каждое действие определяет собственный `#[derive(Args)]`-struct в том же файле, что и функция `handle`/`handler`. Родительский `mod.rs` только объявляет `pub mod <action>;` и ссылается на `<action>::Args` из родительского enum-а.
 
-5. **Логика лаунчера — через `rmlib`.** Установка, загрузки, classpath, JVM-аргументы, авторизация — вызывайте `rmlib` (`rmlib::core::...`, `rmlib::extra::ely::...`, `rmlib::extra::fabric::...`, `rmlib::extra::neoforge::...`). Не дублируйте его код в `rml`. Если хелпера нет — добавьте сначала в `rmlib`.
+5. **Логика лаунчера — через `rmlib`.** Установка, загрузки, classpath, JVM-аргументы, авторизация — вызывайте `rmlib` (`rmlib::core::...`, `rmlib::extra::ely::...`, `rmlib::extra::fabric::...`, `rmlib::extra::quilt::...`, `rmlib::extra::neoforge::...`). Не дублируйте его код в `rml`. Если хелпера нет — добавьте сначала в `rmlib`.
 
 6. **Утилиты — через `musutils`.** Цветной вывод статусов (`musutils::types::Status`), рисование линий (`musutils::types::line`), пагинация (`musutils::vec::get_page`), таблицы JSON (`musutils::vec::print_json_as_table`). Не реализуйте их повторно.
 
@@ -258,9 +262,10 @@ CLI — тонкий слой над `rmlib`. `rml` не должен занов
 
    ```toml
    [features]
-   default = ["ely", "fabric", "neoforge"]
+   default = ["ely", "fabric", "quilt", "neoforge"]
    ely = ["rmlib/ely"]
    fabric = ["rmlib/fabric"]
+   quilt = ["rmlib/quilt"]
    neoforge = ["rmlib/neoforge"]
    ```
 
@@ -270,6 +275,7 @@ CLI — тонкий слой над `rmlib`. `rml` не должен занов
    |---|---|
    | `ely` | подкоманда `rml login ely …`; команда `rml ely …`; флаг `-e, --ely` у `rml run` |
    | `fabric` | подкоманды `rml modloaders fabric …`; флаг `--fabric` у `rml run` |
+   | `quilt` | подкоманды `rml modloaders quilt …`; флаг `--quilt` у `rml run` |
    | `neoforge` | подкоманды `rml modloaders neoforge …`; флаг `--neoforge` у `rml run` |
    | `resman` | группа команд `rml resman …` |
    | `resman-mods` | `rml resman mods …`; `rml resman mods upgrade` также требует `instances` и `modrinth` |
@@ -318,7 +324,7 @@ CLI — тонкий слой над `rmlib`. `rml` не должен занов
     - `cargo test --all-features`
     - `cargo build` (возвращает обычный бинарь в `target/debug`)
 
-    Всё должно быть зелёным. Полная матрица фич — дело CI: `make check-ci` добавляет `cargo check` всех сочетаний фич и тесты без фич по умолчанию. Отдельные цели тоже доступны (`make fmt-check`, `make clippy`, `make clippy-no-default`, `make check-default`, `make check-no-default`, `make check-ely`, `make check-fabric`, `make check-neoforge`, `make check-all`).
+    Всё должно быть зелёным. Полная матрица фич — дело CI: `make check-ci` добавляет `cargo check` всех сочетаний фич и тесты без фич по умолчанию. Отдельные цели тоже доступны (`make fmt-check`, `make clippy`, `make clippy-no-default`, `make check-default`, `make check-no-default`, `make check-ely`, `make check-fabric`, `make check-quilt`, `make check-neoforge`, `make check-all`).
 
     Дополнительно, если вы трогали что-то, что может повлиять на Windows-сборку (`cfg`-атрибуты, платформо-специфичный код, новые зависимости), запустите:
 

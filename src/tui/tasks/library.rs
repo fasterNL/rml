@@ -196,6 +196,7 @@ fn edit_settings(instances: &Instances, instance: &Instance) -> Vec<(&'static st
     [
         ("version_id", config.version_id.clone()),
         ("fabric", config.fabric.clone()),
+        ("quilt", config.quilt.clone()),
         ("neoforge", config.neoforge.clone()),
         ("ram", config.ram.clone()),
         ("java", path(&config.java)),
@@ -351,9 +352,10 @@ fn directory_row(dir: PathBuf) -> LibraryRow {
     match settings {
         Some(Ok(config)) => {
             target.saved = true;
-            target.loader = match (&config.fabric, &config.neoforge) {
-                (Some(_), _) => Some("fabric"),
-                (_, Some(_)) => Some("neoforge"),
+            target.loader = match (&config.fabric, &config.quilt, &config.neoforge) {
+                (Some(_), ..) => Some("fabric"),
+                (_, Some(_), _) => Some("quilt"),
+                (.., Some(_)) => Some("neoforge"),
                 _ => None,
             };
             target.version = config.version_id;

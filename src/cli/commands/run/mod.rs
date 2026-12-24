@@ -237,6 +237,7 @@ pub struct RunArgs {
     pub java: Option<PathBuf>,
 
     #[cfg(feature = "fabric")]
+    #[cfg_attr(feature = "quilt", arg(conflicts_with = "quilt"))]
     #[cfg_attr(feature = "neoforge", arg(conflicts_with = "neoforge"))]
     #[arg(
         long,
@@ -245,6 +246,16 @@ pub struct RunArgs {
         add = clap_complete::engine::ArgValueCompleter::new(crate::cli::completion::installed_fabric_versions)
     )]
     pub fabric: Option<String>,
+
+    #[cfg(feature = "quilt")]
+    #[cfg_attr(feature = "neoforge", arg(conflicts_with = "neoforge"))]
+    #[arg(
+        long,
+        value_name = "QUILT_VERSION",
+        help = "Specify Quilt Loader version to run",
+        add = clap_complete::engine::ArgValueCompleter::new(crate::cli::completion::installed_quilt_versions)
+    )]
+    pub quilt: Option<String>,
 
     #[cfg(feature = "neoforge")]
     #[cfg_attr(feature = "fabric", arg(conflicts_with = "fabric"))]
@@ -322,6 +333,11 @@ fn settings(args: &RunArgs) -> InstanceConfig {
     #[cfg(not(feature = "fabric"))]
     let cli_fabric: Option<String> = None;
 
+    #[cfg(feature = "quilt")]
+    let cli_quilt = args.quilt.clone();
+    #[cfg(not(feature = "quilt"))]
+    let cli_quilt: Option<String> = None;
+
     #[cfg(feature = "neoforge")]
     let cli_neoforge = args.neoforge.clone();
     #[cfg(not(feature = "neoforge"))]
@@ -348,6 +364,7 @@ fn settings(args: &RunArgs) -> InstanceConfig {
         spawn_path: args.spawn_path.clone(),
         java: args.java.clone(),
         fabric: cli_fabric,
+        quilt: cli_quilt,
         neoforge: cli_neoforge,
         auth_path: args.auth_path.clone(),
     }

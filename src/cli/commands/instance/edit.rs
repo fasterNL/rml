@@ -40,6 +40,7 @@ pub struct EditArgs {
     pub version_id: Option<String>,
 
     #[cfg(feature = "fabric")]
+    #[cfg_attr(feature = "quilt", arg(conflicts_with = "quilt"))]
     #[cfg_attr(feature = "neoforge", arg(conflicts_with = "neoforge"))]
     #[arg(
         long,
@@ -50,6 +51,18 @@ pub struct EditArgs {
         add = ArgValueCompleter::new(crate::cli::completion::installed_fabric_versions)
     )]
     pub fabric: Option<String>,
+
+    #[cfg(feature = "quilt")]
+    #[cfg_attr(feature = "neoforge", arg(conflicts_with = "neoforge"))]
+    #[arg(
+        long,
+        value_name = "LOADER",
+        num_args = 0..=1,
+        default_missing_value = "latest",
+        help = "Use Quilt; without a value the latest loader",
+        add = ArgValueCompleter::new(crate::cli::completion::installed_quilt_versions)
+    )]
+    pub quilt: Option<String>,
 
     #[cfg(feature = "neoforge")]
     #[arg(
@@ -172,7 +185,7 @@ pub fn handle(args: EditArgs) {
             Field::Ely => config.ely = None,
             Field::JvmArgs => config.jvm_args = None,
             Field::GameArgs => config.game_args = None,
-            Field::Loader => (config.fabric, config.neoforge) = (None, None),
+            Field::Loader => config.clear_loader(),
             Field::BackupWorlds => keep = None,
             Field::Wrapper => settings.wrapper = None,
             Field::Env => settings.env.clear(),
@@ -190,6 +203,10 @@ pub fn handle(args: EditArgs) {
     let fabric = args.fabric;
     #[cfg(not(feature = "fabric"))]
     let fabric: Option<String> = None;
+    #[cfg(feature = "quilt")]
+    let quilt = args.quilt;
+    #[cfg(not(feature = "quilt"))]
+    let quilt: Option<String> = None;
     #[cfg(feature = "neoforge")]
     let neoforge = args.neoforge;
     #[cfg(not(feature = "neoforge"))]
@@ -209,11 +226,9 @@ pub fn handle(args: EditArgs) {
         }
         config.version_id = Some(version);
     }
-    if let Some(release) = fabric {
-        (config.fabric, config.neoforge) = (Some(release), None);
-    }
-    if let Some(release) = neoforge {
-        (config.fabric, config.neoforge) = (None, Some(release));
+    // One loader: the new one takes the place of the other
+    if fabric.is_some() || quilt.is_some() || neoforge.is_some() {
+        (config.fabric, config.quilt, config.neoforge) = (fabric, quilt, neoforge);
     }
     if let Some(ram) = args.ram {
         config.ram = Some(ram);
