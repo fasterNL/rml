@@ -232,6 +232,7 @@ impl Tui {
         }
     }
 
+    #[cfg(feature = "resman-worlds")]
     fn until(&mut self, what: &str, mut done: impl FnMut(&[u8]) -> bool) {
         let start = Instant::now();
         while !done(&self.seen) {
