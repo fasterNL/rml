@@ -40,6 +40,8 @@ jobs:
           toolchain: stable
           components: rustfmt, clippy
 
+      # The feature gui, alone and with everything, is part of it. Its libraries
+      # are loaded at runtime, so no packages are needed to build it
       - name: Check
         working-directory: rml
         run: make check-ci
@@ -87,6 +89,10 @@ jobs:
       - name: Tests (Windows)
         working-directory: rml
         run: cargo test --all-features
+
+      - name: Tests with only the window (Windows)
+        working-directory: rml
+        run: cargo test --no-default-features --features gui
 
   docs:
     name: Docs build
