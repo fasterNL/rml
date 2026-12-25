@@ -11,6 +11,8 @@ use super::super::images::Source;
 use super::super::input::Input;
 use super::super::suggest::{Ask, Candidate};
 use super::super::text::Output;
+#[cfg(feature = "server")]
+use super::hosting::{HostEffect, HostMenu, HostReply, PropRow};
 use super::list::{List, Row, moved};
 use ratatui::crossterm::event::KeyCode;
 
@@ -25,10 +27,13 @@ pub enum Screen {
     Logs,
     Settings,
     Commands,
+    #[cfg(feature = "server")]
+    Hosting,
 }
 
 impl Screen {
-    pub const ALL: [Screen; 8] = [
+    /// In the order of their number keys.
+    pub const ALL: &[Screen] = &[
         Self::Library,
         Self::Content,
         Self::Modrinth,
@@ -37,6 +42,8 @@ impl Screen {
         Self::Logs,
         Self::Settings,
         Self::Commands,
+        #[cfg(feature = "server")]
+        Self::Hosting,
     ];
 
     pub fn title(self) -> &'static str {
@@ -49,6 +56,8 @@ impl Screen {
             Self::Logs => "Logs",
             Self::Settings => "Settings",
             Self::Commands => "Commands",
+            #[cfg(feature = "server")]
+            Self::Hosting => "Hosting",
         }
     }
 
@@ -558,6 +567,9 @@ pub enum Prompt {
     Snapshot(String),
     Directory,
     Setting(&'static str),
+    /// A setting of the server with this name.
+    #[cfg(feature = "server")]
+    Server(String, PropRow),
 }
 
 /// What a line of a menu does.
@@ -567,6 +579,8 @@ pub enum Act {
     Form(&'static str, Vec<(&'static str, String)>),
     Exec(Invocation),
     Theme(usize),
+    #[cfg(feature = "server")]
+    Host(HostMenu),
 }
 
 #[derive(Debug, Clone)]
@@ -774,6 +788,8 @@ pub enum Effect {
     Type(Vec<u8>),
     #[cfg_attr(not(unix), allow(dead_code))]
     Resize((u16, u16)),
+    #[cfg(feature = "server")]
+    Host(HostEffect),
 }
 
 pub type Outcome<T> = Result<T, String>;
@@ -819,4 +835,6 @@ pub enum Reply {
     Returned(Outcome<String>),
     Progress(String),
     JobDone(Outcome<String>),
+    #[cfg(feature = "server")]
+    Host(HostReply),
 }

@@ -3,6 +3,8 @@
 mod accounts;
 mod command;
 mod content;
+#[cfg(feature = "server")]
+mod hosting;
 mod instances;
 mod library;
 mod logs;
@@ -204,6 +206,8 @@ impl Tasks {
 
     pub fn run(&mut self, effect: Effect) {
         match effect {
+            #[cfg(feature = "server")]
+            Effect::Host(effect) => self.host(effect),
             // Done by the event loop
             Effect::Quit | Effect::Redraw | Effect::FlushInput | Effect::Terminal(..) => {}
             Effect::CancelFetch => {

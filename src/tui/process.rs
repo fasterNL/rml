@@ -144,6 +144,16 @@ fn descendants(pid: i32) -> Vec<i32> {
         .flatten()
         .filter_map(|entry| {
             let child = entry.file_name().to_str()?.parse().ok()?;
+            // A server of one's own goes on without us, and so does its Java
+            let line = std::fs::read(entry.path().join("cmdline")).unwrap_or_default();
+            if line
+                .split(|&b| b == 0)
+                .skip(1)
+                .take(2)
+                .eq([&b"server"[..], b"host"])
+            {
+                return None;
+            }
             // `pid (name) state ppid ...`, and the name may hold spaces and brackets
             let stat = std::fs::read_to_string(entry.path().join("stat")).ok()?;
             let rest = &stat[stat.rfind(')')? + 1..];
@@ -222,4 +232,30 @@ pub async fn terminate(child: &mut tokio::process::Child) {
 pub async fn terminate(child: &mut tokio::process::Child) {
     let _ = child.start_kill();
     let _ = tokio::time::timeout(Duration::from_secs(1), child.wait()).await;
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use std::process::{Command, Stdio};
+
+    #[test]
+    fn the_background_process_of_a_server_is_not_ended_with_us() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("server"), "read line\n").unwrap();
+        // Waiting for a line, with the words of `rml server …`
+        let spawn = |word| {
+            let mut command = Command::new("sh");
+            command.args(["server", word]).current_dir(dir.path());
+            command.stdin(Stdio::piped()).spawn().unwrap()
+        };
+        let (mut host, mut other) = (spawn("host"), spawn("start"));
+        let found = super::descendants(std::process::id() as i32);
+        let has = |child: &std::process::Child| found.contains(&(child.id() as i32));
+        let seen = (has(&host), has(&other));
+        for child in [&mut host, &mut other] {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        assert_eq!(seen, (false, true));
+    }
 }

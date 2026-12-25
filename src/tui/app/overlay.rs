@@ -191,6 +191,8 @@ impl App {
                         }
                         Act::Exec(command) => self.exec(command),
                         Act::Theme(index) => self.choose_theme(index),
+                        #[cfg(feature = "server")]
+                        Act::Host(item) => self.server_menu_item(item),
                     },
                     _ => {
                         self.overlay = Overlay::Menu { title, list };
@@ -317,11 +319,24 @@ impl App {
             }
         }
         let text = input.text().trim().to_string();
-        if text.is_empty() && !matches!(kind, Prompt::Snapshot(_)) {
+        let may_be_empty = match &kind {
+            Prompt::Snapshot(_) => true,
+            #[cfg(feature = "server")]
+            Prompt::Server(..) => true,
+            _ => false,
+        };
+        if text.is_empty() && !may_be_empty {
             self.overlay = Overlay::Prompt { kind, input };
             return Vec::new();
         }
         match kind {
+            #[cfg(feature = "server")]
+            Prompt::Server(name, row) => {
+                if text == row.value {
+                    return Vec::new();
+                }
+                self.save_server_setting(&name, &row, &text)
+            }
             Prompt::Snapshot(name) => self.start_job(
                 format!("saving a snapshot of {name}"),
                 Effect::Snapshot(name, text),

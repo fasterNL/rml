@@ -262,6 +262,8 @@ struct Session {
     images: Images,
     prepared: mpsc::UnboundedReceiver<Prepared>,
     theme: Theme,
+    /// The servers that go on, to say so at the end.
+    servers: Vec<String>,
 }
 
 async fn event_loop(
@@ -278,7 +280,10 @@ async fn event_loop(
         images,
         prepared,
         theme,
+        servers,
     } = session;
+    #[cfg(not(feature = "server"))]
+    let _ = servers;
     let mut app = App::default();
     app.theme_index = theme_index;
     app.background_effect = background_effect;
@@ -289,6 +294,8 @@ async fn event_loop(
     let mut animated = Instant::now();
     let mut changed = true;
     loop {
+        #[cfg(feature = "server")]
+        servers.clone_from(&app.running_servers());
         for effect in std::mem::take(&mut effects) {
             match effect {
                 Effect::Quit => return Ok(()),
@@ -362,6 +369,7 @@ async fn event_loop(
             effects.extend(app.on_reply(reply));
             changed = true;
         }
+
         while let Ok(done) = prepared.try_recv() {
             images.accept(done);
             changed = true;
@@ -428,6 +436,7 @@ pub async fn run(args: TuiArgs) {
         images,
         prepared,
         theme,
+        servers: Vec::new(),
     };
     hook_panics();
 
@@ -453,6 +462,17 @@ pub async fn run(args: TuiArgs) {
             Err(e) => Err(e),
         }
     };
+    if !session.servers.is_empty() {
+        let names: Vec<String> = session.servers.iter().map(|n| format!("'{n}'")).collect();
+        let (what, keeps) = if names.len() == 1 {
+            ("server", "keeps")
+        } else {
+            ("servers", "keep")
+        };
+        let names = super::text::sanitize(&names.join(", "));
+        // The terminal may be gone
+        let _ = writeln!(std::io::stderr(), "{what} {names} {keeps} running");
+    }
     let hung = hung_up();
     let status = |signals: &Signals| signals.status().or(hung.then_some(129));
     // Asked to leave, or nobody left to tell: the wait is bounded

@@ -62,6 +62,8 @@ impl App {
                 Screen::Logs => self.logs.query = query.as_str().into(),
                 Screen::Settings => {}
                 Screen::Commands => self.commands.filter(&query),
+                #[cfg(feature = "server")]
+                Screen::Hosting => {}
             }
         }
         effects
@@ -69,6 +71,8 @@ impl App {
 
     pub fn on_reply(&mut self, reply: Reply) -> Vec<Effect> {
         match reply {
+            #[cfg(feature = "server")]
+            Reply::Host(reply) => return self.on_host_reply(reply),
             Reply::Library(request, result) if request == self.requests.library => {
                 match result {
                     Ok(rows) => self.library.set(rows),

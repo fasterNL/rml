@@ -8,7 +8,7 @@ type Keys = &'static [(&'static str, &'static str)];
 const EVERYWHERE: Keys = &[
     ("C", "cycle the launcher theme"),
     ("B", "toggle background effects"),
-    ("1-8, Tab", "switch screen"),
+    ("1-9, Tab", "switch screen"),
     ("j/k, arrows", "move"),
     ("PgUp/PgDn", "move a page"),
     ("g/G", "first, last"),
@@ -105,6 +105,25 @@ fn screen_keys(screen: Screen) -> Keys {
             ("w", "keep a directory given for this session"),
             ("R", "reload"),
         ],
+        #[cfg(feature = "server")]
+        Screen::Hosting => &[
+            ("j/k, arrows", "choose a server"),
+            ("h/l, [ ]", "console, players, settings"),
+            ("n", "new server"),
+            ("s", "start or stop"),
+            ("r", "restart"),
+            ("p", "play the selection and join"),
+            ("d", "delete a stopped server"),
+            ("m", "edit, log, send, end by force"),
+            ("Enter", "type a command / go into settings"),
+            ("Up/Down", "command line: earlier commands"),
+            ("PgUp/PgDn", "scroll the console; Home, End"),
+            ("/", "search the console"),
+            ("Enter, Up, Down", "search: older, older, newer match"),
+            ("Enter", "settings: change the line"),
+            ("Esc", "leave the command line or settings"),
+            ("R", "reload"),
+        ],
         Screen::Commands => &[
             ("/", "find a command"),
             ("Enter", "open its form"),
@@ -130,7 +149,7 @@ pub fn help(screen: Screen) -> Page {
     // The screen it was asked for comes first
     section(screen.title(), screen_keys(screen));
     section("Everywhere", EVERYWHERE);
-    for other in Screen::ALL.into_iter().filter(|s| *s != screen) {
+    for &other in Screen::ALL.iter().filter(|s| **s != screen) {
         section(other.title(), screen_keys(other));
     }
     Page::new("Help", lines)
@@ -243,6 +262,19 @@ pub fn hints(app: &App) -> Keys {
             ],
             Screen::Logs => &[("Enter", "find"), ("Esc", "cancel")],
             Screen::Commands => &[("Enter", "open"), ("↑/↓", "move"), ("Esc", "clear")],
+            #[cfg(feature = "server")]
+            Screen::Hosting if app.hosting.console.editing => &[
+                ("Enter", "older match"),
+                ("↓", "newer"),
+                ("Esc", "close search"),
+            ],
+            #[cfg(feature = "server")]
+            Screen::Hosting => &[
+                ("Enter", "send"),
+                ("↑/↓", "history"),
+                ("Esc", "leave the line"),
+                ("PgUp/PgDn", "scroll"),
+            ],
             _ => &[("Enter", "keep"), ("↑/↓", "move"), ("Esc", "clear")],
         },
         Overlay::None => match app.screen {
@@ -381,6 +413,28 @@ pub fn hints(app: &App) -> Keys {
                 ("w", "keep"),
                 ("m", "more"),
                 ("?", "help"),
+            ],
+            #[cfg(feature = "server")]
+            Screen::Hosting if app.hosting.list.is_empty() => &[("n", "new server"), ("?", "help")],
+            #[cfg(feature = "server")]
+            Screen::Hosting if app.hosting.focus => &[
+                ("Enter", "change"),
+                ("j/k", "move"),
+                ("Esc", "back"),
+                ("r", "restart"),
+                ("?", "help"),
+            ],
+            #[cfg(feature = "server")]
+            Screen::Hosting => &[
+                ("s", "start/stop"),
+                ("r", "restart"),
+                ("p", "join"),
+                ("n", "new"),
+                ("d", "delete"),
+                ("m", "more"),
+                ("?", "help"),
+                ("←/→", "tab"),
+                ("Enter", "type/edit"),
             ],
             Screen::Commands => &[
                 ("Enter", "open"),

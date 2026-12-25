@@ -1,6 +1,8 @@
 //! Drawing. Reads the state and never changes it.
 
 mod background;
+#[cfg(feature = "server")]
+mod hosting;
 mod keys;
 mod overlays;
 mod screens;
@@ -81,6 +83,8 @@ pub fn draw(frame: &mut Frame, app: &App, theme: Theme, images: &Images) {
             Screen::Logs => ui.logs(frame, body),
             Screen::Settings => ui.settings(frame, body),
             Screen::Commands => ui.commands(frame, body),
+            #[cfg(feature = "server")]
+            Screen::Hosting => ui.hosting(frame, body),
         }
     }
     let ui = Ui { app, theme, images };
@@ -93,13 +97,22 @@ pub fn draw(frame: &mut Frame, app: &App, theme: Theme, images: &Images) {
 impl Ui<'_> {
     fn top(&self, frame: &mut Frame, area: Rect) {
         let room = usize::from(area.width);
+        // Shorter names where the full ones do not fit
         let title = |screen: Screen, short: bool| match screen {
             Screen::Commands if short => "CLI",
+            #[cfg(feature = "server")]
+            Screen::Hosting if short => "Host",
+            #[cfg(feature = "server")]
+            Screen::Versions if short => "Vers",
+            #[cfg(feature = "server")]
+            Screen::Accounts if short => "Users",
+            #[cfg(feature = "server")]
+            Screen::Settings if short => "Setup",
             screen => screen.title(),
         };
         let long = |short: bool| -> usize {
-            let one = |s: Screen| title(s, short).len() + 3;
-            Screen::ALL.into_iter().map(one).sum::<usize>() + 1
+            let one = |&s: &Screen| title(s, short).len() + 3;
+            Screen::ALL.iter().map(one).sum::<usize>() + 1
         };
         let brand = " ▞ rml ";
         let with_brand = long(false) + 7 + width(brand) < room;
@@ -111,7 +124,7 @@ impl Ui<'_> {
             spans.push(Span::styled(brand, self.theme.brand()));
             spans.push(Span::raw(" "));
         }
-        for (i, screen) in Screen::ALL.into_iter().enumerate() {
+        for (i, &screen) in Screen::ALL.iter().enumerate() {
             let active = screen == self.app.screen;
             let number = i + 1;
             if active {
@@ -135,6 +148,15 @@ impl Ui<'_> {
     /// What the screens work on, and what is special about this session.
     fn target(&self, frame: &mut Frame, area: Rect) {
         let mut right = Vec::new();
+        #[cfg(feature = "server")]
+        if self.app.screen != Screen::Hosting {
+            let badge = match &self.app.running_servers()[..] {
+                [] => None,
+                [name] => Some(format!("server {}", cut(name, 16))),
+                names => Some(format!("{} servers", names.len())),
+            };
+            right.extend(badge.map(|text| self.theme.badge(&text, Tone::Accent)));
+        }
         if self.app.offline {
             right.push(self.theme.badge("offline", Tone::Warn));
         }

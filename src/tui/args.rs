@@ -100,6 +100,8 @@ pub enum ScreenArg {
     #[value(alias = "config")]
     Settings,
     Commands,
+    #[cfg(feature = "server")]
+    Hosting,
 }
 
 impl From<ScreenArg> for Screen {
@@ -113,6 +115,8 @@ impl From<ScreenArg> for Screen {
             ScreenArg::Logs => Screen::Logs,
             ScreenArg::Settings => Screen::Settings,
             ScreenArg::Commands => Screen::Commands,
+            #[cfg(feature = "server")]
+            ScreenArg::Hosting => Screen::Hosting,
         }
     }
 }
