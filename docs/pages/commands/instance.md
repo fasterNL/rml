@@ -89,20 +89,31 @@ rml instance delete <NAME> [-y]
 
 ```sh
 rml instance install <FILE.mrpack> [--name <NAME>]
+rml instance install <MODPACK> [--name <NAME>] [--version <V> | --channel <release|beta|alpha>]
 ```
 
-Creates an instance from a Modrinth modpack: its Minecraft version and loader, its mods, then `overrides` and `client-overrides`. The name defaults to the pack name. A pack that needs Forge is refused before anything is downloaded, and a failed installation leaves no instance behind. An `rml.json` inside the pack is ignored.
+Creates an instance from a Modrinth modpack, a file or one from [modrinth.com](https://modrinth.com/modpacks) by the name in its address:
+
+```sh
+rml instance install fabulously-optimized
+rml instance install fabulously-optimized --version 14.2.0
+```
+
+Without `--version` the newest release is taken; `--channel beta` and `--channel alpha` also take less stable versions. If several versions share the number given with `--version`, for example one for each loader, `rml` lists them: name one by its id. The instance gets the pack's Minecraft version and loader, its mods, then `overrides` and `client-overrides`. The name defaults to the pack name. A pack that needs Forge is refused before anything is downloaded, and a failed installation leaves no instance behind. An `rml.json` inside the pack is ignored.
 
 A modpack can contain any mod: install packs only from sources you trust.
 
 ## upgrade, repair
 
 ```sh
+rml instance upgrade <NAME> [--version <V> | --channel <release|beta|alpha>] [--take <PATH>] [--no-world-backup] [--check] [-y]
 rml instance upgrade <NAME> <FILE.mrpack> [--take <PATH>] [--no-world-backup] [--check] [-y]
 rml instance repair <NAME> [PATH...] [--pack <FILE.mrpack>] [--check] [-y]
 ```
 
 `upgrade` brings an instance made with `install` to another version of its modpack. It prints what would change and asks for confirmation; without a terminal pass `-y, --yes`. `--check` only prints it.
+
+Without a file the newest version for the same Minecraft and loader is taken from Modrinth. If the newest one of all is for a later Minecraft, `rml` says so and leaves it to you: `--version <V>` takes any version of the pack, also an older one. A pack that Modrinth does not know needs the file.
 
 ```text
 Fun 1.0 -> Fun 2.0
@@ -122,7 +133,7 @@ to download: 2.1 MiB
 
 In the printed plan, `(yours: …)` after a `replace` or `remove` line says that your file is lost and why: `changed in the instance`, or `another version, put back to that of the pack` for a mod you installed in another version. `rml instance rollback` brings them back.
 
-`repair` downloads the files of the pack that are missing. Files that differ from the pack are only listed: name those that should be replaced. Files that were inside the pack, such as settings and scripts, need the `.mrpack` that the instance was made from, given with `--pack`.
+`repair` downloads the files of the pack that are missing. Files that differ from the pack are only listed: name those that should be replaced. Files that were inside the pack, such as settings and scripts, need the `.mrpack` that the instance was made from, given with `--pack`. After an installation by name, download that version from the page of the modpack.
 
 Close the game first. Instances made by rml 0.17 or older have no list of their files: create them again from the `.mrpack`.
 
@@ -136,7 +147,7 @@ Shows for every instance what an upgrade would change, and changes nothing. An i
 
 ## import and install: --check
 
-`rml instance import <PATH> --check` and `rml instance install <ARCHIVE> --check` show the name, Minecraft, loader, files and what would be left out, and write and download nothing. `-j` with it prints JSON. In `rml tui` they are options of both forms.
+`rml instance import <PATH> --check` and `rml instance install <MODPACK> --check` show the name, Minecraft, loader, files and what would be left out, and write and download nothing. Only the `.mrpack` of a modpack given by its name is downloaded, and deleted again. `-j` with it prints JSON. In `rml tui` they are options of both forms.
 
 ## import, export, shortcut, playtime
 

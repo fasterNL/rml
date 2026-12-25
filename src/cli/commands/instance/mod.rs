@@ -19,6 +19,8 @@ pub mod import;
 pub mod install;
 pub mod list;
 #[cfg(feature = "modrinth")]
+mod online;
+#[cfg(feature = "modrinth")]
 pub mod pack;
 pub mod playtime;
 mod preview;
@@ -52,7 +54,7 @@ pub enum InstanceCommands {
     /// Delete an instance and everything in it
     Delete(delete::DeleteArgs),
     #[cfg(feature = "modrinth")]
-    /// Create an instance from a Modrinth .mrpack file
+    /// Create an instance from a modpack: a .mrpack file or one on Modrinth
     Install(install::InstallArgs),
     #[cfg(feature = "modrinth")]
     /// Bring an instance to another version of its modpack

@@ -122,7 +122,7 @@ impl App {
         ));
         items.extend([
             ("Find out why it crashed", form("crash")),
-            ("Install a .mrpack file", form("instance install")),
+            ("Install a modpack", form("instance install")),
             (
                 "Import from Prism Launcher or MultiMC",
                 form("instance import"),

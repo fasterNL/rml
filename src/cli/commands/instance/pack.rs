@@ -1,7 +1,7 @@
 //! `rml instance upgrade` and `repair`: the modpack an instance was made from.
 
 use std::io::IsTerminal;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use clap::Args;
 use clap_complete::engine::ArgValueCompleter;
@@ -10,7 +10,9 @@ use rmlib::extra::instances::{
     Instances, KeptFile, KeptReason, PackEvent, PackPlan, PackRepairOptions, PackUpdateOptions,
 };
 
-use super::snapshot::{confirm, report};
+use super::online;
+use super::snapshot::{ask, report};
+use crate::cli::commands::modrinth::ReleaseType;
 
 #[derive(Args, Debug)]
 pub struct UpgradeArgs {
@@ -19,10 +21,27 @@ pub struct UpgradeArgs {
 
     #[arg(
         value_name = "ARCHIVE",
-        help = "Path to the .mrpack file of the other version",
+        help = "Path to the .mrpack file of the other version (default: from Modrinth)",
         add = ArgValueCompleter::new(crate::cli::completion::mrpack_files)
     )]
-    pub archive: PathBuf,
+    pub archive: Option<PathBuf>,
+
+    #[arg(
+        long,
+        value_name = "V",
+        conflicts_with = "archive",
+        help = "Number or id of the version on Modrinth (default: the newest for the same Minecraft)"
+    )]
+    pub version: Option<String>,
+
+    #[arg(
+        long,
+        value_enum,
+        default_value = "release",
+        conflicts_with_all = ["archive", "version"],
+        help = "Least stable releases to take from Modrinth"
+    )]
+    pub channel: ReleaseType,
 
     #[arg(
         long,
@@ -124,12 +143,18 @@ fn recover(instances: &Instances, name: &str) {
         .unwrap_or_else(|e| crate::cli::fail(e));
 }
 
-async fn apply(instances: &Instances, plan: &PackPlan, lines: Vec<String>, check: bool, yes: bool) {
+async fn apply(
+    instances: &Instances,
+    plan: &PackPlan,
+    lines: Vec<String>,
+    check: bool,
+    yes: bool,
+) -> Result<(), String> {
     println!("{}", lines.join("\n"));
     if check {
-        return;
+        return Ok(());
     }
-    confirm("Apply these changes?", yes);
+    ask("Apply these changes?", yes)?;
     let show_progress = std::io::stderr().is_terminal();
     let result = instances
         .apply_pack(plan, |event| match event {
@@ -146,19 +171,18 @@ async fn apply(instances: &Instances, plan: &PackPlan, lines: Vec<String>, check
             _ => {}
         })
         .await;
-    match result {
-        Ok(done) => println!(
-            "{}: replaced {}, added {}, removed {}{}",
-            Status::Ok.as_colored_str(),
-            done.updated,
-            done.added,
-            done.removed,
-            done.snapshot
-                .map(|id| format!("; `rml instance rollback {} {id}` undoes it", plan.instance))
-                .unwrap_or_default()
-        ),
-        Err(e) => crate::cli::fail(e),
-    }
+    let done = result.map_err(|e| e.to_string())?;
+    println!(
+        "{}: replaced {}, added {}, removed {}{}",
+        Status::Ok.as_colored_str(),
+        done.updated,
+        done.added,
+        done.removed,
+        done.snapshot
+            .map(|id| format!("; `rml instance rollback {} {id}` undoes it", plan.instance))
+            .unwrap_or_default()
+    );
+    Ok(())
 }
 
 pub async fn upgrade(args: UpgradeArgs) {
@@ -166,22 +190,46 @@ pub async fn upgrade(args: UpgradeArgs) {
     if !args.check {
         recover(&instances, &args.name);
     }
+    let mut downloaded = None;
+    let archive = match &args.archive {
+        Some(archive) => musutils::fs::expand(archive),
+        None => {
+            let wanted = args.version.as_deref();
+            let channel = args.channel.into();
+            let Some(version) = online::update(&instances, &args.name, wanted, channel).await
+            else {
+                return;
+            };
+            let downloaded = downloaded.insert(online::download(&version).await);
+            downloaded.archive.clone()
+        }
+    };
+    let done = upgrade_to(&instances, args, &archive).await;
+    drop(downloaded);
+    done.unwrap_or_else(|e| crate::cli::fail(e));
+}
+
+async fn upgrade_to(
+    instances: &Instances,
+    args: UpgradeArgs,
+    archive: &Path,
+) -> Result<(), String> {
     let mut options = PackUpdateOptions::default();
-    options.take = args.take.clone();
+    options.take = args.take;
     options.backup_worlds = !args.no_world_backup;
     let plan = instances
-        .plan_pack_update(&args.name, &musutils::fs::expand(&args.archive), &options)
+        .plan_pack_update(&args.name, archive, &options)
         .await
-        .unwrap_or_else(|e| crate::cli::fail(e));
+        .map_err(|e| e.to_string())?;
     if plan.is_empty() {
         for line in lines(&plan) {
             println!("{line}");
         }
         println!("'{}' has this version already", args.name);
-        return;
+        return Ok(());
     }
     let lines = lines(&plan);
-    apply(&instances, &plan, lines, args.check, args.yes).await;
+    apply(instances, &plan, lines, args.check, args.yes).await
 }
 
 pub async fn repair(args: RepairArgs) {
@@ -208,5 +256,7 @@ pub async fn repair(args: RepairArgs) {
         return;
     }
     let lines = lines(&plan);
-    apply(&instances, &plan, lines, args.check, args.yes).await;
+    apply(&instances, &plan, lines, args.check, args.yes)
+        .await
+        .unwrap_or_else(|e| crate::cli::fail(e));
 }

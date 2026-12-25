@@ -17,6 +17,7 @@ impl Home {
             root: TempDir::new().unwrap(),
             api: None,
         };
+        std::fs::create_dir(home.temp()).unwrap();
         home.run(&["instance", "create", "fun", "--version", "1.21.1"], 0);
         home
     }
@@ -32,6 +33,9 @@ impl Home {
             .env("XDG_DATA_HOME", root.join("data"))
             .env("APPDATA", root.join("config"))
             .env("LOCALAPPDATA", root.join("config"))
+            .env("TMPDIR", self.temp())
+            .env("TEMP", self.temp())
+            .env("TMP", self.temp())
             // Nothing may reach the real service
             .env(
                 "RML_MODRINTH_API",
@@ -46,6 +50,10 @@ impl Home {
 
     fn json(&self, args: &[&str], code: i32) -> serde_json::Value {
         serde_json::from_slice(&self.run(args, code).stdout).unwrap()
+    }
+
+    fn temp(&self) -> PathBuf {
+        self.root.path().join("temp")
     }
 
     fn instance(&self) -> PathBuf {
@@ -166,6 +174,139 @@ fn a_modpack_is_upgraded_and_repaired() {
     assert_eq!(read("config/b.txt"), "2.0");
     let error = home.run(&["instance", "repair", "fun"], 1);
     assert!(text(&error.stderr).contains("not made from one"));
+}
+
+/// Answers with what `answers` has at the address.
+#[cfg(feature = "modrinth")]
+fn serve(answers: std::collections::HashMap<String, Vec<u8>>, listener: std::net::TcpListener) {
+    use std::io::{BufRead, BufReader, Read, Write};
+
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let (mut request, mut length) = (String::new(), 0);
+            reader.read_line(&mut request).unwrap();
+            loop {
+                let mut line = String::new();
+                if reader.read_line(&mut line).unwrap() <= 2 {
+                    break;
+                }
+                if let Some(value) = line.to_lowercase().strip_prefix("content-length:") {
+                    length = value.trim().parse().unwrap();
+                }
+            }
+            reader.read_exact(&mut vec![0; length]).unwrap();
+            let path = request.split([' ', '?']).nth(1).unwrap();
+            let found = answers.get(path);
+            let (status, body) = found.map_or((404, &[][..]), |body| (200, body));
+            let head = format!("HTTP/1.1 {status} X\r\nContent-Length: {}\r\n", body.len());
+            let _ = stream.write_all(format!("{head}Connection: close\r\n\r\n").as_bytes());
+            let _ = stream.write_all(body);
+        }
+    });
+}
+
+#[cfg(feature = "modrinth")]
+#[test]
+fn a_modpack_comes_from_modrinth() {
+    use rmlib::extra::modrinth::hash;
+    use serde_json::json;
+    use std::io::{Cursor, Write};
+
+    let pack = |version: &str| {
+        let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        let options = zip::write::SimpleFileOptions::default();
+        zip.start_file("modrinth.index.json", options).unwrap();
+        let manifest = json!({"name": "Fun", "versionId": version, "files": [],
+            "dependencies": {"minecraft": "1.21.1"}});
+        zip.write_all(manifest.to_string().as_bytes()).unwrap();
+        zip.finish().unwrap().into_inner()
+    };
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let version = |number: &str, day: u32, minecraft: &str| {
+        json!({
+            "id": number, "project_id": "P", "version_number": number,
+            "version_type": "release", "game_versions": [minecraft], "loaders": ["minecraft"],
+            "date_published": format!("2024-01-{day:02}T00:00:00Z"),
+            "files": [{
+                "filename": format!("Fun-{number}\u{1b}[2J.mrpack"), "primary": true,
+                "url": format!("{base}/{number}"),
+                "hashes": {"sha512": hash::sha512_bytes(&pack(number))},
+            }],
+        })
+    };
+    let sha1 = hash::sha1_bytes(&pack("1.0"));
+    let (old, new) = (version("1.0", 1, "1.21.1"), version("2.0", 2, "1.22"));
+    let text_of = |value: serde_json::Value| value.to_string().into_bytes();
+    let answers = [
+        ("/1.0", pack("1.0")),
+        ("/2.0", pack("2.0")),
+        (
+            "/project/fun-pack",
+            text_of(
+                json!({"id": "P", "slug": "fun-pack", "title": "\u{1b}[2JFun", "project_type": "modpack"}),
+            ),
+        ),
+        (
+            "/project/P",
+            text_of(
+                json!({"id": "P", "slug": "fun-pack", "title": "\u{1b}[2JFun", "project_type": "modpack"}),
+            ),
+        ),
+        ("/project/P/version", text_of(json!([old, new]))),
+        ("/version_files", text_of(json!({&sha1: old}))),
+        ("/version_files/update", text_of(json!({&sha1: new}))),
+    ];
+    serve(
+        answers
+            .into_iter()
+            .map(|(at, body)| (at.to_string(), body))
+            .collect(),
+        listener,
+    );
+    let mut home = Home::new();
+    home.api = Some(base);
+
+    let install = ["instance", "install", "fun-pack", "--name", "pack"];
+    let done = home.run(&[&install[..], &["--version", "1.0"]].concat(), 0);
+    assert!(text(&done.stderr).contains("downloading Fun-1.0.mrpack"));
+    let shown = |home: &Home| home.json(&["instance", "show", "pack", "--json"], 0)["pack"].clone();
+    assert_eq!(shown(&home)["version"], "1.0");
+
+    // This server gives the same answer for every Minecraft
+    let upgrade = ["instance", "upgrade", "pack", "--yes"];
+    let missing = home.run(&[&upgrade[..], &["--version", "3.0"]].concat(), 1);
+    assert!(text(&missing.stderr).contains("Fun has no version 3.0"));
+    let found = home.run(
+        &["instance", "upgrade", "pack", "--check", "--version", "2.0"],
+        0,
+    );
+    assert!(text(&found.stdout).contains("Fun 1.0 -> Fun 2.0"));
+    assert_eq!(shown(&home)["version"], "1.0");
+    // Without a terminal nobody can agree
+    home.run(&["instance", "upgrade", "pack", "--version", "2.0"], 1);
+    assert_eq!(std::fs::read_dir(home.temp()).unwrap().count(), 0);
+    let note = text(&home.run(&upgrade, 0).stderr);
+    assert!(
+        note.contains("there is 2.0 for Minecraft 1.22: --version 2.0"),
+        "{note}"
+    );
+    assert_eq!(shown(&home)["version"], "2.0");
+
+    for option in [["--version", "1.0"], ["--channel", "beta"]] {
+        let refused = home.run(
+            &[&["instance", "install", "a.mrpack"], &option[..]].concat(),
+            1,
+        );
+        assert!(text(&refused.stderr).contains("not for a file"));
+    }
+    let taken = home.run(&install, 1);
+    assert!(text(&taken.stderr).contains("already exists"));
+    assert!(!text(&taken.stderr).contains("downloading"));
+    let missing = home.run(&["instance", "install", "other"], 1);
+    assert!(text(&missing.stderr).contains("no modpack 'other' on Modrinth"));
 }
 
 #[cfg(all(feature = "modrinth", feature = "resman-mods", feature = "fabric"))]
@@ -289,6 +430,52 @@ mod upgrade {
         let id = done["snapshot"].to_string();
         home.run(&["instance", "rollback", "fun", &id, "--yes"], 0);
         assert!(mods.join("a-1.jar").is_file() && !mods.join("a-2.jar").exists());
+    }
+
+    #[test]
+    fn mods_that_do_not_fit_each_other_are_shown() {
+        let mod_jar = |metadata: Value| {
+            let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+            zip.start_file("fabric.mod.json", zip::write::SimpleFileOptions::default())
+                .unwrap();
+            zip.write_all(metadata.to_string().as_bytes()).unwrap();
+            zip.finish().unwrap().into_inner()
+        };
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let new = mod_jar(json!({"id": "a", "version": "2.0"}));
+        let mut newer = version(&base, "a2", 2, "a-2.jar");
+        newer["files"][0]["hashes"] =
+            json!({"sha1": hash::sha1_bytes(&new), "sha512": hash::sha512_bytes(&new)});
+        let old = hash::sha1_bytes(b"a-1.jar");
+        let answer = |version: Value| json!({ &old: version }).to_string().into_bytes();
+        let answers = [
+            ("/version_files", answer(version(&base, "a1", 1, "a-1.jar"))),
+            ("/version_files/update", answer(newer)),
+            ("/a-2.jar", new),
+        ];
+        let answers = answers.map(|(at, body)| (at.to_string(), body));
+        super::serve(answers.into_iter().collect(), listener);
+
+        let mut home = Home::new();
+        home.api = Some(base);
+        home.run(&["instance", "edit", "fun", "--fabric", "0.16.0"], 0);
+        let mods = home.instance().join("mods");
+        std::fs::create_dir_all(&mods).unwrap();
+        std::fs::write(mods.join("a-1.jar"), "a-1.jar").unwrap();
+        let own = json!({"id": "own", "version": "1", "depends": {"a": "1.x"}});
+        std::fs::write(mods.join("own.jar"), mod_jar(own)).unwrap();
+
+        let upgrade = ["resman", "mods", "upgrade", "fun", "--all", "--yes"];
+        let problem = "own.jar requires a 1.x, not 2.0";
+        let refused = text(&home.run(&upgrade, 1).stderr);
+        assert!(refused.contains(problem) && refused.contains("--allow-incompatible"));
+        let plan = home.json(&[&upgrade[..], &["--json"]].concat(), 1);
+        assert_eq!(plan["problems"], json!([problem]));
+        assert_eq!(plan["applied"], false);
+        assert!(mods.join("a-1.jar").is_file());
+        home.run(&[&upgrade[..], &["--allow-incompatible"]].concat(), 0);
+        assert!(mods.join("a-2.jar").is_file());
     }
 
     #[cfg(all(feature = "resman-resourcepacks", feature = "resman-shaders"))]

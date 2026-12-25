@@ -49,11 +49,16 @@ pub struct DeleteSnapshotArgs {
 
 /// Exits unless `yes` or the user agrees at a terminal.
 pub fn confirm(question: &str, yes: bool) {
+    ask(question, yes).unwrap_or_else(|e| crate::cli::fail(e))
+}
+
+/// Fails unless `yes` or the user agrees at a terminal.
+pub fn ask(question: &str, yes: bool) -> Result<(), &'static str> {
     if yes {
-        return;
+        return Ok(());
     }
     if !std::io::stdin().is_terminal() {
-        crate::cli::fail("not a terminal: pass --yes to proceed");
+        return Err("not a terminal: pass --yes to proceed");
     }
     eprint!("{question} [y/N] ");
     let _ = std::io::stderr().flush();
@@ -61,8 +66,9 @@ pub fn confirm(question: &str, yes: bool) {
     if std::io::stdin().read_line(&mut answer).is_err()
         || !matches!(answer.trim(), "y" | "Y" | "yes")
     {
-        crate::cli::fail("nothing was changed");
+        return Err("nothing was changed");
     }
+    Ok(())
 }
 
 pub fn report(event: SnapshotEvent) {
