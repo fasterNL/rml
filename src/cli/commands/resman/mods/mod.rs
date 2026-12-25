@@ -157,17 +157,20 @@ pub fn remove(args: RemoveArgs) {
 /// By mod id, or by the name of the file with or without `.disabled`.
 #[cfg(feature = "server")]
 pub(crate) fn find(dir: &std::path::Path, id: &str) -> Result<PathBuf, String> {
-    use rmlib::extra::resman::mods as rm;
-    if let Some(found) = rm::info_by_id(dir, id).map_err(|e| e.to_string())? {
-        return Ok(found.path);
+    let mods = rmlib::extra::resman::mods::scan_dir(dir).map_err(|e| e.to_string())?;
+    let file = |path: &std::path::Path| {
+        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        name.to_string()
+    };
+    if let Some(exact) = mods.iter().find(|m| file(&m.path) == id) {
+        return Ok(exact.path.clone());
     }
-    rm::scan_dir(dir)
-        .map_err(|e| e.to_string())?
-        .into_iter()
-        .map(|m| m.path)
-        .find(|path| {
-            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-            name == id || name.strip_suffix(".disabled") == Some(id)
-        })
-        .ok_or_else(|| format!("mod not found: {id}"))
+    let mut found = mods.iter().filter(|m| {
+        m.id.as_deref() == Some(id) || file(&m.path).strip_suffix(".disabled") == Some(id)
+    });
+    match (found.next(), found.next()) {
+        (Some(only), None) => Ok(only.path.clone()),
+        (Some(_), Some(_)) => Err(format!("several mods are named {id}: give the file name")),
+        _ => Err(format!("mod not found: {id}")),
+    }
 }

@@ -273,6 +273,10 @@ impl App {
     }
 
     pub fn show(&mut self, screen: Screen) -> Vec<Effect> {
+        // It was asked for with the target of the other screen
+        if self.screen != screen && self.fetching.take().is_some() {
+            self.requests.fetch = self.next();
+        }
         self.screen = screen;
         // What was said about another screen is stale here
         if self.job.is_none() && self.fetching.is_none() {
