@@ -1,0 +1,38 @@
+{
+  "name": "RML",
+  "roles": {
+    "tabs": "#55b8ff",
+    "brand": "#f0bd3b",
+    "hints": "#8fb0d9",
+    "components": "#35b1da",
+    "panel_title": "#e5e8f0",
+    "panel_border": "#3b4a6b",
+    "selection": "#55b8ff",
+    "background_effects": "#4a78b8",
+    "accent": "#55b8ff",
+    "info": "#67c7e8",
+    "warning": "#f0bd3b",
+    "error": "#f27d8a",
+    "success": "#6fd08c",
+    "special": "#b79cf5",
+    "quiet": "#8d99b3"
+  },
+  "gui": {
+    "dark": {
+      "background": "#080d1b",
+      "surface": "#0f1629",
+      "raised": "#17203a",
+      "text": "#f4f6fb",
+      "muted": "#aeb8cb",
+      "primary": "#2274c2"
+    },
+    "light": {
+      "background": "#dfe7f3",
+      "surface": "#f8fafd",
+      "raised": "#ebf0f8",
+      "text": "#0e1730",
+      "muted": "#46536e",
+      "primary": "#1768b5"
+    }
+  }
+}
