@@ -170,6 +170,7 @@ pub async fn handle_cli() -> bool {
             Commands::Resman(r) => match r.subcommand {
                 #[cfg(feature = "resman-mods")]
                 ResmanCommands::Mods(m) => match m.subcommand {
+                    ModsCommands::Add(a) => commands::resman::mods::add(a),
                     ModsCommands::Remove(a) => commands::resman::mods::remove(a),
                     #[cfg(feature = "modrinth")]
                     ModsCommands::Update(a) => commands::resman::manage::update(a, ".jar").await,
@@ -226,6 +227,19 @@ pub async fn handle_cli() -> bool {
                     ResourcepacksCommands::Toggle(a) => {
                         commands::resman::resourcepacks::toggle::handle(a, None)
                     }
+                    ResourcepacksCommands::Add(a) => {
+                        let dir = a
+                            .directory("resourcepacks")
+                            .unwrap_or_else(|e| crate::cli::fail(e));
+                        if !commands::resman::add::copy(
+                            &a.files,
+                            &dir,
+                            a.json,
+                            rmlib::extra::resman::resourcepacks::add,
+                        ) {
+                            std::process::exit(1);
+                        }
+                    }
                     ResourcepacksCommands::Remove(a) => commands::resman::manage::remove(a, ".zip"),
                     #[cfg(feature = "modrinth")]
                     ResourcepacksCommands::Update(a) => {
@@ -256,6 +270,20 @@ pub async fn handle_cli() -> bool {
                         )
                         .await;
                     }
+                    ShaderCommands::Add(a) => {
+                        let dir = a
+                            .directory("shaderpacks")
+                            .unwrap_or_else(|e| crate::cli::fail(e));
+                        if !commands::resman::add::copy(
+                            &a.files,
+                            &dir,
+                            a.json,
+                            rmlib::extra::resman::shaders::add,
+                        ) {
+                            std::process::exit(1);
+                        }
+                    }
+                    ShaderCommands::Remove(a) => commands::resman::shaders::remove::handle(a),
                     ShaderCommands::List(a) => commands::resman::shaders::list::handler(a).await,
                     ShaderCommands::Info(a) => commands::resman::shaders::info::handler(a).await,
                     ShaderCommands::Enable(a) => {

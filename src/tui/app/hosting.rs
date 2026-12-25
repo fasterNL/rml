@@ -776,6 +776,10 @@ impl App {
                         Act::Form("resman plugins upgrade", server.clone()),
                     ),
                     (
+                        "Add plugin files",
+                        Act::Form("resman plugins add", server.clone()),
+                    ),
+                    (
                         "All facts of a plugin",
                         Act::Form("resman plugins info", server),
                     ),
@@ -784,6 +788,10 @@ impl App {
                     (
                         "Upgrade with options",
                         Act::Form("resman mods upgrade", server.clone()),
+                    ),
+                    (
+                        "Add mod files",
+                        Act::Form("resman mods add", server.clone()),
                     ),
                     ("All facts of a mod", Act::Form("resman mods info", server)),
                 ]),

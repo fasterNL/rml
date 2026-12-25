@@ -17,6 +17,22 @@ rml resman shaders info --file ./game/shaderpacks/example.zip
 rml resman shaders disable --file ./game/shaderpacks/example.zip
 ```
 
+## add
+
+```sh
+rml resman shaders add <FILE>... [--instance-name NAME]
+```
+
+Copies `.zip` files into the instance or directory named by `--instance-name <NAME>`, `--game-path <DIR>` or `--dir <DIR>`. A file that is there already, also a disabled one, is never replaced. `-j` prints what was added and what was not. In `rml tui` it is `a` on Content.
+
+## remove
+
+```sh
+rml resman shaders remove --file <PATH>
+```
+
+Deletes a `.zip` or `.zip.disabled` shader pack; links and unpacked folders are refused.
+
 ## upgrade
 
 *Also needs the `instances` and `modrinth` features.*

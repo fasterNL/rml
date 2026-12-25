@@ -15,6 +15,8 @@ pub struct ModsArgs {
 
 #[derive(Subcommand, Debug, Clone)]
 pub enum ModsCommands {
+    /// Copy mod files in
+    Add(ModsAddArgs),
     /// Delete a file
     Remove(RemoveArgs),
     #[cfg(feature = "modrinth")]
@@ -136,6 +138,49 @@ pub struct RemoveArgs {
 
     #[arg(short = 'j', long, help = "Print results as JSON")]
     pub json: bool,
+}
+
+#[derive(Args, Debug, Clone)]
+pub struct ModsAddArgs {
+    #[command(flatten)]
+    pub add: super::add::AddArgs,
+
+    #[cfg(feature = "server")]
+    #[arg(
+        long,
+        value_name = "NAME",
+        conflicts_with_all = ["game_path", "dir", "instance_name"],
+        help = "A server of yours (mods are added to its mods directory)",
+        add = clap_complete::engine::ArgValueCompleter::new(crate::cli::completion::own_servers)
+    )]
+    pub server: Option<String>,
+}
+
+pub fn add(args: ModsAddArgs) {
+    #[cfg(feature = "server")]
+    let (dir, done) = match &args.server {
+        Some(server) => {
+            let dir = super::server_content(server, "mods").unwrap_or_else(|e| crate::cli::fail(e));
+            (Ok(dir), Some(super::server_change(server)))
+        }
+        None => (args.add.directory("mods"), None),
+    };
+    #[cfg(not(feature = "server"))]
+    let dir = args.add.directory("mods");
+    let dir = dir.unwrap_or_else(|e| crate::cli::fail(e));
+    let ok = super::add::copy(
+        &args.add.files,
+        &dir,
+        args.add.json,
+        rmlib::extra::resman::mods::add,
+    );
+    #[cfg(feature = "server")]
+    if let Some(done) = done {
+        done();
+    }
+    if !ok {
+        std::process::exit(1);
+    }
 }
 
 pub fn remove(args: RemoveArgs) {

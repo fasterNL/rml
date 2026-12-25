@@ -32,6 +32,8 @@ pub enum PluginsCommands {
     Toggle(ChangeArgs),
     /// Delete a plugin file
     Remove(ChangeArgs),
+    /// Copy plugin files in
+    Add(AddArgs),
     #[cfg(all(feature = "server", feature = "modrinth"))]
     /// Upgrade the Modrinth plugins of a server
     Upgrade(super::upgrade::PluginsUpgradeArgs),
@@ -107,6 +109,21 @@ pub struct InfoArgs {
 }
 
 #[derive(Args, Debug, Clone)]
+pub struct AddArgs {
+    #[arg(
+        value_name = "FILE",
+        required = true,
+        value_hint = clap::ValueHint::FilePath,
+        help = "Files to copy in; an existing one is never replaced"
+    )]
+    pub files: Vec<PathBuf>,
+    #[command(flatten)]
+    pub place: Place,
+    #[arg(short = 'j', long, help = "Print results as JSON")]
+    pub json: bool,
+}
+
+#[derive(Args, Debug, Clone)]
 pub struct ChangeArgs {
     #[arg(
         value_name = "PLUGIN",
@@ -139,6 +156,7 @@ pub async fn handle(command: PluginsCommands) {
         PluginsCommands::Disable(args) => change(args, Change::Disable),
         PluginsCommands::Toggle(args) => change(args, Change::Toggle),
         PluginsCommands::Remove(args) => change(args, Change::Remove),
+        PluginsCommands::Add(args) => add(args),
         #[cfg(all(feature = "server", feature = "modrinth"))]
         PluginsCommands::Upgrade(args) => super::upgrade::plugins(args).await,
     }
@@ -271,6 +289,23 @@ fn info(args: InfoArgs) {
         if !value.is_empty() {
             println!("{label}: {value}");
         }
+    }
+}
+
+fn add(args: AddArgs) {
+    #[cfg(feature = "server")]
+    let done = args.place.server.as_deref().map(|server| {
+        super::server_content(server, "plugins").unwrap_or_else(|e| fail(e));
+        super::server_change(server)
+    });
+    let dir = directory(&args.place).unwrap_or_else(|e| fail(e));
+    let ok = super::add::copy(&args.files, &dir, args.json, plugins::add);
+    #[cfg(feature = "server")]
+    if let Some(done) = done {
+        done();
+    }
+    if !ok {
+        std::process::exit(1);
     }
 }
 

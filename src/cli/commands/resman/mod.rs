@@ -1,3 +1,10 @@
+#[cfg(any(
+    feature = "resman-mods",
+    feature = "resman-resourcepacks",
+    feature = "resman-shaders",
+    feature = "resman-plugins"
+))]
+pub mod add;
 #[cfg(any(feature = "resman-mods", feature = "resman-resourcepacks"))]
 pub mod manage;
 #[cfg(feature = "resman-mods")]

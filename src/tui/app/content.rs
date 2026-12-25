@@ -40,6 +40,7 @@ impl App {
             ContentKind::Mods => vec![
                 ("Upgrade with options", form("resman mods upgrade")),
                 ("Update this file", form("resman mods update")),
+                ("Add files from disk", form("resman mods add")),
                 ("All facts of this mod", form("resman mods info")),
                 ("List with other fields", form("resman mods list")),
                 ("Write a lock file", form("resman mods lock create")),
@@ -56,6 +57,7 @@ impl App {
             ContentKind::Packs => vec![
                 ("Upgrade with options", form("resman resourcepacks upgrade")),
                 ("Update this file", form("resman resourcepacks update")),
+                ("Add files from disk", form("resman resourcepacks add")),
                 ("All facts of this pack", form("resman resourcepacks info")),
                 ("List with other fields", form("resman resourcepacks list")),
             ],
@@ -63,6 +65,8 @@ impl App {
             ContentKind::Shaders => vec![
                 ("Upgrade with options", form("resman shaders upgrade")),
                 ("All facts of this shader", form("resman shaders info")),
+                ("Add files from disk", form("resman shaders add")),
+                ("Remove a shader file", form("resman shaders remove")),
                 ("List with other sources", form("resman shaders list")),
             ],
             #[cfg(feature = "resman-worlds")]
@@ -100,6 +104,10 @@ impl App {
             KeyCode::Char('m') => {
                 self.content_menu();
                 return Vec::new();
+            }
+            // Also with an empty list
+            KeyCode::Char('a') if self.kind.upgrade_kind().is_some() => {
+                return self.open_form(&format!("resman {} add", self.kind.group()), &[]);
             }
             KeyCode::Char('i') => {
                 let Some(kind) = self.kind.project_type() else {

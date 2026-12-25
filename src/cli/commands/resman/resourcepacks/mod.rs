@@ -14,6 +14,8 @@ pub struct ResourcepacksArgs {
 
 #[derive(Subcommand, Debug, Clone)]
 pub enum ResourcepacksCommands {
+    /// Copy resource pack ZIP files in
+    Add(super::add::AddArgs),
     /// Delete a file
     Remove(super::manage::RemoveArgs),
     #[cfg(feature = "modrinth")]

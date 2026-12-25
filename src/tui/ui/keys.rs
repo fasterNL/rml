@@ -42,6 +42,7 @@ fn screen_keys(screen: Screen) -> Keys {
         Screen::Content => &[
             ("h/l, [ ]", "mods, packs, worlds, servers and more"),
             ("Space, Enter", "enable or disable"),
+            ("a", "add a mod, pack or shader file from disk"),
             ("d", "remove, keeping a backup"),
             ("u", "check mods, packs or shaders for upgrades"),
             ("i", "find more on Modrinth"),
@@ -334,6 +335,7 @@ pub fn hints(app: &App) -> Keys {
                 ("Space", "on/off"),
                 ("u", "upgrades"),
                 ("i", "install"),
+                ("a", "add file"),
                 ("d", "remove"),
                 ("←/→", "kind"),
                 ("m", "more"),

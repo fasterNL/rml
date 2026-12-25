@@ -1,5 +1,6 @@
 pub mod info;
 pub mod list;
+pub mod remove;
 pub mod toggle;
 use clap::{Args, Subcommand};
 use std::path::PathBuf;
@@ -13,6 +14,10 @@ pub enum ShaderCommands {
     #[cfg(all(feature = "instances", feature = "modrinth"))]
     /// Upgrade the Modrinth shaders of an instance
     Upgrade(super::upgrade::UpgradeArgs),
+    /// Copy shader pack ZIP files in
+    Add(super::add::AddArgs),
+    /// Delete a shader pack ZIP
+    Remove(remove::RemoveArgs),
     List(list::ListArgs),
     Info(info::InfoArgs),
     Enable(toggle::ToggleArgs),

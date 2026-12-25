@@ -77,6 +77,14 @@ rml resman resourcepacks info "Faithful 32x - 1.21.1" --game-path ./game
 rml resman resourcepacks info --file "./game/resourcepacks/Faithful 32x - 1.21.1.zip"
 ```
 
+## add
+
+```sh
+rml resman resourcepacks add <FILE>... [--instance-name NAME]
+```
+
+Copies `.zip` files into the instance or directory named by `--instance-name <NAME>`, `--game-path <DIR>` or `--dir <DIR>`. A file that is there already, also a disabled one, is never replaced. `-j` prints what was added and what was not. In `rml tui` it is `a` on Content.
+
 ## upgrade
 
 *Also needs the `instances` and `modrinth` features.*
