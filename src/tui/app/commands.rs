@@ -79,6 +79,11 @@ impl App {
                 return Vec::new();
             }
         };
+        if self.offline && form.spec.title() == "server status" && form.flag("public_ip") {
+            before.error = Some("offline mode is on: api.ipify.org is not asked".into());
+            self.overlay = Overlay::Form(before);
+            return Vec::new();
+        }
         #[cfg(feature = "ely")]
         if self.lists_skins(&form, &invocation) {
             return self.search_skins(before);

@@ -113,11 +113,13 @@ If the background process of a server was killed but its Java still runs, the se
 ## status, list
 
 ```sh
-rml server status [NAME] [-j]
+rml server status [NAME] [--public-ip] [-j]
 rml server list [-j]
 ```
 
 `status` shows the state, address, process, uptime, core (if not vanilla) and who is online. States are `stopped`, `starting`, `running`, `stopping`, `crashed` and `orphaned`. `list` shows the core and its build after the Minecraft version. `-j, --json` prints `name`, `path`, `config` and `status`; `config.icon` is there when an icon is set. `status.core` and `status.build` hold the core and its build. `server list --json` shows them too.
+
+`status` also shows where others on the local network reach the server (`lan_addresses` in JSON); nothing is sent for that, and a server on `localhost` has none. `--public-ip` asks `https://api.ipify.org` for the public address, which thereby learns it (`public_address` in JSON). It is never asked without the option. The address does not tell whether others can connect: a router usually needs a forwarded port.
 
 ## console, send
 
@@ -256,6 +258,8 @@ The screen `Hosting` (`9`, or `rml tui hosting`) lists your servers with their v
 | `r` | Restart |
 | `p` | Play the selected instance, version or directory and join. It asks first if that has another Minecraft version than the server |
 | `d` | Delete a stopped server, after a question |
+| `w` | Why a crashed server crashed |
+| `i` | Ask `api.ipify.org` for the public IP; refused in offline mode. The local addresses are on the Console and Settings tabs |
 | `m` | Form of `edit`, with the core and its build, back up, the log, `send`, end by force |
 | `a` | Players: add to the whitelist, make an operator, ban, kick. World: add a data pack |
 | `b` | World: back the world up |

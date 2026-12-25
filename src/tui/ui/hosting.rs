@@ -149,6 +149,9 @@ impl Ui<'_> {
                     "its background process is gone; s ends it".into(),
                     Tone::Special,
                 )),
+                ServerState::Running if !row.lan.is_empty() => {
+                    Some((format!("LAN: {}", row.lan.join(", ")), Tone::Quiet))
+                }
                 _ => None,
             }
         };
@@ -329,6 +332,13 @@ impl Ui<'_> {
                 "Online mode is off: anyone who reaches the server can join under any name.",
                 self.theme.strong(Tone::Bad),
             );
+        }
+        if !row.lan.is_empty() {
+            let lan = format!(
+                "On the local network: {}. i asks api.ipify.org for the public IP.",
+                row.lan.join(", ")
+            );
+            note(&lan, self.theme.dim());
         }
         if row.active() {
             note("A change needs a restart (r).", self.theme.dim());

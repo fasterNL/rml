@@ -34,6 +34,8 @@ pub struct HostRow {
     pub players: Vec<String>,
     pub address: String,
     pub port: u16,
+    /// Where others on the local network reach it.
+    pub lan: Vec<String>,
     /// How the last run ended.
     pub exit: Option<String>,
     pub eula: bool,
@@ -1358,7 +1360,7 @@ impl App {
         if row.broken.is_some()
             && matches!(
                 code,
-                KeyCode::Char('s' | 'r' | 'p' | 'm' | 'a' | 'b' | 'u' | 'w') | KeyCode::Enter
+                KeyCode::Char('s' | 'r' | 'p' | 'm' | 'a' | 'b' | 'u' | 'w' | 'i') | KeyCode::Enter
             )
         {
             self.error(format!("{} cannot be read", row.name));
@@ -1380,6 +1382,13 @@ impl App {
                 Effect::Host(HostEffect::Delete(row.name)),
             ),
             KeyCode::Char('m') => self.server_menu(),
+            KeyCode::Char('i') if self.offline => {
+                self.error("offline mode is on (--offline or Settings)");
+            }
+            KeyCode::Char('i') => {
+                let args = ["server", "status", "--public-ip", "--", &row.name];
+                return self.exec(Invocation::new(args));
+            }
             KeyCode::Char('w') if row.state == ServerState::Crashed => {
                 let server = format!("--server={}", row.name);
                 return self.exec(Invocation::new(["crash", &server]));

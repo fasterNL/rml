@@ -124,6 +124,7 @@ fn screen_keys(screen: Screen) -> Keys {
             ("p", "play the selection and join"),
             ("d", "delete a stopped server"),
             ("w", "why a crashed server crashed"),
+            ("i", "public IP: asks api.ipify.org"),
             ("m", "edit, backup, log, send, force"),
             ("a", "players: add; world: add data pack"),
             ("b", "world: back up"),
@@ -524,6 +525,7 @@ pub fn hints(app: &App) -> Keys {
                 ("?", "help"),
                 ("←/→", "tab"),
                 ("Enter", "type/edit"),
+                ("i", "public IP (api.ipify.org)"),
             ],
             Screen::Commands => &[
                 ("Enter", "open"),

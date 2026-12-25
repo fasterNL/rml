@@ -30,6 +30,7 @@ const TESTS: &[(&str, fn())] = &[
     ("server_cores_are_chosen", cores_are_chosen),
     ("server_content_is_managed", content_is_managed),
     ("server_crash_is_explained", crash_is_explained),
+    ("server_addresses_are_shown", addresses_are_shown),
 ];
 
 fn main() {
@@ -680,6 +681,25 @@ fn cores_are_chosen() {
     home.run(&["start", "my"], 0);
     let refused = home.run(&["edit", "my", "--core", "paper"], 1);
     assert!(text(&refused.stderr).contains("already running"));
+}
+
+/// Without `--public-ip`, which would use the network.
+fn addresses_are_shown() {
+    let home = Home::new();
+    home.create();
+    let status = home.json(&["status", "my", "--json"]);
+    assert_eq!(
+        status["lan_addresses"],
+        serde_json::json!([]),
+        "localhost only"
+    );
+    assert!(status["public_address"].is_null());
+    home.run(&["edit", "my", "--address", "192.168.7.9"], 0);
+    let status = home.json(&["status", "my", "--json"]);
+    let lan = format!("192.168.7.9:{}", home.port);
+    assert_eq!(status["lan_addresses"][0], lan.as_str());
+    let shown = text(&home.run(&["status", "my"], 0).stdout);
+    assert!(shown.contains(&lan), "{shown}");
 }
 
 fn crash_is_explained() {

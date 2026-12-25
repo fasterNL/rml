@@ -762,3 +762,17 @@ fn w_says_why_a_crashed_server_crashed() {
     let mut app = running();
     assert!(press(&mut app, KeyCode::Char('w')).is_empty());
 }
+
+#[test]
+fn the_public_ip_is_asked_by_a_key_and_never_offline() {
+    let mut app = running();
+    let effects = press(&mut app, KeyCode::Char('i'));
+    assert_eq!(
+        words(&effects),
+        ["server", "status", "--public-ip", "--", "my"]
+    );
+    let mut app = running();
+    app.offline = true;
+    assert!(press(&mut app, KeyCode::Char('i')).is_empty());
+    assert!(app.status.error);
+}

@@ -369,6 +369,11 @@ fn row(servers: &Servers, name: &str) -> Result<HostRow, ServerError> {
         players: status.players.iter().map(|p| sanitize(p)).collect(),
         address: sanitize(&status.address),
         port: status.port,
+        lan: server
+            .lan_addresses()?
+            .iter()
+            .map(ToString::to_string)
+            .collect(),
         exit: status.exit.as_deref().map(clean),
         eula: server.eula_accepted()?,
         open: properties.open_to_anyone(),
