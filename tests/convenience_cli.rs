@@ -583,6 +583,7 @@ mod export {
         home.run(&["instance", "install", "fun.mrpack", "--name", "copy"], 0);
         let mut copy = tree(&home.path("rml/instances/copy"));
         copy.remove("rml.json").unwrap();
+        copy.remove("rml-pack.json").unwrap();
         let wanted: BTreeMap<String, String> = exported
             .iter()
             .map(|(path, content)| (path.to_string(), content.to_string()))

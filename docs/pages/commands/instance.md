@@ -87,6 +87,35 @@ Creates an instance from a Modrinth modpack: its Minecraft version and loader, i
 
 A modpack can contain any mod: install packs only from sources you trust.
 
+## upgrade, repair
+
+```sh
+rml instance upgrade <NAME> <FILE.mrpack> [--take <PATH>] [--no-world-backup] [--check] [-y]
+rml instance repair <NAME> [PATH...] [--pack <FILE.mrpack>] [--check] [-y]
+```
+
+`upgrade` brings an instance made with `install` to another version of its modpack. It prints what would change and asks for confirmation; without a terminal pass `-y, --yes`. `--check` only prints it.
+
+```text
+Fun 1.0 -> Fun 2.0
+Minecraft 1.21.1 -> 1.21.4
+  replace  mods/sodium-0.5.jar -> mods/sodium-0.6.jar
+  add      mods/lithium-0.14.jar
+  remove   mods/old.jar
+  kept     config/sodium.json: changed in the instance
+to download: 2.1 MiB
+```
+
+- Settings that you changed and files that you deleted stay so. `--take <PATH>` takes one from the pack all the same and can be repeated.
+- A disabled mod is replaced and stays disabled, and an optional one that was left out stays out.
+- Mods of your own are left alone. If the pack has the same mod, its version takes the place of yours.
+- Worlds that changed are backed up first, and the two newest of these backups are kept, see [worlds](resman/worlds.md). `--no-world-backup` turns that off. Minecraft cannot open a world again in an older version, so keep the backups until you know that all is well.
+- [`rollback`](snapshots.md) undoes an upgrade, except for the worlds.
+
+`repair` downloads the files of the pack that are missing. Files that differ from the pack are only listed: name those that should be replaced. Files that were inside the pack, such as settings and scripts, need the `.mrpack` that the instance was made from, given with `--pack`.
+
+Close the game first. Instances made by rml 0.17 or older have no list of their files: create them again from the `.mrpack`.
+
 ## import, export, shortcut, playtime
 
 See [export and import](modpacks.md) and [shortcuts and playtime](shortcuts.md).
