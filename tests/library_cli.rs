@@ -231,3 +231,40 @@ fn modrinth_install_into_an_instance_is_planned() {
     let refused = String::from_utf8_lossy(&refused.stderr).into_owned();
     assert!(refused.contains("--instance is for"), "{refused}");
 }
+
+#[test]
+fn refresh_of_a_profile_that_is_still_valid_needs_no_network() {
+    let home = Home::new();
+    home.write(
+        "auth/profiles/ms/Steve.json",
+        r#"{"username":"Steve","access_token":"secret","expires_at":9999999999}"#,
+    );
+    let shown = home.out(
+        &[
+            "login",
+            "ms",
+            "refresh",
+            "--profile",
+            "Steve",
+            "--auth-path",
+            "auth",
+            "-j",
+        ],
+        0,
+    );
+    assert!(!shown.contains("secret"), "{shown}");
+    let shown: serde_json::Value = serde_json::from_str(&shown).unwrap();
+    assert_eq!(shown["renewed"], false, "{shown}");
+    home.run(
+        &[
+            "login",
+            "ms",
+            "refresh",
+            "--profile",
+            "Alex",
+            "--auth-path",
+            "auth",
+        ],
+        1,
+    );
+}

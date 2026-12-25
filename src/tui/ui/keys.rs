@@ -84,6 +84,7 @@ fn screen_keys(screen: Screen) -> Keys {
             ("n", "game: sign in with Microsoft"),
             ("e / b", "game: sign in to Ely.by here / in a browser"),
             ("u, Enter", "game: play the selected instance with it"),
+            ("r", "game: renew the Microsoft session of the account"),
             ("b", "skin site: take the login from a browser"),
             ("k", "skin site: enter a key"),
             ("d", "delete the account, login or skin"),
@@ -397,6 +398,7 @@ pub fn hints(app: &App) -> Keys {
                 #[cfg(feature = "ely")]
                 ("e", "Ely.by"),
                 ("u", "use"),
+                ("r", "renew"),
                 ("d", "delete"),
                 #[cfg(feature = "ely")]
                 ("←/→", "skin site"),

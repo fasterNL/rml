@@ -314,6 +314,18 @@ impl App {
                 self.confirm("Use account", lines, Effect::Exec(Invocation::new(args)));
                 Vec::new()
             }
+            KeyCode::Char('r') => {
+                if row.provider != "ms" {
+                    self.info("only a Microsoft session is renewed here");
+                    return Vec::new();
+                }
+                if self.offline {
+                    self.error("offline mode is on (--offline or Settings)");
+                    return Vec::new();
+                }
+                let profile = format!("--profile={}", row.name);
+                self.exec(Invocation::new(["login", "ms", "refresh", &profile]))
+            }
             code => self.other_key(code),
         }
     }
