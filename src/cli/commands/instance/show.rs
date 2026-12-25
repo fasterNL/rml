@@ -1,6 +1,8 @@
 use clap::Args;
 use clap_complete::engine::ArgValueCompleter;
 
+use crate::cli::text::sanitize;
+
 #[derive(Args, Debug)]
 pub struct ShowArgs {
     #[arg(add = ArgValueCompleter::new(crate::cli::completion::instance_names))]
@@ -49,11 +51,11 @@ pub fn handle(args: ShowArgs) {
     println!("name: {}", instance.name);
     println!("path: {}", instance.dir.display());
     if let Some(pack) = &instance.pack {
-        println!("pack: {} {}", pack.name, pack.version);
+        println!("pack: {} {}", sanitize(&pack.name), sanitize(&pack.version));
     }
     for (key, value) in json["config"].as_object().into_iter().flatten() {
         match value.as_str() {
-            Some(text) => println!("{key}: {text}"),
+            Some(text) => println!("{key}: {}", sanitize(text)),
             None => println!("{key}: {value}"),
         }
     }

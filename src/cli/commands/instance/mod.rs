@@ -36,6 +36,8 @@ use clap::Subcommand;
 use musutils::types::Status;
 use rmlib::extra::instances::{Instance, InstanceError, Instances};
 
+use crate::cli::text::sanitize;
+
 #[allow(clippy::large_enum_variant)]
 #[derive(Subcommand)]
 pub enum InstanceCommands {
@@ -162,9 +164,12 @@ fn add_icon(instances: &Instances, name: &str, json: &mut serde_json::Value) {
 }
 
 pub fn summary(instance: &Instance) -> String {
-    let version = instance.config.version_id.as_deref().unwrap_or("-");
+    // A modpack chooses both versions
+    let version = sanitize(instance.config.version_id.as_deref().unwrap_or("-"));
     match instance.loader() {
-        Some((loader, release)) => format!("Minecraft {version}, {loader} {release}"),
+        Some((loader, release)) => {
+            format!("Minecraft {version}, {loader} {}", sanitize(release))
+        }
         None => format!("Minecraft {version}"),
     }
 }

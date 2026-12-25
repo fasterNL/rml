@@ -3,6 +3,9 @@ use musutils::types::Status;
 
 use rmlib::extra::modrinth::project;
 
+use super::output::one_line;
+use crate::cli::text::sanitize;
+
 #[derive(Args, Debug)]
 pub struct ProjectArgs {
     #[arg(help = "Project slug or ID")]
@@ -31,7 +34,7 @@ pub async fn handler(args: ProjectArgs, json: bool) {
     println!(
         "{} {} ({})",
         Status::Ok.as_auto_colored_str(),
-        p.title,
+        sanitize(&p.title),
         p.slug
     );
     println!("{line}");
@@ -69,7 +72,7 @@ pub async fn handler(args: ProjectArgs, json: bool) {
         println!(
             "{} license:     {} ({})",
             Status::Note.as_auto_colored_str(),
-            l.name,
+            sanitize(&l.name),
             l.id
         );
     }
@@ -87,7 +90,7 @@ pub async fn handler(args: ProjectArgs, json: bool) {
         println!(
             "{} description: {}",
             Status::Note.as_auto_colored_str(),
-            p.description
+            one_line(&p.description)
         );
     }
     println!("{line}");

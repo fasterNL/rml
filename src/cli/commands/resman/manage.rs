@@ -90,6 +90,7 @@ pub struct UpdateArgs {
 
 #[cfg(feature = "modrinth")]
 pub async fn update(args: UpdateArgs, ext: &str) {
+    use crate::cli::text::sanitize;
     use rmlib::extra::modrinth::{
         VersionFilters, VersionType, compatible_loaders, hash, prefer_loader, version,
     };
@@ -160,7 +161,8 @@ pub async fn update(args: UpdateArgs, ext: &str) {
         };
         println!(
             "{status} (installed {}, latest {})",
-            old.version_number, latest.version_number
+            sanitize(&old.version_number),
+            sanitize(&latest.version_number)
         )
     }
 }

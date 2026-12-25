@@ -71,14 +71,14 @@ pub fn handle(args: BackupArgs) {
                         ),
                         Err(e) => {
                             failed = true;
-                            eprintln!("error: {e}");
+                            crate::cli::print_error(e);
                         }
                     }
                 }
             }
             Err(e) => {
                 failed = true;
-                eprintln!("error: {e}");
+                crate::cli::print_error(e);
             }
         }
     }

@@ -61,8 +61,15 @@ pub fn path_env(
     .collect()
 }
 
+/// Errors can hold what Modrinth said.
+pub fn print_error(error: impl std::fmt::Display) {
+    let text = error.to_string();
+    let lines: Vec<String> = text.lines().map(text::sanitize).collect();
+    eprintln!("error: {}", lines.join("\n"));
+}
+
 pub fn fail(error: impl std::fmt::Display) -> ! {
-    eprintln!("error: {error}");
+    print_error(error);
     std::process::exit(1)
 }
 #[test]

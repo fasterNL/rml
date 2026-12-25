@@ -23,13 +23,6 @@ pub fn is_file(pack: &Path) -> bool {
         || pack.extension().is_some_and(|e| e == "mrpack")
 }
 
-/// Errors can hold what Modrinth said.
-pub fn fail(error: impl std::fmt::Display) -> ! {
-    let text = error.to_string();
-    let lines: Vec<String> = text.lines().map(sanitize).collect();
-    crate::cli::fail(lines.join("\n"))
-}
-
 pub async fn download(version: &Version) -> Downloaded {
     let file = version.primary_file().map_or("", |file| &file.filename);
     eprintln!(
@@ -42,7 +35,7 @@ pub async fn download(version: &Version) -> Downloaded {
         Ok(archive) => Downloaded { archive, _dir: dir },
         Err(e) => {
             drop(dir);
-            fail(e)
+            crate::cli::fail(e)
         }
     }
 }
@@ -57,10 +50,10 @@ pub async fn update(
     let found = instances
         .pack_update(name, channel)
         .await
-        .unwrap_or_else(|e| fail(e));
+        .unwrap_or_else(|e| crate::cli::fail(e));
     if let Some(wanted) = wanted {
         let version = find_pack_version(&found.current.project_id, Some(wanted), channel).await;
-        return Some(version.unwrap_or_else(|e| fail(e)));
+        return Some(version.unwrap_or_else(|e| crate::cli::fail(e)));
     }
     if let Some(later) = &found.later_minecraft {
         eprintln!(
@@ -79,7 +72,7 @@ pub async fn update(
         println!(
             "'{name}' has {}; there is no newer {kind} for Minecraft {}",
             sanitize(&found.current.version_number),
-            found.minecraft
+            sanitize(&found.minecraft)
         );
     }
     found.update

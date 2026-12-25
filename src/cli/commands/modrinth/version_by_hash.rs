@@ -3,6 +3,8 @@ use musutils::types::Status;
 
 use rmlib::extra::modrinth::version;
 
+use crate::cli::text::sanitize;
+
 #[derive(Args, Debug)]
 pub struct VersionByHashArgs {
     #[arg(help = "SHA-1 or SHA-512 hash")]
@@ -28,8 +30,8 @@ pub async fn handler(args: VersionByHashArgs, json: bool) {
     println!(
         "{} {} ({}) — version id {}, project {}",
         Status::Ok.as_auto_colored_str(),
-        v.name,
-        v.version_number,
+        sanitize(&v.name),
+        sanitize(&v.version_number),
         v.id,
         v.project_id
     );

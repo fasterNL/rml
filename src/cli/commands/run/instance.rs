@@ -11,6 +11,7 @@ use rmlib::extra::profiles::DEFAULT_INSTANCE_FILE;
 use tokio::sync::mpsc;
 
 use super::{RunArgs, file_arg, quoted, warn_missing_libraries};
+use crate::cli::text::sanitize;
 
 /// Like `eprintln!`, but a closed terminal is no reason to fail: the game may
 /// still be running, and its end still has to be handled.
@@ -29,9 +30,10 @@ fn report(event: PlayEvent, show_progress: bool) {
         PlayEvent::Account(warning) => eprintln!("{warn}: {warning}"),
         PlayEvent::ResolvingLoader(loader) => eprintln!("{task}: looking up the latest {loader}"),
         PlayEvent::InstallingMinecraft { version } => {
-            eprintln!("{task}: installing Minecraft {version}")
+            eprintln!("{task}: installing Minecraft {}", sanitize(&version))
         }
         PlayEvent::InstallingLoader { loader, version } => {
+            let version = sanitize(&version);
             eprintln!("{task}: installing {loader} {version}, this can take a few minutes")
         }
         PlayEvent::InstallingJava { major } => eprintln!("{task}: installing Java {major}"),
@@ -46,7 +48,9 @@ fn report(event: PlayEvent, show_progress: bool) {
                 eprintln!();
             }
         }
-        PlayEvent::MissingFiles(what) => eprintln!("{warn}: {what} is incomplete (offline)"),
+        PlayEvent::MissingFiles(what) => {
+            eprintln!("{warn}: {} is incomplete (offline)", sanitize(&what))
+        }
         PlayEvent::ElyPatchMissing(path) => eprintln!(
             "{warn}: Ely.by is enabled but {} is missing",
             path.display()

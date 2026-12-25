@@ -5,6 +5,7 @@ use rmlib::extra::modrinth::dto::{InstallResult, InstallSource, SkippedDependenc
 use rmlib::extra::modrinth::install;
 
 use super::InstallFlags;
+use crate::cli::text::sanitize;
 
 #[derive(Args, Debug)]
 pub struct InstallArgs {
@@ -71,7 +72,7 @@ pub async fn handler(args: InstallArgs, json: bool) {
                     "{}: install of {:?} failed: {}",
                     Status::Err.for_stderr(),
                     target,
-                    e
+                    sanitize(&e.to_string())
                 );
             }
         }

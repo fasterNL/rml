@@ -3,6 +3,9 @@ use musutils::types::Status;
 
 use rmlib::extra::modrinth::user;
 
+use super::output::one_line;
+use crate::cli::text::sanitize;
+
 #[derive(Args, Debug)]
 pub struct UserArgs {
     #[arg(help = "User ID or username")]
@@ -31,7 +34,7 @@ pub async fn handler(args: UserArgs, json: bool) {
     println!(
         "{} {} ({})",
         Status::Ok.as_auto_colored_str(),
-        u.name.clone().unwrap_or_else(|| u.username.clone()),
+        sanitize(u.name.as_ref().unwrap_or(&u.username)),
         u.username
     );
     println!("{line}");
@@ -39,7 +42,11 @@ pub async fn handler(args: UserArgs, json: bool) {
     if let Some(bio) = &u.bio
         && !bio.is_empty()
     {
-        println!("{} bio:     {}", Status::Note.as_auto_colored_str(), bio);
+        println!(
+            "{} bio:     {}",
+            Status::Note.as_auto_colored_str(),
+            one_line(bio)
+        );
     }
     println!("{line}");
 }

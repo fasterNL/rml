@@ -2,6 +2,8 @@ use clap::Args;
 
 use rmlib::extra::modrinth::user;
 
+use crate::cli::text::sanitize;
+
 #[derive(Args, Debug)]
 pub struct UserProjectsArgs {
     #[arg(help = "User ID")]
@@ -33,7 +35,10 @@ pub async fn handler(args: UserProjectsArgs, json: bool) {
     for p in &projects {
         println!(
             "- {} ({}) [{}] ↓{}",
-            p.title, p.slug, p.project_type, p.downloads
+            sanitize(&p.title),
+            p.slug,
+            p.project_type,
+            p.downloads
         );
     }
     println!();

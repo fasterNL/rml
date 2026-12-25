@@ -24,6 +24,7 @@ use crate::cli::commands::instance::snapshot::confirm;
     feature = "resman-shaders"
 ))]
 use crate::cli::commands::instance::snapshot::report;
+use crate::cli::text::sanitize;
 
 const BLOCKED: &str = "blocked by the problems above; --allow-incompatible overrides";
 
@@ -56,7 +57,8 @@ pub fn lines(plan: &UpgradePlan) -> Vec<String> {
         out.push(format!("  problem  {problem}"));
     }
     out.push(format!("{} up to date", plan.up_to_date.len()));
-    out
+    // The names come from files and Modrinth
+    out.iter().map(|line| sanitize(line)).collect()
 }
 
 pub fn to_json(plan: &UpgradePlan, applied: bool, snapshot: Option<u64>) -> serde_json::Value {
@@ -166,9 +168,10 @@ fn stop_or_ask(plan: &UpgradePlan, answers: &Answers) -> bool {
 
 fn downloading(file: &str, done: usize, total: usize) {
     eprintln!(
-        "{}: downloading {}/{total}: {file}",
+        "{}: downloading {}/{total}: {}",
         Status::Task.for_stderr(),
-        done + 1
+        done + 1,
+        sanitize(file)
     )
 }
 

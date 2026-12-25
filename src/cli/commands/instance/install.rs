@@ -61,7 +61,7 @@ async fn from_modrinth(instances: &Instances, args: &InstallArgs) -> Option<Down
     let channel = args.channel.unwrap_or(ReleaseType::Release).into();
     let version = find_pack_version(&project, args.version.as_deref(), channel)
         .await
-        .unwrap_or_else(|e| online::fail(e));
+        .unwrap_or_else(|e| crate::cli::fail(e));
     Some(online::download(&version).await)
 }
 

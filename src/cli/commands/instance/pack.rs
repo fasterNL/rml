@@ -15,6 +15,7 @@ use super::snapshot::{ask, report};
 use crate::cli::commands::modrinth::ReleaseType;
 #[cfg(feature = "resman-worlds")]
 use crate::cli::commands::resman::worlds::Percent;
+use crate::cli::text::sanitize;
 
 #[derive(Args, Debug)]
 pub struct UpgradeArgs {
@@ -113,20 +114,20 @@ fn lines(plan: &PackPlan) -> Vec<String> {
         if update.file != update.new_file {
             line = format!("{line} -> {}", update.new_file);
         }
-        out.push(line + &yours(&update.file));
+        out.push(sanitize(&line) + &yours(&update.file));
     }
     out.extend(plan.added.iter().map(|path| format!("  add      {path}")));
     let removed = plan.removed.iter();
-    out.extend(removed.map(|path| format!("  remove   {path}{}", yours(path))));
+    out.extend(removed.map(|path| format!("  remove   {}{}", sanitize(path), yours(path))));
     // Further copies of one file, which the new one takes the place of too
     out.extend(replaced.iter().map(|file| {
         let reason = file.reason.as_str();
-        format!("  remove   {} (yours: {reason})", file.path)
+        format!("  remove   {} (yours: {reason})", sanitize(&file.path))
     }));
     for kept in &plan.kept {
         out.push(format!(
             "  kept     {}: {}",
-            kept.path,
+            sanitize(&kept.path),
             kept.reason.as_str()
         ));
     }
@@ -134,7 +135,8 @@ fn lines(plan: &PackPlan) -> Vec<String> {
         let mib = plan.download as f64 / 1_048_576.0;
         out.push(format!("to download: {mib:.1} MiB"));
     }
-    out
+    // Names before a mark are cleaned above: an unfinished sequence in one would hide the mark
+    out.iter().map(|line| sanitize(line)).collect()
 }
 
 /// An interrupted change has to be undone before anything is planned.
@@ -185,6 +187,7 @@ async fn apply(
             PackEvent::BackingUpWorld(world) => {
                 #[cfg(feature = "resman-worlds")]
                 end(&percent);
+                let world = sanitize(&world);
                 eprintln!("{}: backing up world '{world}'", Status::Task.for_stderr());
             }
             PackEvent::Snapshot(event) => report(event),
