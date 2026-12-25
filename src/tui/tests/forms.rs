@@ -12,7 +12,7 @@ type Leaf = (Vec<String>, Vec<String>);
 fn leaves(command: &Command, path: &mut Vec<String>, found: &mut Vec<Leaf>) {
     let subs: Vec<&Command> = command
         .get_subcommands()
-        .filter(|c| c.get_name() != "help")
+        .filter(|c| c.get_name() != "help" && !c.is_hide_set())
         .collect();
     if subs.is_empty() {
         let shown = |a: &&clap::Arg| {
@@ -139,7 +139,16 @@ fn directories_come_from_flags_over_variables() {
         args: TuiArgs,
     }
     let parse = |args: &[&str]| Line::try_parse_from([&["rml"], args].concat()).map(|l| l.args);
-    let args = parse(&["content", "--instances", "~/mc", "--libs", "libs"]).unwrap();
+    let args = parse(&[
+        "content",
+        "--instances",
+        "~/mc",
+        "--servers",
+        "~/own",
+        "--libs",
+        "libs",
+    ])
+    .unwrap();
     let over = args.overrides(PathOverrides {
         libs: Some("/env/libs".into()),
         assets: Some("/env/assets".into()),
@@ -150,6 +159,7 @@ fn directories_come_from_flags_over_variables() {
     let instances = of("RML_INSTANCES_PATH").unwrap();
     assert!(instances.is_absolute() && instances.ends_with("mc"));
     assert!(!instances.to_string_lossy().contains('~'));
+    assert!(of("RML_SERVERS_PATH").unwrap().ends_with("own"));
     let here = std::env::current_dir().unwrap().join("libs");
     assert_eq!(of("RML_LIBS_PATH"), Some(here));
     assert_eq!(of("RML_ASSETS_PATH"), Some(PathBuf::from("/env/assets")));
@@ -360,4 +370,41 @@ async fn a_run_takes_files_for_the_selection() {
         let found: Vec<String> = found.into_iter().map(|c| c.value).collect();
         assert_eq!(found, [format!("{typed}in/"), format!("{typed}{file}")]);
     }
+}
+
+#[cfg(feature = "server")]
+#[test]
+fn servers_ask_in_a_terminal_and_before_they_lose_something() {
+    let form = |path: &str| {
+        let mut form = Form::of(path).unwrap_or_else(|| panic!("{path}"));
+        for (id, text) in [
+            ("name", "my"),
+            ("version_id", "1.21.1"),
+            ("command", "list"),
+        ] {
+            form.set(id, text);
+        }
+        form
+    };
+    // Only the interface to it is for people
+    assert!(Form::of("server host").is_none());
+    for (path, terminal, asks) in [
+        ("server create", true, false),
+        ("server console", true, false),
+        ("server start", false, false),
+        ("server stop", false, false),
+        ("server send", false, false),
+        ("server delete", false, true),
+    ] {
+        let mut form = form(path);
+        assert_eq!(form.build().unwrap().terminal, terminal, "{path}");
+        assert_eq!(form.confirm().is_some(), asks, "{path}");
+    }
+    let mut force = form("server stop");
+    force.set("force", "true");
+    assert!(force.confirm().is_some());
+    // It would ask nobody
+    let mut delete = form("server delete");
+    delete.confirm();
+    assert!(delete.build().unwrap().args.contains(&"--yes".into()));
 }

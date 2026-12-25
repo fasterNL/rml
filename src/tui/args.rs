@@ -7,6 +7,7 @@ use clap_complete::engine::ArgValueCompleter;
 use rmlib::core::config::{PathOverrides, path_overrides, set_path_overrides};
 
 use super::app::Screen;
+pub use crate::cli::path_env;
 
 #[derive(Args, Debug, Clone, Default)]
 pub struct TuiArgs {
@@ -53,6 +54,13 @@ pub struct TuiArgs {
 
     #[arg(long, value_name = "DIR", help = "Instances directory for this run")]
     pub instances: Option<PathBuf>,
+
+    #[arg(
+        long,
+        value_name = "DIR",
+        help = "Directory of your own servers for this run"
+    )]
+    pub servers: Option<PathBuf>,
 
     #[arg(long, value_name = "DIR", help = "Versions directory for this run")]
     pub versions: Option<PathBuf>,
@@ -131,6 +139,7 @@ impl TuiArgs {
             auth: pick(&self.auth_path, over.auth),
             runtime: pick(&self.runtime, over.runtime),
             instances: pick(&self.instances, over.instances),
+            servers: pick(&self.servers, over.servers),
         }
     }
 
@@ -138,19 +147,4 @@ impl TuiArgs {
     pub fn apply(&self) {
         set_path_overrides(self.overrides(path_overrides()));
     }
-}
-
-/// The variables that give a child `rml` the same directories.
-pub fn path_env(over: PathOverrides) -> Vec<(&'static str, PathBuf)> {
-    [
-        ("RML_VERSIONS_PATH", over.versions),
-        ("RML_ASSETS_PATH", over.assets),
-        ("RML_LIBS_PATH", over.libs),
-        ("RML_AUTH_PATH", over.auth),
-        ("RML_RUNTIME_PATH", over.runtime),
-        ("RML_INSTANCES_PATH", over.instances),
-    ]
-    .into_iter()
-    .filter_map(|(name, path)| Some((name, path?)))
-    .collect()
 }

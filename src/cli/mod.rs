@@ -9,6 +9,8 @@ mod handler;
 pub(crate) mod opener;
 pub mod pipe;
 mod preflight;
+#[cfg(any(feature = "tui", feature = "server"))]
+pub(crate) mod text;
 
 pub use handler::handle_cli;
 
@@ -36,7 +38,27 @@ pub fn apply_path_environment() {
         auth: read("RML_AUTH_PATH"),
         runtime: read("RML_RUNTIME_PATH"),
         instances: read("RML_INSTANCES_PATH"),
+        servers: read("RML_SERVERS_PATH"),
     });
+}
+
+/// The variables that give a child `rml` the same directories.
+#[cfg(any(feature = "tui", feature = "server"))]
+pub fn path_env(
+    over: rmlib::core::config::PathOverrides,
+) -> Vec<(&'static str, std::path::PathBuf)> {
+    [
+        ("RML_VERSIONS_PATH", over.versions),
+        ("RML_ASSETS_PATH", over.assets),
+        ("RML_LIBS_PATH", over.libs),
+        ("RML_AUTH_PATH", over.auth),
+        ("RML_RUNTIME_PATH", over.runtime),
+        ("RML_INSTANCES_PATH", over.instances),
+        ("RML_SERVERS_PATH", over.servers),
+    ]
+    .into_iter()
+    .filter_map(|(name, path)| Some((name, path?)))
+    .collect()
 }
 
 pub fn fail(error: impl std::fmt::Display) -> ! {

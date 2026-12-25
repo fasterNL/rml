@@ -175,7 +175,7 @@ fn own_fields(command: &clap::Command, level: usize, globals: bool) -> Vec<Field
 fn walk(command: &clap::Command, path: &mut Vec<String>, outer: &[Field], out: &mut Vec<Spec>) {
     let children: Vec<&clap::Command> = command
         .get_subcommands()
-        .filter(|c| c.get_name() != "help")
+        .filter(|c| c.get_name() != "help" && !c.is_hide_set())
         .collect();
     let leaf = children.is_empty();
     let mut fields = outer.to_vec();
@@ -886,6 +886,7 @@ impl Form {
             ["login", "ms", "logout"] => false,
             ["login", ..] => true,
             ["ely", "session", "set" | "import"] => true,
+            ["server", "create" | "console"] => true,
             _ => false,
         }
     }

@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use clap::{Subcommand, ValueEnum};
 use musutils::types::Status;
-use rmlib::core::config::{Paths, get_instances_path, set_path};
+use rmlib::core::config::{Paths, get_instances_path, get_servers_path, set_path};
 
 #[derive(Subcommand)]
 pub enum ConfigCommand {
@@ -39,6 +39,8 @@ pub enum PathKey {
     Runtime,
     #[value(alias = "instances_path")]
     Instances,
+    #[value(alias = "servers_path")]
+    Servers,
 }
 
 impl PathKey {
@@ -50,6 +52,7 @@ impl PathKey {
             PathKey::Auth => "auth_path",
             PathKey::Runtime => "runtime_path",
             PathKey::Instances => "instances_path",
+            PathKey::Servers => "servers_path",
         }
     }
 }
@@ -86,6 +89,7 @@ pub fn handle(command: ConfigCommand) {
         ConfigCommand::Show => {
             let p = Paths::load().unwrap_or_else(|e| fail(e));
             let instances = get_instances_path().unwrap_or_else(|e| fail(e));
+            let servers = get_servers_path().unwrap_or_else(|e| fail(e));
             println!(
                 "{}",
                 serde_json::json!({
@@ -95,6 +99,7 @@ pub fn handle(command: ConfigCommand) {
                     "auth": p.auth_pathbuf(),
                     "runtime": p.runtime_pathbuf(),
                     "instances": musutils::fs::expand(instances),
+                    "servers": musutils::fs::expand(servers),
                 })
             )
         }

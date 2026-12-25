@@ -532,6 +532,97 @@ fn known(all: &[(&str, &'static str)], current: &OsStr) -> Vec<CompletionCandida
         .collect()
 }
 
+/// The servers of `rml server`, not those of the multiplayer list.
+#[cfg(feature = "server")]
+pub fn own_servers(current: &OsStr) -> Vec<CompletionCandidate> {
+    use rmlib::extra::server::Servers;
+    let prefix = current.to_string_lossy();
+    let Ok(servers) = Servers::load() else {
+        return Vec::new();
+    };
+    let names = servers.names().unwrap_or_default().into_iter();
+    names
+        .filter(|name| name.starts_with(prefix.as_ref()))
+        .map(|name| {
+            let version = servers.get(&name).map(|server| server.config.version_id);
+            CompletionCandidate::new(name).help(version.ok().map(Into::into))
+        })
+        .collect()
+}
+
+#[cfg(feature = "server")]
+pub fn server_listen_addresses(current: &OsStr) -> Vec<CompletionCandidate> {
+    const ADDRESSES: &[(&str, &str)] = &[
+        ("localhost", "only this computer"),
+        ("0.0.0.0", "every network of this computer"),
+    ];
+    known(ADDRESSES, current)
+}
+
+/// Settings of `server.properties` that have no option of their own.
+#[cfg(feature = "server")]
+const SERVER_PROPERTIES: &[(&str, &str)] = &[
+    ("allow-flight", "do not kick players for flying"),
+    ("allow-nether", "whether the Nether can be entered"),
+    ("enable-command-block", "whether command blocks work"),
+    ("enforce-whitelist", "kick who is taken off the whitelist"),
+    ("force-gamemode", "always join in the default game mode"),
+    ("generate-structures", "villages and other structures"),
+    ("hardcore", "one life"),
+    ("level-name", "directory of the world"),
+    ("level-seed", "seed of a new world"),
+    ("level-type", "kind of a new world"),
+    ("op-permission-level", "what operators may do, 1 to 4"),
+    (
+        "player-idle-timeout",
+        "minutes until an idle player is kicked",
+    ),
+    ("pvp", "whether players can hurt each other"),
+    ("resource-pack", "URL of a resource pack"),
+    ("simulation-distance", "chunks around a player that live"),
+    ("spawn-animals", ""),
+    ("spawn-monsters", ""),
+    ("spawn-npcs", "villagers"),
+    (
+        "spawn-protection",
+        "blocks around the spawn only operators change",
+    ),
+    ("view-distance", "chunks around a player that are sent"),
+];
+
+/// `KEY=` for `--set`.
+#[cfg(feature = "server")]
+pub fn server_property_values(current: &OsStr) -> Vec<CompletionCandidate> {
+    let prefix = current.to_string_lossy();
+    SERVER_PROPERTIES
+        .iter()
+        .filter(|(key, _)| key.starts_with(prefix.as_ref()))
+        .map(|(key, help)| CompletionCandidate::new(format!("{key}=")).help(Some((*help).into())))
+        .collect()
+}
+
+/// `KEY` for `--unset`.
+#[cfg(feature = "server")]
+pub fn server_property_names(current: &OsStr) -> Vec<CompletionCandidate> {
+    const OWN: &[(&str, &str)] = &[
+        ("ram", "memory: 4G"),
+        ("java", "the Java the version needs"),
+        ("jvm-args", "none"),
+        ("auto-restart", "off"),
+        ("server-ip", "every network of this computer"),
+        ("server-port", "25565"),
+        ("online-mode", "on"),
+        ("white-list", "off"),
+        ("max-players", "20"),
+        ("gamemode", "survival"),
+        ("difficulty", "easy"),
+        ("motd", "A Minecraft Server"),
+    ];
+    let mut found = known(OWN, current);
+    found.extend(known(SERVER_PROPERTIES, current));
+    found
+}
+
 pub fn memory_sizes(current: &OsStr) -> Vec<CompletionCandidate> {
     const SIZES: &[(&str, &str)] = &[
         ("2G", "old versions"),
