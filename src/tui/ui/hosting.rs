@@ -106,6 +106,10 @@ impl Ui<'_> {
             0 => row.join_address(),
             count => format!("{count} online: {}", row.players.join(", ")),
         };
+        let sub = match row.runs() {
+            Some(core) => format!("{core} · {sub}"),
+            None => sub,
+        };
         Card {
             icon: row.picture.as_ref(),
             title: row.name.clone(),

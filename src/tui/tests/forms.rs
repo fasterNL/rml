@@ -533,3 +533,37 @@ fn a_server_form_starts_with_the_icon_of_the_server() {
     empty(&mut form, "icon");
     assert_eq!(words(&form), ["server", "edit", "--unset=icon", "my"]);
 }
+
+#[cfg(feature = "server")]
+#[test]
+fn a_server_form_sends_only_another_core_or_build() {
+    let mut form = Form::of("server edit").unwrap();
+    form.prefill(&Context {
+        server: Some("my".into()),
+        server_core: Some(("1.21.1".into(), "paper".into(), Some("133".into()))),
+        ..Context::default()
+    });
+    assert_eq!(form.value("core").as_deref(), Some("paper"));
+    assert_eq!(words(&form), ["server", "edit", "my"]);
+    assert!(form.confirm().is_none());
+
+    // The builds are those of the version of the server
+    form.at = form.position("core_version").unwrap();
+    assert_eq!(form.ask(None, true).unwrap().about, "paper 1.21.1");
+
+    // The stored build goes with the stored core
+    form.at = form.position("core").unwrap();
+    form.key(KeyCode::Right.into(), 5);
+    assert_eq!(form.value("core").as_deref(), Some("purpur"));
+    assert_eq!(form.value("core_version"), None);
+    assert_eq!(words(&form), ["server", "edit", "--core=purpur", "my"]);
+    let question = form.clone().confirm().unwrap();
+    assert!(question.iter().any(|l| l.contains("--core=purpur")));
+    form.key(KeyCode::Left.into(), 5);
+    assert_eq!(form.value("core_version").as_deref(), Some("133"));
+    assert_eq!(words(&form), ["server", "edit", "my"]);
+
+    form.set("core_version", "132");
+    assert_eq!(words(&form), ["server", "edit", "--core-version=132", "my"]);
+    assert!(form.confirm().is_some());
+}

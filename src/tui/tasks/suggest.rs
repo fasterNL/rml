@@ -27,6 +27,10 @@ pub async fn find(ask: Ask) -> Vec<Candidate> {
         loader @ ("fabric" | "quilt" | "neoforge") if !ask.about.is_empty() => {
             loaders(loader, &ask.about, ask.offline).await
         }
+        #[cfg(feature = "server")]
+        "core_version" if ask.command.starts_with("server") && !ask.offline => {
+            core_builds(&ask.about).await
+        }
         #[cfg(feature = "ely")]
         "tag" | "uploader" | "term" if ask.command.starts_with("ely") => {
             if ask.offline || ask.about.is_empty() {
@@ -89,6 +93,26 @@ async fn loaders(loader: &str, version: &str, offline: bool) -> Vec<Candidate> {
         Candidate::new("latest", "the newest at the first launch"),
     );
     rows
+}
+
+/// The builds for `core version`, newest first.
+#[cfg(feature = "server")]
+async fn core_builds(about: &str) -> Vec<Candidate> {
+    use rmlib::extra::server::{ServerCore, core_builds};
+    let found = about.split_once(' ').and_then(|(core, version)| {
+        let core = ServerCore::parse(core)?;
+        (!version.is_empty()).then_some((core, version))
+    });
+    let Some((core, version)) = found else {
+        return Vec::new();
+    };
+    let wait = Duration::from_secs(10);
+    let builds = tokio::time::timeout(wait, core_builds(core, version)).await;
+    let builds = builds.ok().and_then(Result::ok).unwrap_or_default();
+    builds
+        .into_iter()
+        .map(|b| Candidate::new(b.id, if b.stable { "stable" } else { "not stable" }))
+        .collect()
 }
 
 #[cfg(feature = "ely")]

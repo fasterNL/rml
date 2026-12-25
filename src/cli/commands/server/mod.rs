@@ -13,10 +13,12 @@ pub mod stop;
 
 use std::path::PathBuf;
 
-use clap::{Args, Subcommand};
+use clap::{Args, Subcommand, ValueEnum};
 use clap_complete::engine::ArgValueCompleter;
 use musutils::types::Status;
-use rmlib::extra::server::{Server, ServerError, ServerIcon, ServerState, ServerStatus, Servers};
+use rmlib::extra::server::{
+    Server, ServerCore, ServerError, ServerIcon, ServerState, ServerStatus, Servers,
+};
 
 #[allow(clippy::large_enum_variant)]
 #[derive(Subcommand)]
@@ -67,6 +69,55 @@ pub struct NameArgs {
     pub name: String,
 }
 
+/// [`ServerCore`] as it is typed.
+#[derive(ValueEnum, Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Core {
+    /// The server of Mojang, without mods or plugins
+    #[default]
+    Vanilla,
+    /// Fabric mods
+    Fabric,
+    /// Quilt and most Fabric mods
+    Quilt,
+    /// NeoForge mods
+    #[value(name = "neoforge")]
+    NeoForge,
+    /// Bukkit and Spigot plugins, faster than vanilla
+    Paper,
+    /// Paper with more settings
+    Purpur,
+    /// Paper for many players; most plugins do not work
+    Folia,
+}
+
+impl From<Core> for ServerCore {
+    fn from(core: Core) -> Self {
+        match core {
+            Core::Vanilla => ServerCore::Vanilla,
+            Core::Fabric => ServerCore::Fabric,
+            Core::Quilt => ServerCore::Quilt,
+            Core::NeoForge => ServerCore::NeoForge,
+            Core::Paper => ServerCore::Paper,
+            Core::Purpur => ServerCore::Purpur,
+            Core::Folia => ServerCore::Folia,
+        }
+    }
+}
+
+/// `Paper build 133`
+fn core_text(core: ServerCore, build: Option<&str>) -> String {
+    match build {
+        Some(build) => format!("{} build {build}", core.title()),
+        None => core.title().to_string(),
+    }
+}
+
+fn warn_if_folia(core: ServerCore) {
+    if core == ServerCore::Folia {
+        warn("most plugins do not support Folia: only those made for it work");
+    }
+}
+
 pub async fn handle(command: ServerCommands) {
     match command {
         ServerCommands::Create(args) => create::handle(args).await,
@@ -99,6 +150,9 @@ fn servers() -> Servers {
 
 /// Ends with the error and what to do about it.
 fn fail(error: ServerError) -> ! {
+    // It can hold the output of an installer
+    let text = error.to_string();
+    let text = text.lines().map(shown).collect::<Vec<_>>().join("\n");
     let hint = match &error {
         ServerError::Orphaned {
             name,
@@ -114,9 +168,9 @@ fn fail(error: ServerError) -> ! {
         ServerError::NoAnswer(name) => {
             format!("run `rml server stop {} --force`", word(name))
         }
-        _ => crate::cli::fail(error),
+        _ => crate::cli::fail(text),
     };
-    crate::cli::fail(format!("{error}\n{hint}"))
+    crate::cli::fail(format!("{text}\n{hint}"))
 }
 
 /// A name as it is typed in a shell.

@@ -427,6 +427,11 @@ impl App {
             server: self.server().map(|r| r.name.clone()),
             #[cfg(feature = "server")]
             server_icon: self.server().and_then(|r| r.icon.clone()),
+            #[cfg(feature = "server")]
+            server_core: self
+                .server()
+                .filter(|r| r.broken.is_none())
+                .map(|r| (r.version.clone(), r.core.as_str().into(), r.chosen.clone())),
             instance: self.instance(),
             game_dir: target.map(|t| t.dir.clone()),
             version: match self.screen {

@@ -121,6 +121,17 @@ impl Form {
             _ if field.path => parent(text.trim_start()).to_string(),
             "fabric" | "quilt" | "neoforge" => written("version_id"),
             "backup" => written("world"),
+            "core_version" if command.starts_with("server") => {
+                let server = self.server.as_ref();
+                let or = |id: &str, stored: Option<&String>| {
+                    self.value(id)
+                        .or_else(|| stored.cloned())
+                        .unwrap_or_default()
+                };
+                let core = or("core", server.map(|s| &s.1));
+                let version = or("version_id", server.map(|s| &s.0));
+                format!("{core} {version}")
+            }
             "tag" | "uploader" | "term" if command.starts_with("ely") => {
                 text[last_word(text)..].to_string()
             }

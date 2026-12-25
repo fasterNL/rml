@@ -30,6 +30,29 @@ pub fn progress() -> impl Fn(ServerEvent) + Send + Sync {
                 .unwrap_or_default();
             eprintln!("{task}: downloading the server of Minecraft {version}{size}");
         }
+        ServerEvent::ChosenBuild {
+            core,
+            build,
+            stable,
+        } => {
+            eprintln!(
+                "{task}: installing {}",
+                super::core_text(core, Some(&build))
+            );
+            if !stable {
+                super::warn(format!(
+                    "{} build {build} is not a stable one",
+                    core.title()
+                ));
+            }
+        }
+        ServerEvent::DownloadingLibraries { count } => {
+            eprintln!("{task}: downloading {count} libraries")
+        }
+        ServerEvent::RunningInstaller { core } => eprintln!(
+            "{task}: running the installer of {}, which may take some minutes",
+            core.title()
+        ),
         ServerEvent::InstallingJava { major } => eprintln!("{task}: installing Java {major}"),
         ServerEvent::Install(InstallEvent::Progress {
             done,

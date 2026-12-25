@@ -22,7 +22,7 @@ pub enum Difficulty {
 
 /// What `create` and `edit` have in common.
 /// The icon is not part of the configs: the commands take it out first.
-#[derive(Args, Debug)]
+#[derive(Args, Debug, Clone)]
 pub struct SettingsArgs {
     #[arg(
         long,
