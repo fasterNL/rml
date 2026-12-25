@@ -753,3 +753,12 @@ fn the_plugins_of_a_server_are_changed_and_searched_for() {
     assert_eq!(app.search.server, None);
     assert_eq!(app.search.filters.loader, "fabric");
 }
+
+#[test]
+fn w_says_why_a_crashed_server_crashed() {
+    let mut app = hosting(vec![row("my", ServerState::Crashed)], &[]);
+    let effects = press(&mut app, KeyCode::Char('w'));
+    assert_eq!(words(&effects), ["crash", "--server=my"]);
+    let mut app = running();
+    assert!(press(&mut app, KeyCode::Char('w')).is_empty());
+}

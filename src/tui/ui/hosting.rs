@@ -143,7 +143,7 @@ impl Ui<'_> {
                 )),
                 ServerState::Crashed => {
                     let exit = row.exit.as_deref().unwrap_or("it ended by itself");
-                    Some((format!("crashed: {exit}"), Tone::Bad))
+                    Some((format!("crashed: {exit} · w says why"), Tone::Bad))
                 }
                 ServerState::Orphaned => Some((
                     "its background process is gone; s ends it".into(),

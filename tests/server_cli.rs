@@ -29,6 +29,7 @@ const TESTS: &[(&str, fn())] = &[
     ("server_icons_are_chosen", icons_are_chosen),
     ("server_cores_are_chosen", cores_are_chosen),
     ("server_content_is_managed", content_is_managed),
+    ("server_crash_is_explained", crash_is_explained),
 ];
 
 fn main() {
@@ -679,6 +680,37 @@ fn cores_are_chosen() {
     home.run(&["start", "my"], 0);
     let refused = home.run(&["edit", "my", "--core", "paper"], 1);
     assert!(text(&refused.stderr).contains("already running"));
+}
+
+fn crash_is_explained() {
+    let home = Home::new();
+    home.create();
+    let crash = |extra: &[&str], code: i32| {
+        let mut command = home.command(&[]);
+        let envs: Vec<_> = command
+            .get_envs()
+            .filter_map(|(key, value)| Some((key.to_owned(), value?.to_owned())))
+            .collect();
+        command = Command::new(env!("CARGO_BIN_EXE_rml"));
+        command.current_dir(home.root.path()).envs(envs);
+        command.args(["crash", "--server", "my"]).args(extra);
+        let output = command.stdin(Stdio::null()).output().unwrap();
+        assert_eq!(output.status.code(), Some(code), "{extra:?} {output:?}");
+        output
+    };
+    let logs = home.path("own servers/my/logs");
+    std::fs::create_dir_all(&logs).unwrap();
+    std::fs::write(
+        logs.join("latest.log"),
+        "[12:00:00] [Server thread/WARN]: **** FAILED TO BIND TO PORT!\n",
+    )
+    .unwrap();
+    let out = crash(&["--json"], 0);
+    let found: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(found["findings"][0]["cause"], "port_in_use", "{found}");
+    assert!(text(&out.stderr).contains("did not crash"));
+    assert!(text(&crash(&[], 0).stdout).contains("FAILED TO BIND"));
+    crash(&["--file", "x"], 2);
 }
 
 /// `rml resman`, `rml modrinth` and `rml server install`, without the network.

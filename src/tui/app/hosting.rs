@@ -1358,7 +1358,7 @@ impl App {
         if row.broken.is_some()
             && matches!(
                 code,
-                KeyCode::Char('s' | 'r' | 'p' | 'm' | 'a' | 'b' | 'u') | KeyCode::Enter
+                KeyCode::Char('s' | 'r' | 'p' | 'm' | 'a' | 'b' | 'u' | 'w') | KeyCode::Enter
             )
         {
             self.error(format!("{} cannot be read", row.name));
@@ -1380,6 +1380,11 @@ impl App {
                 Effect::Host(HostEffect::Delete(row.name)),
             ),
             KeyCode::Char('m') => self.server_menu(),
+            KeyCode::Char('w') if row.state == ServerState::Crashed => {
+                let server = format!("--server={}", row.name);
+                return self.exec(Invocation::new(["crash", &server]));
+            }
+            KeyCode::Char('w') => self.info(format!("{} did not crash", row.name)),
             KeyCode::Char('a') if tab == HostTab::Players => self.add_player_menu(),
             KeyCode::Char('a') if tab == HostTab::World => {
                 return self.open_form("server datapack add", &[]);

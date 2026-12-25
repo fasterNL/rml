@@ -1,9 +1,11 @@
 //! What the keys do: the help and the line at the bottom.
 
-#[cfg(feature = "server")]
 use super::super::app::HostTab;
 use super::super::app::{AccountTab, App, Overlay, Page, Screen, VersionTab};
 use super::super::form::{Kind, Value};
+#[cfg(feature = "server")]
+#[cfg(feature = "server")]
+use rmlib::extra::server::ServerState;
 
 type Keys = &'static [(&'static str, &'static str)];
 
@@ -121,6 +123,7 @@ fn screen_keys(screen: Screen) -> Keys {
             ("r", "restart"),
             ("p", "play the selection and join"),
             ("d", "delete a stopped server"),
+            ("w", "why a crashed server crashed"),
             ("m", "edit, backup, log, send, force"),
             ("a", "players: add; world: add data pack"),
             ("b", "world: back up"),
@@ -496,6 +499,20 @@ pub fn hints(app: &App) -> Keys {
                 ("←/→", "tab"),
                 ("?", "help"),
             ],
+            #[cfg(feature = "server")]
+            Screen::Hosting
+                if app
+                    .server()
+                    .is_some_and(|row| row.state == ServerState::Crashed) =>
+            {
+                &[
+                    ("w", "why it crashed"),
+                    ("s", "start"),
+                    ("m", "more"),
+                    ("?", "help"),
+                    ("←/→", "tab"),
+                ]
+            }
             #[cfg(feature = "server")]
             Screen::Hosting => &[
                 ("s", "start/stop"),
