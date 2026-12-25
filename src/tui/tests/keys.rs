@@ -1021,3 +1021,32 @@ fn a_tui_json_without_the_switches_leaves_them_off() {
     let new = serde_json::json!({"offline": true, "no_images": true});
     assert!(switches_of(&new).offline && switches_of(&new).no_images);
 }
+
+#[test]
+fn keys_of_content_files_and_of_the_java_of_a_version() {
+    let mut app = with_mods();
+    press(&mut app, KeyCode::Char('a'));
+    let Overlay::Form(form) = &app.overlay else {
+        panic!("{:?}", app.overlay);
+    };
+    assert_eq!(form.spec.title(), "resman mods add");
+    assert_eq!(form.value("instance_name").as_deref(), Some("fun"));
+    assert_eq!(form.value("game_path"), None);
+    press(&mut app, KeyCode::Esc);
+
+    press(&mut app, KeyCode::Char('4'));
+    let version = VersionRow {
+        id: "1.21.1".into(),
+        kind: "release".into(),
+        installed: true,
+        ..VersionRow::default()
+    };
+    app.versions.take(vec![version], None);
+    let effects = press(&mut app, KeyCode::Char('J'));
+    let [Effect::LoadJavaNeeded(ref id)] = effects[..] else {
+        panic!("{effects:?}");
+    };
+    assert_eq!(id, "1.21.1");
+    app.on_reply(Reply::JavaNeeded(id.clone(), Ok(21)));
+    assert_eq!(app.versions.needed["1.21.1"], Some(Ok(21)));
+}
