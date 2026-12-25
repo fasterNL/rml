@@ -600,3 +600,29 @@ fn installing_into_a_server_asks_and_takes_its_name() {
     assert!(install.confirm().is_some());
     assert!(install.build().unwrap().args.contains(&"--yes".into()));
 }
+
+#[cfg(feature = "modrinth")]
+#[test]
+fn modpack_commands_take_the_instance_and_ask_below_their_plan() {
+    let context = Context {
+        instance: Some("fun".into()),
+        ..Context::default()
+    };
+    for path in ["instance upgrade", "instance repair"] {
+        let mut form = Form::of(path).unwrap();
+        form.prefill(&context);
+        assert_eq!(form.value("name").as_deref(), Some("fun"), "{path}");
+        form.set("archive", "/packs/new.mrpack");
+        // The command shows its plan and asks by itself
+        assert!(form.build().unwrap().terminal, "{path}");
+        assert!(form.confirm().is_none(), "{path}");
+        assert!(!form.flag("yes"), "{path}");
+        form.set("check", "true");
+        assert!(!form.build().unwrap().terminal, "{path}");
+        assert!(form.confirm().is_none(), "{path}");
+        form.set("check", "false");
+        form.set("yes", "true");
+        assert!(!form.build().unwrap().terminal, "{path}");
+        assert!(form.confirm().is_some(), "{path}");
+    }
+}

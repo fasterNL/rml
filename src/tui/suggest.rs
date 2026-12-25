@@ -121,6 +121,13 @@ impl Form {
             _ if field.path => parent(text.trim_start()).to_string(),
             "fabric" | "quilt" | "neoforge" => written("version_id"),
             "backup" => written("world"),
+            // What a modpack keeps depends on the instance and the other version
+            "take" if command == "instance upgrade" => {
+                format!("{}\n{}", written("name"), written("archive"))
+            }
+            "files" if command == "instance repair" => {
+                format!("{}\n{}", written("name"), written("pack"))
+            }
             "core_version" if command.starts_with("server") => {
                 let server = self.server.as_ref();
                 let or = |id: &str, stored: Option<&String>| {

@@ -1000,6 +1000,8 @@ impl Form {
             ["run", ..] => !self.flag("just_command") && !self.flag("instance_output"),
             ["login", "ms", "logout"] => false,
             ["login", ..] => true,
+            // They print their plan and ask about it
+            ["instance", "upgrade" | "repair"] => !self.flag("yes") && !self.flag("check"),
             ["ely", "session", "set" | "import"] => true,
             ["server", "create" | "console" | "install"] => true,
             _ => false,
@@ -1017,7 +1019,11 @@ impl Form {
         let last = self.spec.path.last().map(String::as_str).unwrap_or("");
         let preview = yes.is_some() && asks.is_none() && !self.flag("yes");
         let harmless = ["check", "dry_run"].iter().any(|id| self.flag(id));
-        if preview || harmless {
+        // The question comes in the terminal, below the plan
+        let shows_plan = matches!(last, "upgrade" | "repair")
+            && self.spec.path.first().is_some_and(|p| p == "instance")
+            && !self.flag("yes");
+        if preview || harmless || shows_plan {
             return None;
         }
         let losing = ["force", "overwrite", "yes"].iter().any(|id| self.flag(id))

@@ -31,6 +31,16 @@ pub async fn find(ask: Ask) -> Vec<Candidate> {
         "core_version" if ask.command.starts_with("server") && !ask.offline => {
             core_builds(&ask.about).await
         }
+        #[cfg(feature = "modrinth")]
+        "take" | "files" if matches!(&*ask.command, "instance upgrade" | "instance repair") => {
+            // Finding them can ask Modrinth about mods the pack does not have
+            if ask.offline {
+                Vec::new()
+            } else {
+                tokio::time::sleep(Duration::from_millis(250)).await;
+                pack_paths(&ask).await
+            }
+        }
         #[cfg(feature = "ely")]
         "tag" | "uploader" | "term" if ask.command.starts_with("ely") => {
             if ask.offline || ask.about.is_empty() {
@@ -112,6 +122,51 @@ async fn core_builds(about: &str) -> Vec<Candidate> {
     builds
         .into_iter()
         .map(|b| Candidate::new(b.id, if b.stable { "stable" } else { "not stable" }))
+        .collect()
+}
+
+/// What `--take` of `instance upgrade` and the files of `instance repair` can be: the
+/// paths that their plan would leave as they are, and the missing ones.
+#[cfg(feature = "modrinth")]
+async fn pack_paths(ask: &Ask) -> Vec<Candidate> {
+    use rmlib::extra::instances::{Instances, KeptReason, PackRepairOptions, PackUpdateOptions};
+    let Some((name, archive)) = ask.about.split_once('\n') else {
+        return Vec::new();
+    };
+    let Ok(instances) = Instances::load() else {
+        return Vec::new();
+    };
+    let archive = (!archive.is_empty()).then(|| musutils::fs::expand(archive));
+    let plan = async {
+        if ask.command == "instance repair" {
+            let mut options = PackRepairOptions::default();
+            options.archive = archive;
+            instances.plan_pack_repair(name, &options).await.ok()
+        } else {
+            let options = PackUpdateOptions::default();
+            let archive = archive?;
+            instances
+                .plan_pack_update(name, &archive, &options)
+                .await
+                .ok()
+        }
+    };
+    let wait = Duration::from_secs(10);
+    let Ok(Some(plan)) = tokio::time::timeout(wait, plan).await else {
+        return Vec::new();
+    };
+    let missing = (ask.command == "instance repair").then_some(plan.added);
+    plan.kept
+        .into_iter()
+        // Not in the other version: there is nothing to take
+        .filter(|kept| kept.reason != KeptReason::Dropped)
+        .map(|kept| Candidate::new(kept.path, kept.reason.as_str()))
+        .chain(
+            missing
+                .into_iter()
+                .flatten()
+                .map(|path| Candidate::new(path, "missing")),
+        )
         .collect()
 }
 

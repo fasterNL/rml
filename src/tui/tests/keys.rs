@@ -942,3 +942,24 @@ fn all_filters_are_dropped_and_come_back() {
     };
     assert_eq!(again, expected);
 }
+
+#[cfg(feature = "modrinth")]
+#[test]
+fn modpack_entries_are_in_the_menu_of_instances_that_have_one() {
+    let labels = |app: &App| match &app.overlay {
+        Overlay::Menu { list, .. } => list
+            .all()
+            .iter()
+            .map(|item| item.label.clone())
+            .collect::<Vec<_>>(),
+        other => panic!("{other:?}"),
+    };
+    let mut app = app();
+    press(&mut app, KeyCode::Char('m'));
+    assert!(labels(&app).contains(&"Upgrade the modpack".to_string()));
+    assert!(labels(&app).contains(&"Repair the modpack".to_string()));
+    press(&mut app, KeyCode::Esc);
+    press(&mut app, KeyCode::Down);
+    press(&mut app, KeyCode::Char('m'));
+    assert!(!labels(&app).iter().any(|l| l.ends_with("the modpack")));
+}

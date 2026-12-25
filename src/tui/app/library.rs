@@ -106,6 +106,12 @@ impl App {
                 ("Playtime", form("instance playtime")),
             ]);
         }
+        if self.selected().is_some_and(|row| !row.pack.is_empty()) {
+            items.extend([
+                ("Upgrade the modpack", form("instance upgrade")),
+                ("Repair the modpack", form("instance repair")),
+            ]);
+        }
         if kind == Some(TargetKind::Version) {
             items.push(("Verify files", form("verify")));
         }
