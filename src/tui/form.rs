@@ -521,9 +521,17 @@ impl Form {
                 }
             }
             ["java", ..] => wanted.push(("name", context.runtime.as_deref())),
-            ["profiles", ..] => {
+            ["profiles", action, ..] => {
                 if let Some((provider, name)) = &context.account {
-                    wanted.extend([("provider", Some(*provider)), ("name", Some(name))]);
+                    // An offline name is no saved profile: with the default provider
+                    // the command would take another account of the same name
+                    match (*provider == "offline", action) {
+                        (true, "remove-offline") => wanted.push(("name", Some(name))),
+                        (true, _) | (false, "remove-offline" | "add-offline") => {}
+                        (false, _) => {
+                            wanted.extend([("provider", Some(*provider)), ("name", Some(name))]);
+                        }
+                    }
                 }
             }
             ["ely", ..] => wanted.push(("id", context.skin.as_deref())),

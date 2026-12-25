@@ -331,7 +331,7 @@ impl App {
                 let mut args = vec!["instance", "edit", &account];
                 if row.provider == "ely" {
                     args.push("--ely");
-                } else if cfg!(feature = "ely") && !offline {
+                } else if cfg!(feature = "ely") {
                     args.push("--unset=ely");
                 }
                 args.extend(["--", &instance]);

@@ -640,3 +640,23 @@ fn builds_are_asked_for_the_core_of_the_selected_server() {
     assert_eq!(form.value("version_id").as_deref(), Some("1.21.1"));
     assert_eq!(form.value("core").as_deref(), Some("paper"));
 }
+
+#[test]
+fn an_offline_name_never_fills_in_a_saved_profile() {
+    let value = |provider, path: &str, id: &str| {
+        let context = Context {
+            account: Some((provider, "Steve".into())),
+            ..Context::default()
+        };
+        let mut form = Form::of(path).unwrap();
+        form.prefill(&context);
+        form.value(id)
+    };
+    for path in ["profiles delete", "profiles show", "profiles set-default"] {
+        assert_eq!(value("offline", path, "name"), None, "{path}");
+        assert_eq!(value("ms", path, "name").as_deref(), Some("Steve"));
+    }
+    let name = value("offline", "profiles remove-offline", "name");
+    assert_eq!(name.as_deref(), Some("Steve"));
+    assert_eq!(value("ms", "profiles remove-offline", "name"), None);
+}

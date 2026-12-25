@@ -1086,6 +1086,14 @@ fn accounts_are_made_default_added_and_removed() {
         args(&effects),
         ["profiles", "remove-offline", "--", "Guest"]
     );
+    #[cfg(feature = "ely")]
+    {
+        app.on_reply(Reply::Exited(Ok("done".into())));
+        press(&mut app, KeyCode::Esc);
+        press(&mut app, KeyCode::Char('u'));
+        let effects = press(&mut app, KeyCode::Char('y'));
+        assert!(args(&effects).contains(&"--unset=ely".to_string()));
+    }
 }
 
 #[test]

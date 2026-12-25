@@ -87,6 +87,8 @@ fn screen_keys(screen: Screen) -> Keys {
             ("e / b", "game: sign in to Ely.by here / in a browser"),
             ("u, Enter", "game: play the selected instance with it"),
             ("r", "game: renew the Microsoft session of the account"),
+            ("s / S", "game: make it the default / have no default"),
+            ("o", "game: add an offline name"),
             ("b", "skin site: take the login from a browser"),
             ("k", "skin site: enter a key"),
             ("d", "delete the account, login or skin"),
