@@ -16,13 +16,16 @@ pub struct ModsArgs {
 #[derive(Subcommand, Debug, Clone)]
 pub enum ModsCommands {
     /// Delete a file
-    Remove(super::manage::RemoveArgs),
+    Remove(RemoveArgs),
     #[cfg(feature = "modrinth")]
     /// Check or install a compatible Modrinth release
     Update(super::manage::UpdateArgs),
-    #[cfg(all(feature = "instances", feature = "modrinth"))]
+    #[cfg(all(feature = "instances", feature = "modrinth", not(feature = "server")))]
     /// Upgrade the Modrinth mods of an instance
     Upgrade(super::upgrade::UpgradeArgs),
+    #[cfg(all(feature = "modrinth", feature = "server"))]
+    /// Upgrade the Modrinth mods of an instance or a server
+    Upgrade(super::upgrade::ModsUpgradeArgs),
     /// List installed mods
     List(list::ListArgs),
     /// Show info for one mod
@@ -82,6 +85,89 @@ pub struct ModsCommonArgs {
     )]
     pub fallback_fields: Option<String>,
 
+    #[cfg(feature = "server")]
+    #[arg(
+        long,
+        value_name = "NAME",
+        conflicts_with_all = ["game_path", "dir", "file"],
+        help = "A server of yours (mods are read from its mods directory)",
+        add = clap_complete::engine::ArgValueCompleter::new(crate::cli::completion::own_servers)
+    )]
+    pub server: Option<String>,
+
     #[arg(short = 'j', long, help = "Output raw JSON")]
     pub json: bool,
+}
+
+#[derive(Args, Debug, Clone)]
+pub struct RemoveArgs {
+    #[cfg(feature = "server")]
+    #[arg(
+        requires = "server",
+        conflicts_with = "file",
+        help = "Mod id or file name, with --server"
+    )]
+    pub id: Option<String>,
+
+    #[cfg_attr(
+        feature = "server",
+        arg(
+            long,
+            required_unless_present = "server",
+            help = "Local file to manage"
+        )
+    )]
+    #[cfg_attr(
+        not(feature = "server"),
+        arg(long, required = true, help = "Local file to manage")
+    )]
+    pub file: Option<PathBuf>,
+
+    #[cfg(feature = "server")]
+    #[arg(
+        long,
+        value_name = "NAME",
+        requires = "id",
+        conflicts_with = "file",
+        help = "A server of yours",
+        add = clap_complete::engine::ArgValueCompleter::new(crate::cli::completion::own_servers)
+    )]
+    pub server: Option<String>,
+
+    #[arg(short = 'j', long, help = "Print results as JSON")]
+    pub json: bool,
+}
+
+pub fn remove(args: RemoveArgs) {
+    #[cfg(feature = "server")]
+    if let (Some(server), Some(id)) = (&args.server, &args.id) {
+        let dir = super::server_content(server, "mods").unwrap_or_else(|e| crate::cli::fail(e));
+        let done = super::server_change(server);
+        let file = find(&dir, id).unwrap_or_else(|e| crate::cli::fail(e));
+        super::manage::remove(super::manage::RemoveArgs::new(file, args.json), ".jar");
+        done();
+        return;
+    }
+    let Some(file) = args.file else {
+        crate::cli::fail("pass --file")
+    };
+    super::manage::remove(super::manage::RemoveArgs::new(file, args.json), ".jar");
+}
+
+/// By mod id, or by the name of the file with or without `.disabled`.
+#[cfg(feature = "server")]
+pub(crate) fn find(dir: &std::path::Path, id: &str) -> Result<PathBuf, String> {
+    use rmlib::extra::resman::mods as rm;
+    if let Some(found) = rm::info_by_id(dir, id).map_err(|e| e.to_string())? {
+        return Ok(found.path);
+    }
+    rm::scan_dir(dir)
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .map(|m| m.path)
+        .find(|path| {
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            name == id || name.strip_suffix(".disabled") == Some(id)
+        })
+        .ok_or_else(|| format!("mod not found: {id}"))
 }

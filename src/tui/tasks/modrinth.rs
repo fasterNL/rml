@@ -256,9 +256,14 @@ pub async fn releases(id: &str, game: &str, loader: &str) -> Outcome<Vec<Release
     let wanted = |text| Some(some(text)).filter(|v| !v.is_empty());
     let filters = VersionFilters {
         game_versions: wanted(game),
-        loaders: Some(loader)
-            .filter(|l| !l.is_empty())
-            .map(compatible_loaders),
+        // A server takes several
+        loaders: Some(
+            loader
+                .split_whitespace()
+                .flat_map(compatible_loaders)
+                .collect::<Vec<_>>(),
+        )
+        .filter(|l| !l.is_empty()),
         ..VersionFilters::default()
     };
     let mut versions = version::get_project_versions(id, &filters)
@@ -272,7 +277,8 @@ pub async fn releases(id: &str, game: &str, loader: &str) -> Outcome<Vec<Release
         });
     }
     versions.sort_by(|a, b| b.date_published.cmp(&a.date_published));
-    own_builds_first(&mut versions, loader);
+    let own = loader.split_whitespace().next().unwrap_or_default();
+    own_builds_first(&mut versions, own);
     let row = |v: Version| ReleaseRow {
         games: clean(&match (v.game_versions.first(), v.game_versions.last()) {
             (Some(old), Some(new)) if old != new => format!("{old} – {new}"),
@@ -301,9 +307,12 @@ pub fn own_builds_first(versions: &mut [Version], loader: &str) {
 
 /// The projects of the mods in a game directory.
 async fn present(dir: &std::path::Path) -> Vec<String> {
-    let mods = dir.join("mods");
+    // A server made from Bukkit has the second
+    let dirs = [dir.join("mods"), dir.join("plugins")];
     let hashes = tokio::task::spawn_blocking(move || {
-        let entries = std::fs::read_dir(mods).into_iter().flatten().flatten();
+        let entries = dirs
+            .into_iter()
+            .flat_map(|d| std::fs::read_dir(d).into_iter().flatten().flatten());
         let is_jar = |name: &str| name.ends_with(".jar") || name.ends_with(".jar.disabled");
         entries
             .filter(|e| is_jar(&e.file_name().to_string_lossy()))
@@ -382,7 +391,7 @@ pub async fn dependencies(request: &DependencyRequest) -> Outcome<(String, Vec<D
             rows.push(DependencyRow {
                 installed: present
                     .iter()
-                    .any(|p| replaces(Some(&request.loader), p, &hit.id)),
+                    .any(|p| replaces(request.loader.split_whitespace().next(), p, &hit.id)),
                 kind: clean(&dependency.dependency_type),
                 hit,
             });

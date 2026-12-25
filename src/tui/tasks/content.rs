@@ -42,13 +42,38 @@ pub fn rows(target: &Target, kind: ContentKind) -> Outcome<Vec<ContentRow>> {
     Ok(rows)
 }
 
-fn shown_name(path: &Path) -> String {
+#[cfg(all(feature = "server", feature = "resman-plugins"))]
+pub(super) fn plugin_rows(dir: &Path) -> Outcome<Vec<ContentRow>> {
+    use rmlib::extra::resman::plugins;
+    let found = plugins::scan_dir(dir).map_err(error)?;
+    Ok(found
+        .into_iter()
+        .map(|p| {
+            let version = clean(p.version.as_deref().unwrap_or(""));
+            ContentRow {
+                file: shown_name(&p.path),
+                name: clean(&p.name),
+                version,
+                about: clean(p.description.as_deref().unwrap_or("")),
+                enabled: p.enabled,
+                path: p.path,
+                ..ContentRow::default()
+            }
+        })
+        .collect())
+}
+
+pub(super) fn shown_name(path: &Path) -> String {
     let name = file_name(path);
     name.strip_suffix(".disabled").unwrap_or(&name).to_string()
 }
 
 fn mods(game: &Path) -> Outcome<Vec<ContentRow>> {
-    let mods = rm::scan_dir(&rm::mods_dir(game)).map_err(error)?;
+    mod_rows(&rm::mods_dir(game))
+}
+
+pub(super) fn mod_rows(dir: &Path) -> Outcome<Vec<ContentRow>> {
+    let mods = rm::scan_dir(dir).map_err(error)?;
     Ok(mods
         .into_iter()
         .map(|m| {

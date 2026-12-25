@@ -4,6 +4,8 @@ pub mod create;
 pub mod datapack;
 pub mod delete;
 pub mod edit;
+#[cfg(feature = "modrinth")]
+pub mod install;
 mod launch;
 pub mod list;
 pub mod players;
@@ -25,6 +27,9 @@ use rmlib::extra::server::{
 pub enum ServerCommands {
     /// Create a server and install its files
     Create(create::CreateArgs),
+    #[cfg(feature = "modrinth")]
+    /// Create a server from a Modrinth .mrpack file and install it
+    Install(install::InstallArgs),
     /// List your servers and what they do
     List(list::ListArgs),
     /// Start a server in the background
@@ -121,6 +126,8 @@ fn warn_if_folia(core: ServerCore) {
 pub async fn handle(command: ServerCommands) {
     match command {
         ServerCommands::Create(args) => create::handle(args).await,
+        #[cfg(feature = "modrinth")]
+        ServerCommands::Install(args) => install::handle(args).await,
         ServerCommands::List(args) => list::handle(args),
         ServerCommands::Start(args) => start::handle(args).await,
         ServerCommands::Stop(args) => stop::handle(args),
@@ -167,6 +174,9 @@ fn fail(error: ServerError) -> ! {
         }
         ServerError::NoAnswer(name) => {
             format!("run `rml server stop {} --force`", word(name))
+        }
+        ServerError::NoContent(name) => {
+            format!("run `rml server edit {} --core <CORE>`", word(name))
         }
         _ => crate::cli::fail(text),
     };

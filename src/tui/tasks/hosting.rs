@@ -2,21 +2,26 @@
 //! stuck, so each question has a thread of its own, which nothing waits for.
 
 use std::io::{Read, Seek, SeekFrom};
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
+use rmlib::extra::instances::{UpgradeEvent, UpgradeKind, UpgradePlan};
+use rmlib::extra::modrinth::VersionType;
 use rmlib::extra::server::{
     PlayerDone, PlayerList, Server, ServerError, Servers, is_secret_property,
 };
 
 use super::super::app::{
-    ConsoleRead, HostAction, HostEffect, HostReply, HostRow, Outcome, Reply, Stamp, WorldRow,
+    ConsoleRead, ContentRow, HostAction, HostEffect, HostReply, HostRow, Outcome, PlanView, Reply,
+    Stamp, WorldRow,
 };
 use super::super::form::{HIDDEN, Invocation};
 use super::super::images::Source;
 use super::super::process;
 use super::super::text::{clean, clean_lines, sanitize};
-use super::{Tasks, error, logs};
+use super::{Tasks, content, error, instances, logs};
+use tokio::sync::mpsc::UnboundedSender;
 
 /// How many lines of what `rml server` printed are kept.
 const PRINTED: usize = 40;
@@ -108,6 +113,64 @@ impl Tasks {
                     move || world(&servers()?, &of),
                 );
             }
+            HostEffect::Content(name) => {
+                let (servers, of) = (self.servers(), name.clone());
+                self.ask(
+                    move |r| HostReply::Content(name, r),
+                    move || server_content(&servers()?, &of),
+                );
+            }
+            HostEffect::ToggleContent(name, path) => {
+                let servers = self.servers();
+                self.job(move || {
+                    let servers = servers()?;
+                    servers.recover_content(&name).map_err(error)?;
+                    let (path, enabled) = toggle(&path)?;
+                    let state = if enabled { "enabled" } else { "disabled" };
+                    let file = content::shown_name(&path);
+                    Ok(format!("{state} {file}{}", restart_note(&servers, &name)))
+                });
+            }
+            HostEffect::RemoveContent(name, path) => {
+                let servers = self.servers();
+                self.job(move || {
+                    let servers = servers()?;
+                    servers.recover_content(&name).map_err(error)?;
+                    let done = content::remove(&path)?;
+                    Ok(format!("{done}{}", restart_note(&servers, &name)))
+                });
+            }
+            HostEffect::PlanUpgrade(n, name) => {
+                let servers = self.servers();
+                self.fetch(move |r| Reply::Plan(n, r), async move {
+                    let plan = servers()?
+                        .plan_content_upgrade(&name, &[], VersionType::Release)
+                        .await;
+                    Ok(server_plan("Upgrades", plan.map_err(error)?))
+                });
+            }
+            HostEffect::PlanInstalls(n, name, projects) => {
+                let servers = self.servers();
+                self.fetch(move |r| Reply::Plan(n, r), async move {
+                    let plan = servers()?
+                        .plan_content_install(&name, &projects, VersionType::Release)
+                        .await;
+                    Ok(server_plan("Install", plan.map_err(error)?))
+                });
+            }
+            HostEffect::PlanInstall(n, name, project, version) => {
+                let servers = self.servers();
+                self.fetch(move |r| Reply::Plan(n, r), async move {
+                    let plan = servers()?
+                        .plan_content_version_install(&name, &project, &version)
+                        .await;
+                    Ok(server_plan("Install", plan.map_err(error)?))
+                });
+            }
+            HostEffect::Apply(plan) => {
+                let (servers, replies) = (self.servers(), self.replies.clone());
+                self.long_job(async move { apply(servers()?, &plan, replies).await });
+            }
             HostEffect::Builds(name, core, version) => {
                 let replies = self.replies.clone();
                 tokio::spawn(async move {
@@ -176,6 +239,89 @@ fn list(servers: &Servers) -> Outcome<Vec<HostRow>> {
     Ok(rows.collect())
 }
 
+fn server_content(servers: &Servers, name: &str) -> Outcome<Vec<ContentRow>> {
+    let server = servers.get(name).map_err(error)?;
+    let core = server.core().map_err(error)?.core;
+    let mut rows = match core.content_dir() {
+        Some("mods") => content::mod_rows(&server.dir.join("mods"))?,
+        #[cfg(feature = "resman-plugins")]
+        Some("plugins") => content::plugin_rows(&server.dir.join("plugins"))?,
+        _ => Vec::new(),
+    };
+    rows.sort_by_cached_key(|row| {
+        let name = if row.name.is_empty() {
+            &row.file
+        } else {
+            &row.name
+        };
+        name.to_lowercase()
+    });
+    Ok(rows)
+}
+
+/// A mod or a plugin, told apart by its folder.
+fn toggle(path: &Path) -> Outcome<(PathBuf, bool)> {
+    #[cfg(feature = "resman-plugins")]
+    if path.parent().is_some_and(|dir| dir.ends_with("plugins")) {
+        return rmlib::extra::resman::plugins::toggle(path).map_err(error);
+    }
+    rmlib::extra::resman::mods::toggle(path).map_err(error)
+}
+
+/// A running server does not see a change of its files.
+fn restart_note(servers: &Servers, name: &str) -> &'static str {
+    match servers.status(name) {
+        Ok(status) if status.state.is_active() => "; restart the server to apply it",
+        _ => "",
+    }
+}
+
+fn server_plan(what: &str, plan: UpgradePlan) -> PlanView {
+    let kind = match plan.kind {
+        UpgradeKind::Plugins => "plugins",
+        _ => "mods",
+    };
+    let blocked = !plan.problems.is_empty();
+    let mut view = instances::plan_view(&format!("{what}: server {kind}"), plan);
+    view.server = true;
+    // The advice for instances does not fit
+    if blocked && let Some(last) = view.page.lines.last_mut() {
+        *last = format!(
+            "Blocked by the problems above; `rml resman {kind} upgrade --server` can override."
+        );
+    }
+    view
+}
+
+async fn apply(
+    servers: Servers,
+    plan: &UpgradePlan,
+    replies: UnboundedSender<Reply>,
+) -> Outcome<String> {
+    let done = servers
+        .apply_content(plan, false, move |event| {
+            let text = match event {
+                UpgradeEvent::Downloading { file, done, total } => {
+                    format!("downloading {}/{total}: {}", done + 1, clean(&file))
+                }
+                UpgradeEvent::Installing(file) => format!("installing {}", clean(&file)),
+                _ => return,
+            };
+            let _ = replies.send(Reply::Progress(text));
+        })
+        .await;
+    match done {
+        Ok(done) => Ok(format!(
+            "upgraded {}, added {}; a server started before needs a restart",
+            done.upgraded, done.added
+        )),
+        Err(ServerError::AlreadyRunning(name)) => {
+            Err(format!("{} is running: stop it first (9, s)", clean(&name)))
+        }
+        Err(e) => Err(error(e)),
+    }
+}
+
 fn world(servers: &Servers, name: &str) -> Outcome<Vec<WorldRow>> {
     let server = servers.get(name).map_err(error)?;
     let backups = servers.backups(name).map_err(error)?;
@@ -217,6 +363,7 @@ fn row(servers: &Servers, name: &str) -> Result<HostRow, ServerError> {
     let shown = |text: &Option<String>| text.as_deref().map(sanitize);
     Ok(HostRow {
         name: server.name.clone(),
+        dir: server.dir.clone(),
         version: sanitize(&status.version),
         state: status.state,
         players: status.players.iter().map(|p| sanitize(p)).collect(),

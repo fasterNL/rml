@@ -15,6 +15,8 @@ pub mod login;
 pub mod modloaders;
 #[cfg(feature = "modrinth")]
 pub mod modrinth;
+#[cfg(all(feature = "instances", feature = "modrinth"))]
+pub mod plan;
 #[cfg(feature = "profiles")]
 pub mod profiles;
 #[cfg(any(
@@ -23,7 +25,8 @@ pub mod profiles;
     feature = "resman-shaders",
     feature = "resman-worlds",
     feature = "resman-screenshots",
-    feature = "resman-servers"
+    feature = "resman-servers",
+    feature = "resman-plugins"
 ))]
 pub mod resman;
 pub mod run;
@@ -44,7 +47,8 @@ use modrinth::ModrinthArgs;
     feature = "resman-shaders",
     feature = "resman-worlds",
     feature = "resman-screenshots",
-    feature = "resman-servers"
+    feature = "resman-servers",
+    feature = "resman-plugins"
 ))]
 use resman::ResmanArgs;
 use run::RunArgs;
@@ -115,7 +119,8 @@ pub enum Commands {
         feature = "resman-shaders",
         feature = "resman-worlds",
         feature = "resman-screenshots",
-        feature = "resman-servers"
+        feature = "resman-servers",
+        feature = "resman-plugins"
     ))]
     /// Manage mods, resource packs, shaders, worlds, screenshots and servers
     Resman(ResmanArgs),

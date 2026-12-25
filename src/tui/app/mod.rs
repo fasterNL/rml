@@ -278,6 +278,11 @@ impl App {
         if self.job.is_none() && self.fetching.is_none() {
             self.info("");
         }
+        // Choosing an instance ends searching for a server
+        #[cfg(feature = "server")]
+        if matches!(screen, Screen::Library | Screen::Content) {
+            self.search.server = None;
+        }
         match screen {
             Screen::Library => Vec::new(),
             Screen::Content => self.load_content(),
@@ -299,6 +304,7 @@ impl App {
         {
             effects.extend(self.list_servers());
             effects.extend(self.read_world());
+            effects.extend(self.read_content());
         }
         effects.extend(match self.screen {
             Screen::Versions => self.reload_versions(),
@@ -422,7 +428,21 @@ impl App {
         let on_worlds = self.kind.is_worlds();
         let same = |t: &Target| self.content_of.as_ref().is_some_and(|c| c.0 == *t);
         let row = row.filter(|_| target.is_some_and(same));
+        #[cfg(feature = "server")]
+        let content_server = match self.screen {
+            Screen::Hosting => self.server().and_then(|r| {
+                let kind = hosting::content_of_core(r.core)?;
+                Some((r.name.clone(), kind))
+            }),
+            Screen::Modrinth => self.search.server.as_ref().map(|s| {
+                let kind = s.core.content_dir().unwrap_or_default();
+                (s.name.clone(), kind)
+            }),
+            _ => None,
+        };
         Context {
+            #[cfg(feature = "server")]
+            content_server,
             #[cfg(feature = "server")]
             server: self.server().map(|r| r.name.clone()),
             #[cfg(feature = "server")]
@@ -582,6 +602,10 @@ impl App {
     /// What the keys do that a screen has no use for.
     fn other_key(&mut self, code: KeyCode) -> Vec<Effect> {
         if code == KeyCode::Esc {
+            #[cfg(feature = "server")]
+            {
+                self.search.server = None;
+            }
             self.screen = Screen::Library;
         }
         Vec::new()

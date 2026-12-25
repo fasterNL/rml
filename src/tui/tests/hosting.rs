@@ -96,6 +96,7 @@ pub(super) fn states() -> Vec<(&'static str, App)> {
     press(&mut lists, KeyCode::Enter);
     let world = world(ServerState::Stopped);
     vec![
+        ("server plugins", with_plugins()),
         ("player menu", lists),
         ("world", world),
         ("no servers", empty),
@@ -692,4 +693,63 @@ fn a_running_server_and_vanilla_offer_no_list() {
     assert!(effects.is_empty());
     let shown = text(&mut app, 80, 24);
     assert!(shown.contains("choose a core first"), "{shown}");
+}
+
+/// On the tab of the plugins of a Paper server, with one plugin.
+fn with_plugins() -> App {
+    let mut my = row("my", ServerState::Stopped);
+    my.core = ServerCore::Paper;
+    let mut app = hosting(vec![my], &[]);
+    for _ in 0..3 {
+        press(&mut app, KeyCode::Char('l'));
+    }
+    let plugin = ContentRow {
+        path: "/servers/my/plugins/Tool.jar".into(),
+        file: "Tool.jar".into(),
+        name: "Tool".into(),
+        enabled: true,
+        ..Default::default()
+    };
+    reply(&mut app, HostReply::Content("my".into(), Ok(vec![plugin])));
+    app
+}
+
+#[test]
+#[cfg(feature = "resman-plugins")]
+fn the_plugins_of_a_server_are_changed_and_searched_for() {
+    let mut app = with_plugins();
+    assert_eq!(app.hosting.tab, HostTab::Content);
+    assert!(text(&mut app, 100, 30).contains("Plugins"));
+    press(&mut app, KeyCode::Enter);
+    let effects = press(&mut app, KeyCode::Char(' '));
+    assert!(
+        matches!(&effects[..], [Effect::Host(HostEffect::ToggleContent(name, _))] if name == "my"),
+        "{effects:?}"
+    );
+    app.on_reply(Reply::JobDone(Ok("disabled Tool.jar".into())));
+    press(&mut app, KeyCode::Char('d'));
+    assert!(matches!(app.overlay, Overlay::Confirm { .. }));
+    press(&mut app, KeyCode::Char('n'));
+    let effects = press(&mut app, KeyCode::Char('u'));
+    assert!(
+        matches!(&effects[..], [Effect::Host(HostEffect::PlanUpgrade(_, name))] if name == "my"),
+        "{effects:?}"
+    );
+    press(&mut app, KeyCode::Esc);
+
+    press(&mut app, KeyCode::Char('a'));
+    assert_eq!(app.screen, Screen::Modrinth);
+    assert_eq!(app.search.filters.kind, "plugin");
+    assert_eq!(app.search.filters.loader, "paper spigot bukkit");
+    assert_eq!(app.search.filters.game_version, "1.21.1");
+    assert!(text(&mut app, 100, 30).contains("server my"));
+    assert_eq!(app.context().content_server, Some(("my".into(), "plugins")));
+
+    // Another screen and the selection counts again
+    press(&mut app, KeyCode::Esc);
+    press(&mut app, KeyCode::Esc);
+    press(&mut app, KeyCode::Char('1'));
+    press(&mut app, KeyCode::Char('3'));
+    assert_eq!(app.search.server, None);
+    assert_eq!(app.search.filters.loader, "fabric");
 }

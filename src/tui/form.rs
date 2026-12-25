@@ -250,6 +250,9 @@ pub struct Context {
     /// The selected server of one's own.
     #[cfg(feature = "server")]
     pub server: Option<String>,
+    /// The server whose mods or plugins are looked at, and which of the two.
+    #[cfg(feature = "server")]
+    pub content_server: Option<(String, &'static str)>,
     /// The icon chosen for it.
     #[cfg(feature = "server")]
     pub server_icon: Option<String>,
@@ -498,6 +501,8 @@ impl Form {
         match path[..] {
             // These make something new
             ["instance", "create" | "import" | "install"] | [] => {}
+            #[cfg(feature = "server")]
+            ["server", "install"] => {}
             ["instance", ..] => wanted.extend([("name", instance), ("src", instance)]),
             ["modrinth", ..] => wanted.extend([
                 ("id_or_slug", context.project.as_deref()),
@@ -547,6 +552,24 @@ impl Form {
                 {
                     wanted.push(("game_path", dir));
                 }
+            }
+        }
+        // First, so that what it excludes is left out
+        #[cfg(feature = "server")]
+        {
+            let chosen = context.content_server.as_ref();
+            let server = match path[..] {
+                ["modrinth", "install" | "install-version"] => chosen.map(|c| &c.0),
+                ["resman", "mods", ..] => chosen.filter(|c| c.1 == "mods").map(|c| &c.0),
+                ["resman", "plugins", ..] => chosen
+                    .filter(|c| c.1 == "plugins")
+                    .map(|c| &c.0)
+                    .or(context.server.as_ref()),
+                _ => None,
+            };
+            if let Some(server) = server {
+                wanted.retain(|(id, _)| !matches!(*id, "instance" | "instance_name"));
+                wanted.insert(0, ("server", Some(server)));
             }
         }
         let edits = path == ["instance", "edit"] && instance.is_some();
@@ -978,7 +1001,7 @@ impl Form {
             ["login", "ms", "logout"] => false,
             ["login", ..] => true,
             ["ely", "session", "set" | "import"] => true,
-            ["server", "create" | "console"] => true,
+            ["server", "create" | "console" | "install"] => true,
             _ => false,
         }
     }
@@ -986,11 +1009,13 @@ impl Form {
     /// What to ask before running, for a command that loses something. A command
     /// that would ask by itself is then told not to.
     pub fn confirm(&mut self) -> Option<Vec<String>> {
-        let asks = self
-            .position("yes")
-            .filter(|&at| asks_itself(&self.spec.fields[at]));
+        // `modrinth install` asks only about a server
+        let yes = self.position("yes").filter(|_| {
+            self.spec.path.first().is_none_or(|p| p != "modrinth") || self.value("server").is_some()
+        });
+        let asks = yes.filter(|&at| asks_itself(&self.spec.fields[at]));
         let last = self.spec.path.last().map(String::as_str).unwrap_or("");
-        let preview = self.position("yes").is_some() && asks.is_none() && !self.flag("yes");
+        let preview = yes.is_some() && asks.is_none() && !self.flag("yes");
         let harmless = ["check", "dry_run"].iter().any(|id| self.flag(id));
         if preview || harmless {
             return None;

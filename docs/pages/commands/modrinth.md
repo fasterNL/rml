@@ -116,6 +116,7 @@ Install options (shared):
 |---|---|
 | `--game-path <DIR>` | Game directory (global). |
 | `--install-dir <DIR>` | Explicit target directory; wins over `--game-path` auto-resolution. |
+| `--server <NAME>` | One of your own [servers](server.md#mods-and-plugins): directory, version and loader are its own, dependencies are included. Shows the plan and asks; `--yes` does not, `--allow-incompatible` goes on despite problems. For `install` and `install-version` |
 | `--mc <VERSION>` | Minecraft version filter. |
 | `--loader <LOADER>` | Loader filter. |
 | `--version-type <TYPE>` | `release`, `beta`, `alpha`. |

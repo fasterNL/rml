@@ -63,6 +63,7 @@ nav:
       - modrinth: pages/commands/modrinth.md
       - resman:
           - mods: pages/commands/resman/mods.md
+          - plugins: pages/commands/resman/plugins.md
           - worlds: pages/commands/resman/worlds.md
           - resourcepacks: pages/commands/resman/resourcepacks.md
           - shaders: pages/commands/resman/shaders.md

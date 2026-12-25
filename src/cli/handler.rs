@@ -17,7 +17,8 @@ use crate::cli::commands::modrinth::ModrinthCommands;
     feature = "resman-shaders",
     feature = "resman-worlds",
     feature = "resman-screenshots",
-    feature = "resman-servers"
+    feature = "resman-servers",
+    feature = "resman-plugins"
 ))]
 use crate::cli::commands::resman::ResmanCommands;
 #[cfg(feature = "resman-mods")]
@@ -163,18 +164,23 @@ pub async fn handle_cli() -> bool {
                 feature = "resman-shaders",
                 feature = "resman-worlds",
                 feature = "resman-screenshots",
-                feature = "resman-servers"
+                feature = "resman-servers",
+                feature = "resman-plugins"
             ))]
             Commands::Resman(r) => match r.subcommand {
                 #[cfg(feature = "resman-mods")]
                 ResmanCommands::Mods(m) => match m.subcommand {
-                    ModsCommands::Remove(a) => commands::resman::manage::remove(a, ".jar"),
+                    ModsCommands::Remove(a) => commands::resman::mods::remove(a),
                     #[cfg(feature = "modrinth")]
                     ModsCommands::Update(a) => commands::resman::manage::update(a, ".jar").await,
                     ModsCommands::List(a) => {
                         commands::resman::mods::list::handler(a).await;
                     }
-                    #[cfg(all(feature = "instances", feature = "modrinth"))]
+                    #[cfg(all(
+                        feature = "instances",
+                        feature = "modrinth",
+                        not(feature = "server")
+                    ))]
                     ModsCommands::Upgrade(a) => {
                         commands::resman::upgrade::handle(
                             a,
@@ -182,6 +188,8 @@ pub async fn handle_cli() -> bool {
                         )
                         .await;
                     }
+                    #[cfg(all(feature = "modrinth", feature = "server"))]
+                    ModsCommands::Upgrade(a) => commands::resman::upgrade::mods(a).await,
                     ModsCommands::Info(a) => {
                         commands::resman::mods::info::handler(a).await;
                     }
@@ -205,6 +213,8 @@ pub async fn handle_cli() -> bool {
                         );
                     }
                 },
+                #[cfg(feature = "resman-plugins")]
+                ResmanCommands::Plugins(p) => commands::resman::plugins::handle(p.subcommand).await,
                 #[cfg(feature = "resman-resourcepacks")]
                 ResmanCommands::Resourcepacks(rp) => match rp.subcommand {
                     ResourcepacksCommands::Enable(a) => {

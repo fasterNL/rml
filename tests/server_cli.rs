@@ -28,6 +28,7 @@ const TESTS: &[(&str, fn())] = &[
     ("the_version_is_changed", the_version_is_changed),
     ("server_icons_are_chosen", icons_are_chosen),
     ("server_cores_are_chosen", cores_are_chosen),
+    ("server_content_is_managed", content_is_managed),
 ];
 
 fn main() {
@@ -678,4 +679,64 @@ fn cores_are_chosen() {
     home.run(&["start", "my"], 0);
     let refused = home.run(&["edit", "my", "--core", "paper"], 1);
     assert!(text(&refused.stderr).contains("already running"));
+}
+
+/// `rml resman`, `rml modrinth` and `rml server install`, without the network.
+fn content_is_managed() {
+    let home = Home::new();
+    home.create();
+    let rml = |args: &[&str], code: i32| {
+        let mut command = home.command(&[]);
+        let envs: Vec<_> = command
+            .get_envs()
+            .filter_map(|(key, value)| Some((key.to_owned(), value?.to_owned())))
+            .collect();
+        command = Command::new(env!("CARGO_BIN_EXE_rml"));
+        command.current_dir(home.root.path()).envs(envs).args(args);
+        let output = command.stdin(Stdio::null()).output().unwrap();
+        assert_eq!(output.status.code(), Some(code), "{args:?} {output:?}");
+        text(&output.stdout) + &text(&output.stderr)
+    };
+    let refused = rml(&["resman", "plugins", "list", "--server", "my"], 1);
+    assert!(refused.contains("choose a core first"), "{refused}");
+
+    let file = home.path("own servers/my/rml-server.json");
+    let mut config: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    config["core"] = "paper".into();
+    std::fs::write(&file, config.to_string()).unwrap();
+    let refused = rml(&["resman", "mods", "list", "--server", "my"], 1);
+    assert!(refused.contains("not mods"), "{refused}");
+
+    let plugins = home.path("own servers/my/plugins");
+    std::fs::create_dir_all(&plugins).unwrap();
+    std::fs::write(plugins.join("Tool.jar"), "not a zip").unwrap();
+    assert!(rml(&["resman", "plugins", "list", "--server", "my"], 0).contains("Tool.jar"));
+    rml(
+        &["resman", "plugins", "disable", "tool", "--server", "my"],
+        0,
+    );
+    assert!(plugins.join("Tool.jar.disabled").is_file());
+    let info = rml(&["resman", "plugins", "info", "Tool", "--server", "my"], 0);
+    assert!(info.contains("state: disabled"), "{info}");
+    rml(
+        &["resman", "plugins", "toggle", "Tool.jar", "--server", "my"],
+        0,
+    );
+    rml(
+        &["resman", "plugins", "remove", "Tool", "--server", "my"],
+        0,
+    );
+    assert!(!plugins.join("Tool.jar").exists());
+
+    let clash = [
+        "modrinth", "install", "x", "--server", "my", "--loader", "paper",
+    ];
+    assert!(rml(&clash, 2).contains("--loader"));
+    rml(&["modrinth", "install", "x", "--yes"], 2);
+
+    std::fs::write(home.path("bad.mrpack"), "not a zip").unwrap();
+    let install = ["server", "install", "bad.mrpack", "--name", "pack"];
+    assert!(rml(&install, 1).contains("--accept-eula"));
+    rml(&[&install[..], &["--accept-eula"]].concat(), 1);
+    assert!(!home.path("own servers/pack").exists());
 }

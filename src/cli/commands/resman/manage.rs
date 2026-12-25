@@ -14,6 +14,13 @@ pub struct RemoveArgs {
     json: bool,
 }
 
+impl RemoveArgs {
+    #[cfg(feature = "resman-mods")]
+    pub fn new(file: PathBuf, json: bool) -> Self {
+        Self { file, json }
+    }
+}
+
 fn local_file(file: PathBuf, extension: &str) -> PathBuf {
     let file = musutils::fs::expand(file);
     if !file.is_file()

@@ -16,6 +16,15 @@ pub struct ToggleArgs {
     pub game_path: Option<PathBuf>,
     #[arg(long, help = "Directory to scan for mods")]
     pub dir: Option<PathBuf>,
+    #[cfg(feature = "server")]
+    #[arg(
+        long,
+        value_name = "NAME",
+        conflicts_with_all = ["game_path", "dir", "file"],
+        help = "A server of yours",
+        add = clap_complete::engine::ArgValueCompleter::new(crate::cli::completion::own_servers)
+    )]
+    pub server: Option<String>,
     #[arg(short = 'j', long, help = "Print results as JSON")]
     pub json: bool,
 }
@@ -27,6 +36,11 @@ pub enum Action {
 }
 
 pub fn handler(args: ToggleArgs, action: Action) {
+    #[cfg(feature = "server")]
+    let done = args.server.as_deref().map(|server| {
+        super::super::server_content(server, "mods").unwrap_or_else(|e| crate::cli::fail(e));
+        super::super::server_change(server)
+    });
     let target = match resolve_target(&args) {
         Ok(p) => p,
         Err(e) => {
@@ -60,6 +74,10 @@ pub fn handler(args: ToggleArgs, action: Action) {
         }
         Err(e) => crate::cli::fail(e),
     }
+    #[cfg(feature = "server")]
+    if let Some(done) = done {
+        done();
+    }
 }
 
 fn resolve_target(args: &ToggleArgs) -> Result<PathBuf, String> {
@@ -68,6 +86,10 @@ fn resolve_target(args: &ToggleArgs) -> Result<PathBuf, String> {
             return Err("mod file not found".into());
         }
         return Ok(f.clone());
+    }
+    #[cfg(feature = "server")]
+    if let (Some(server), Some(id)) = (&args.server, &args.id) {
+        return super::find(&super::super::server_content(server, "mods")?, id);
     }
     let dir = match &args.dir {
         Some(d) => musutils::fs::expand(d),

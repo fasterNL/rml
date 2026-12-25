@@ -169,10 +169,10 @@ pub async fn apply(
 
 const INSTALL: &str = "Install mod";
 
-fn plan_view(title: &str, plan: UpgradePlan) -> PlanView {
+pub(super) fn plan_view(title: &str, plan: UpgradePlan) -> PlanView {
     let mut lines = vec![format!("{}: {}", plan.instance, plan.target())];
     // A chosen version may be older
-    let word = if title == INSTALL {
+    let word = if title.starts_with("Install") {
         "replace"
     } else {
         "upgrade"
@@ -217,6 +217,7 @@ fn plan_view(title: &str, plan: UpgradePlan) -> PlanView {
         page: Page::new(title, lines.iter().map(|line| clean(line)).collect()),
         empty,
         blocked,
+        server: false,
         plan: Some(Arc::new(plan)),
     }
 }

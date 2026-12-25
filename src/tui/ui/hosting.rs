@@ -9,7 +9,7 @@ use rmlib::extra::server::ServerState;
 
 use rmlib::extra::server::PlayerList;
 
-use super::super::app::{HostRow, HostTab, PlayerRow, PropRow, WorldRow};
+use super::super::app::{ContentRow, HostRow, HostTab, PlayerRow, PropRow, WorldRow};
 use super::Ui;
 use super::theme::Tone;
 use super::widgets::{Card, cut, split_top, width, wrap};
@@ -62,8 +62,10 @@ impl Ui<'_> {
             return;
         }
         let tab = self.app.hosting.tab;
-        let names = HostTab::ALL.map(HostTab::title);
-        let at = HostTab::ALL.iter().position(|t| *t == tab).unwrap_or(0);
+        let core = self.app.server().map(|r| r.core).unwrap_or_default();
+        let tabs = HostTab::of(core);
+        let names: Vec<&str> = tabs.iter().map(|t| t.title(core)).collect();
+        let at = tabs.iter().position(|t| *t == tab).unwrap_or(0);
         let title = self.tabs(&names, at, right.width);
         let mut block = self.block(title);
         if self.app.hosting.focus {
@@ -91,6 +93,7 @@ impl Ui<'_> {
             HostTab::Players => self.server_players(frame, inner, row),
             HostTab::Settings => self.server_settings(frame, inner, row),
             HostTab::World => self.server_world(frame, inner),
+            HostTab::Content => self.server_content(frame, inner, row),
         }
     }
 
@@ -274,6 +277,40 @@ impl Ui<'_> {
                 None => "Backups",
             },
         );
+    }
+
+    fn server_content(&self, frame: &mut Frame, area: Rect, row: &HostRow) {
+        let list = &self.app.hosting.content;
+        let what = HostTab::Content.title(row.core).to_lowercase();
+        let head = format!("No {what}");
+        let hint = "a or Enter searches Modrinth for this server";
+        if self.nothing(frame, area, list, &head, hint) {
+            return;
+        }
+        self.cards(frame, area, list, |item: &ContentRow| Card {
+            title: if item.name.is_empty() {
+                item.file.clone()
+            } else {
+                item.name.clone()
+            },
+            note: item.version.clone(),
+            right: (!item.enabled)
+                .then(|| self.theme.badge("off", Tone::Quiet))
+                .into_iter()
+                .collect(),
+            sub: if item.about.is_empty() {
+                item.file.clone()
+            } else {
+                item.about.clone()
+            },
+            off: !item.enabled,
+            mark: Some(if item.enabled {
+                ("●", Tone::Accent)
+            } else {
+                ("○", Tone::Quiet)
+            }),
+            ..Card::default()
+        });
     }
 
     fn server_settings(&self, frame: &mut Frame, area: Rect, row: &HostRow) {
