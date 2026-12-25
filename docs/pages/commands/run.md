@@ -422,6 +422,12 @@ Paths may start with `~` or be relative to the current directory. Nothing is ins
 
 For an instance its own version is installed as usual, then the given files are used for this launch; the Java follows the given JSON. They are not saved, neither by the instance nor by `--instance-output`.
 
+## Log4Shell
+
+Log4j in Minecraft 1.7 to 1.18.1 has a hole that other players can use through the chat (Log4Shell). `rml` closes it at every launch, as for [servers](server.md). 1.7 to 1.16.5 need a small file of Mojang for it, `log_configs/log4j2_*.xml` in the assets directory: [`rml versions install`](versions.md#install) downloads it, or the first launch or `--just-command` if the version was installed before. Without the file, for example with `--offline`, the game does not start.
+
+In 1.7 to 1.11.2 a chat message with `${...}` is then missing from the log; the chat itself shows it.
+
 ## Wrapper and environment
 
 ```sh

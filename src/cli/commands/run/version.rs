@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use musutils::types::Status;
 use rmlib::core::config;
 use rmlib::core::run::{
-    LaunchExtras, LaunchFiles, LaunchOptions, build_command_with, launch_files,
+    LaunchExtras, LaunchFiles, LaunchOptions, build_command_with, launch_files, prepare_log_config,
     run_client_to_log_with, run_client_with, split_args,
 };
 
@@ -457,7 +457,11 @@ async fn do_launch(
     }
 
     if just_command {
-        match build_command_with(&opts, &extras, just_command) {
+        let command = match prepare_log_config(&opts).await {
+            Ok(()) => build_command_with(&opts, &extras, just_command),
+            Err(e) => Err(e),
+        };
+        match command {
             Ok(command) => println!("{command}"),
             Err(e) => {
                 eprintln!("{}: {}", Status::Err.as_colored_str(), e);
