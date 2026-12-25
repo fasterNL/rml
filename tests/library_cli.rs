@@ -116,7 +116,7 @@ fn add_copies_files_and_shaders_remove_deletes_one() {
     assert!(!shader.exists());
 }
 
-#[cfg(feature = "modrinth")]
+#[cfg(all(feature = "modrinth", feature = "resman-mods"))]
 #[test]
 fn check_upgrades_shows_the_error_beside_the_name() {
     let home = Home::new();
@@ -208,7 +208,7 @@ fn versions_install_counts_the_bytes_for_the_tui() {
     assert!(shown.contains("downloaded 0.0 of 0.0 MiB"), "{shown}");
 }
 
-#[cfg(feature = "modrinth")]
+#[cfg(all(feature = "modrinth", feature = "resman-mods"))]
 #[test]
 fn modrinth_install_into_an_instance_is_planned() {
     let home = Home::new();

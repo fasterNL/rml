@@ -1,12 +1,29 @@
 //! An upgrade or installation as it is shown, and applied to a server.
 
+#[cfg(any(
+    feature = "resman-mods",
+    feature = "resman-resourcepacks",
+    feature = "resman-shaders"
+))]
 use std::io::IsTerminal;
 
 use musutils::types::Status;
-use rmlib::extra::instances::{Instances, UpgradeEvent, UpgradePlan};
+use rmlib::extra::instances::UpgradePlan;
+#[cfg(any(
+    feature = "resman-mods",
+    feature = "resman-resourcepacks",
+    feature = "resman-shaders"
+))]
+use rmlib::extra::instances::{Instances, UpgradeEvent};
 use serde_json::json;
 
-use crate::cli::commands::instance::snapshot::{confirm, report};
+use crate::cli::commands::instance::snapshot::confirm;
+#[cfg(any(
+    feature = "resman-mods",
+    feature = "resman-resourcepacks",
+    feature = "resman-shaders"
+))]
+use crate::cli::commands::instance::snapshot::report;
 
 pub fn lines(plan: &UpgradePlan) -> Vec<String> {
     let mut out = vec![plan.target()];
@@ -75,6 +92,11 @@ pub struct Answers {
     pub json: bool,
 }
 
+#[cfg(any(
+    feature = "resman-mods",
+    feature = "resman-resourcepacks",
+    feature = "resman-shaders"
+))]
 /// Shows the plan of an instance, asks and applies it, keeping a snapshot.
 pub async fn apply_to_instance(instances: &Instances, plan: UpgradePlan, answers: Answers) {
     if stop_or_ask(&plan, &answers) {

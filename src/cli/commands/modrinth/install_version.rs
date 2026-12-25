@@ -14,7 +14,7 @@ pub struct InstallVersionArgs {
 }
 
 pub async fn handler(args: InstallVersionArgs, json: bool) {
-    #[cfg(feature = "instances")]
+    #[cfg(all(feature = "instances", feature = "resman-mods"))]
     if let Some(instance) = &args.flags.instance {
         let wanted = super::Wanted::Version(&args.version_id);
         return super::into_instance(&args.flags, instance, wanted, json).await;

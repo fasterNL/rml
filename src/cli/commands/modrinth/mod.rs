@@ -77,15 +77,19 @@ pub enum ModrinthCommands {
 
 #[derive(Args, Debug, Default)]
 #[cfg_attr(
-    all(feature = "instances", feature = "server"),
+    all(feature = "instances", feature = "resman-mods", feature = "server"),
     command(group(clap::ArgGroup::new("planned").args(["instance", "server"])))
 )]
 #[cfg_attr(
-    all(feature = "instances", not(feature = "server")),
+    all(feature = "instances", feature = "resman-mods", not(feature = "server")),
     command(group(clap::ArgGroup::new("planned").args(["instance"])))
 )]
+#[cfg_attr(
+    all(feature = "server", not(feature = "resman-mods")),
+    command(group(clap::ArgGroup::new("planned").args(["server"])))
+)]
 pub struct InstallFlags {
-    #[cfg(feature = "instances")]
+    #[cfg(all(feature = "instances", feature = "resman-mods"))]
     #[arg(
         long,
         value_name = "NAME",
@@ -103,7 +107,10 @@ pub struct InstallFlags {
         add = clap_complete::engine::ArgValueCompleter::new(crate::cli::completion::own_servers)
     )]
     pub server: Option<String>,
-    #[cfg(feature = "instances")]
+    #[cfg(any(
+        feature = "server",
+        all(feature = "instances", feature = "resman-mods")
+    ))]
     #[arg(
         short,
         long,
@@ -111,7 +118,10 @@ pub struct InstallFlags {
         help = "With --instance or --server: do not ask for confirmation"
     )]
     pub yes: bool,
-    #[cfg(feature = "instances")]
+    #[cfg(any(
+        feature = "server",
+        all(feature = "instances", feature = "resman-mods")
+    ))]
     #[arg(
         long,
         requires = "planned",
@@ -288,7 +298,7 @@ async fn into_server(flags: &InstallFlags, name: &str, wanted: Wanted<'_>, json:
 }
 
 /// Plans adding mods, or one version of one, to an instance, asks and applies it.
-#[cfg(feature = "instances")]
+#[cfg(all(feature = "instances", feature = "resman-mods"))]
 async fn into_instance(flags: &InstallFlags, name: &str, wanted: Wanted<'_>, json: bool) {
     use crate::cli::commands::instance::{instances, snapshot::report};
     use crate::cli::commands::plan;
@@ -326,7 +336,10 @@ async fn into_instance(flags: &InstallFlags, name: &str, wanted: Wanted<'_>, jso
 }
 
 /// The ids of these projects, given by id or slug.
-#[cfg(feature = "instances")]
+#[cfg(any(
+    feature = "server",
+    all(feature = "instances", feature = "resman-mods")
+))]
 async fn project_ids(targets: &[String]) -> Vec<String> {
     let mut ids = Vec::new();
     for target in targets {
@@ -342,7 +355,10 @@ async fn project_ids(targets: &[String]) -> Vec<String> {
     ids
 }
 
-#[cfg(feature = "instances")]
+#[cfg(any(
+    feature = "server",
+    all(feature = "instances", feature = "resman-mods")
+))]
 enum Wanted<'a> {
     Projects(&'a [String]),
     Version(&'a str),

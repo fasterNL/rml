@@ -14,7 +14,7 @@ pub struct InstallHashArgs {
 }
 
 pub async fn handler(args: InstallHashArgs, json: bool) {
-    #[cfg(feature = "instances")]
+    #[cfg(all(feature = "instances", feature = "resman-mods"))]
     if args.flags.instance.is_some() {
         crate::cli::fail("--instance is for `install` and `install-version` only");
     }

@@ -1,4 +1,12 @@
-#[cfg(feature = "modrinth")]
+#[cfg(all(
+    feature = "modrinth",
+    any(
+        feature = "resman-mods",
+        feature = "resman-resourcepacks",
+        feature = "resman-shaders",
+        feature = "server"
+    )
+))]
 pub mod check_upgrades;
 pub mod clone;
 pub mod create;
@@ -52,7 +60,15 @@ pub enum InstanceCommands {
     #[cfg(feature = "modrinth")]
     /// Bring back files of the modpack that an instance lost
     Repair(pack::RepairArgs),
-    #[cfg(feature = "modrinth")]
+    #[cfg(all(
+        feature = "modrinth",
+        any(
+            feature = "resman-mods",
+            feature = "resman-resourcepacks",
+            feature = "resman-shaders",
+            feature = "server"
+        )
+    ))]
     /// Check every instance for newer mods or packs
     CheckUpgrades(check_upgrades::CheckUpgradesArgs),
     /// Save the mods, settings and packs of an instance
@@ -89,7 +105,15 @@ pub async fn handle(command: InstanceCommands) {
         InstanceCommands::Upgrade(args) => pack::upgrade(args).await,
         #[cfg(feature = "modrinth")]
         InstanceCommands::Repair(args) => pack::repair(args).await,
-        #[cfg(feature = "modrinth")]
+        #[cfg(all(
+            feature = "modrinth",
+            any(
+                feature = "resman-mods",
+                feature = "resman-resourcepacks",
+                feature = "resman-shaders",
+                feature = "server"
+            )
+        ))]
         InstanceCommands::CheckUpgrades(args) => check_upgrades::handle(args).await,
         InstanceCommands::Snapshot(args) => snapshot::create(args),
         InstanceCommands::Snapshots(args) => snapshot::list(args),

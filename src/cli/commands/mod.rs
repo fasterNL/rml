@@ -15,7 +15,16 @@ pub mod login;
 pub mod modloaders;
 #[cfg(feature = "modrinth")]
 pub mod modrinth;
-#[cfg(all(feature = "instances", feature = "modrinth"))]
+#[cfg(all(
+    feature = "instances",
+    feature = "modrinth",
+    any(
+        feature = "resman-mods",
+        feature = "resman-resourcepacks",
+        feature = "resman-shaders",
+        feature = "server"
+    )
+))]
 pub mod plan;
 #[cfg(feature = "profiles")]
 pub mod profiles;

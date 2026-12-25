@@ -3,6 +3,11 @@
 use std::fmt::Display;
 use std::path::{Path, PathBuf};
 
+#[cfg(any(
+    feature = "resman-mods",
+    feature = "resman-resourcepacks",
+    feature = "resman-shaders"
+))]
 use clap::{Args, ValueHint};
 use serde_json::json;
 
