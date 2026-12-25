@@ -302,7 +302,7 @@ impl Ui<'_> {
         let (head, hint) = if self.app.offline {
             (
                 "Offline session",
-                "started with --offline: Modrinth needs the network",
+                "offline mode is on: Modrinth needs the network",
             )
         } else {
             (
@@ -849,6 +849,24 @@ impl Ui<'_> {
                     .into_iter()
                     .map(|line| Line::styled(line, self.theme.dim())),
             );
+            self.details(frame, inner, None, row.about, Vec::new(), body);
+            return;
+        }
+        if matches!(row.key, "offline" | "images") {
+            let mut facts = vec![("Used now", row.effective.clone())];
+            if row.overridden {
+                facts.push(("Stored", row.configured.clone()));
+            }
+            facts.push(("Default", row.default.clone()));
+            let mut body = self.facts(&facts, self.room(inner));
+            let text = if row.overridden {
+                "A flag decides this session; Enter changes what later ones start with."
+            } else {
+                "Enter switches it; it is kept in tui.json."
+            };
+            body.push(Line::default());
+            let note = wrap(text, self.room(inner));
+            body.extend(note.into_iter().map(|l| Line::styled(l, self.theme.dim())));
             self.details(frame, inner, None, row.about, Vec::new(), body);
             return;
         }

@@ -188,7 +188,7 @@ impl App {
     pub(super) fn run_search(&mut self) -> Vec<Effect> {
         self.search.editing = false;
         if self.offline {
-            self.error("this is an offline session (--offline)");
+            self.error("offline mode is on (--offline or Settings)");
             return Vec::new();
         }
         self.info("searching Modrinth (Esc cancels)");
@@ -309,7 +309,7 @@ impl App {
     /// Asks for the versions that fit the target, to choose one.
     pub(super) fn install(&mut self, hit: &Hit) -> Vec<Effect> {
         if self.offline {
-            self.error("this is an offline session (--offline)");
+            self.error("offline mode is on (--offline or Settings)");
             return Vec::new();
         }
         #[cfg(feature = "server")]
@@ -351,7 +351,7 @@ impl App {
     /// Shows what a version needs, or the newest one for the target.
     pub(super) fn dependencies(&mut self, hit: &Hit, version: Option<String>) -> Vec<Effect> {
         if self.offline {
-            self.error("this is an offline session (--offline)");
+            self.error("offline mode is on (--offline or Settings)");
             return Vec::new();
         }
         let target = self.target().cloned().unwrap_or_default();

@@ -5,7 +5,7 @@ use rmlib::core::config::{
     path_overrides, set_path,
 };
 
-use super::super::app::{Outcome, SettingRow};
+use super::super::app::{Outcome, SettingRow, Switches};
 use super::super::background::BackgroundEffect;
 use super::super::text::sanitize;
 use super::error;
@@ -52,6 +52,23 @@ pub fn rows() -> Outcome<Vec<SettingRow>> {
             }
         })
         .collect();
+    let stored = stored_switches();
+    for (key, about, on, default) in [
+        ("offline", "Offline mode", stored.offline, "off"),
+        ("images", "Icons and images", !stored.no_images, "on"),
+    ] {
+        let value = if on { "on" } else { "off" };
+        rows.push(SettingRow {
+            key,
+            about,
+            configured: value.into(),
+            effective: value.into(),
+            default: default.into(),
+            overridden: false,
+            exists: true,
+            writable: true,
+        });
+    }
     rows.push(SettingRow {
         key: "theme",
         about: "Launcher theme",
@@ -87,6 +104,33 @@ pub fn set(key: &str, value: Option<&str>) -> Outcome<String> {
         Some(value) => format!("saved {key} = {}", sanitize(&value)),
         None => format!("{key} is the default again"),
     })
+}
+
+/// A file without these keys, or none, leaves both off.
+pub fn switches_of(config: &serde_json::Value) -> Switches {
+    let on = |key: &str| config[key].as_bool().unwrap_or(false);
+    Switches {
+        offline: on("offline"),
+        no_images: on("no_images"),
+    }
+}
+
+pub fn stored_switches() -> Switches {
+    let path = musutils::fs::config::config_path("rml", "tui.json");
+    let config = std::fs::read(path)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok());
+    switches_of(&config.unwrap_or_default())
+}
+
+pub fn save_switch(key: &str, on: bool) -> Outcome<String> {
+    let (stored, value) = match key {
+        "images" => ("no_images", !on),
+        _ => ("offline", on),
+    };
+    update_tui_config(|config| config[stored] = serde_json::json!(value))?;
+    let state = if on { "on" } else { "off" };
+    Ok(format!("{key} saved: {state}"))
 }
 
 pub fn save_theme(name: &str) -> Outcome<String> {

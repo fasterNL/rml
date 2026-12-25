@@ -210,7 +210,7 @@ impl App {
     /// Runs something that downloads.
     fn online(&mut self, args: &[&str]) -> Vec<Effect> {
         if self.offline {
-            self.error("this is an offline session (--offline)");
+            self.error("offline mode is on (--offline or Settings)");
             return Vec::new();
         }
         self.exec(Invocation::new(args.iter().copied()))

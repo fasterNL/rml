@@ -963,3 +963,61 @@ fn modpack_entries_are_in_the_menu_of_instances_that_have_one() {
     press(&mut app, KeyCode::Char('m'));
     assert!(!labels(&app).iter().any(|l| l.ends_with("the modpack")));
 }
+
+#[test]
+fn offline_and_images_are_switched_on_the_settings_screen() {
+    let mut app = app();
+    let effects = press(&mut app, KeyCode::Char('7'));
+    let [Effect::LoadSettings(n)] = effects[..] else {
+        panic!("{effects:?}");
+    };
+    let row = |key, value: &str| SettingRow {
+        key,
+        about: "Switch",
+        configured: value.into(),
+        ..SettingRow::default()
+    };
+    let rows = vec![row("offline", "off"), row("images", "on")];
+    app.on_reply(Reply::Settings(n, Ok(rows)));
+    assert!(matches!(
+        press(&mut app, KeyCode::Enter)[..],
+        [Effect::SaveSwitch("offline", true), Effect::Redraw]
+    ));
+    assert!(app.offline);
+    app.on_reply(Reply::JobDone(Ok(String::new())));
+    press(&mut app, KeyCode::Down);
+    assert!(matches!(
+        press(&mut app, KeyCode::Enter)[..],
+        [Effect::SaveSwitch("images", false), Effect::Redraw]
+    ));
+    assert!(!app.images_shown());
+}
+
+#[test]
+fn flags_win_over_the_stored_switches() {
+    let stored = Switches {
+        offline: true,
+        no_images: false,
+    };
+    let mut app = App::default();
+    app.start(Start {
+        stored,
+        ..Start::default()
+    });
+    assert!(app.offline && app.images_shown());
+    app.start(Start {
+        offline: true,
+        no_images: true,
+        ..Start::default()
+    });
+    assert!(app.offline && !app.images_shown());
+}
+
+#[test]
+fn a_tui_json_without_the_switches_leaves_them_off() {
+    use super::super::tasks::settings::switches_of;
+    let old = serde_json::json!({"theme": "Meadow", "directories": []});
+    assert_eq!(switches_of(&old), Switches::default());
+    let new = serde_json::json!({"offline": true, "no_images": true});
+    assert!(switches_of(&new).offline && switches_of(&new).no_images);
+}

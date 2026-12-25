@@ -104,7 +104,7 @@ fn screen_keys(screen: Screen) -> Keys {
             ("R", "reload"),
         ],
         Screen::Settings => &[
-            ("Enter", "choose theme or effect / change directory"),
+            ("Enter", "choose theme or effect, switch, change directory"),
             ("u", "back to the default"),
             ("w", "keep a directory given for this session"),
             ("R", "reload"),

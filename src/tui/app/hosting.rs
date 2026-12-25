@@ -624,7 +624,7 @@ impl App {
 
     fn upgrade_server(&mut self, name: String) -> Vec<Effect> {
         if self.offline {
-            self.error("this is an offline session (--offline)");
+            self.error("offline mode is on (--offline or Settings)");
             return Vec::new();
         }
         self.fetch("checking for upgrades", |n| {

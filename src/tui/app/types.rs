@@ -779,6 +779,8 @@ pub enum Effect {
     LoadSettings(u64),
     SetPath(&'static str, Option<String>),
     SaveTheme(String),
+    /// The `offline` or `images` row, on or off.
+    SaveSwitch(&'static str, bool),
     SaveBackground(BackgroundEffect),
     LoadLog(u64, PathBuf, LogSource, Option<Stamp>),
     Crash(u64, Target),
