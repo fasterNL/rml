@@ -3,11 +3,13 @@ pub mod backups;
 pub mod list;
 pub mod restore;
 
+use std::cell::Cell;
+use std::io::IsTerminal;
 use std::path::PathBuf;
 
 use clap::{Args, Subcommand};
 use musutils::types::Status;
-use rmlib::extra::resman::worlds::{BackupInfo, Recovery, Worlds};
+use rmlib::extra::resman::worlds::{BackupInfo, Recovery, WorldProgress, Worlds};
 
 #[derive(Args, Debug, Clone)]
 pub struct WorldsArgs {
@@ -114,6 +116,37 @@ pub fn report_recovery(recovery: &Recovery) {
             Status::Inf.for_stderr(),
             recovery.removed.len()
         );
+    }
+}
+
+/// Shows on a terminal how far a backup or a restore is.
+#[derive(Default)]
+pub(crate) struct Percent {
+    shown: Cell<Option<u8>>,
+}
+
+impl Percent {
+    pub(crate) fn of(what: std::fmt::Arguments<'_>) -> Self {
+        // A line of its own: a name can be longer than the terminal is wide
+        if std::io::stderr().is_terminal() {
+            eprintln!("{}: {what}", Status::Task.for_stderr());
+        }
+        Self::default()
+    }
+
+    pub(crate) fn show(&self, progress: WorldProgress) {
+        let percent = Some(progress.percent());
+        if std::io::stderr().is_terminal() && self.shown.replace(percent) != percent {
+            eprint!("\r{:>3}%", progress.percent());
+        }
+    }
+}
+
+impl Drop for Percent {
+    fn drop(&mut self) {
+        if self.shown.take().is_some() {
+            eprintln!();
+        }
     }
 }
 

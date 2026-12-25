@@ -3,6 +3,7 @@ use std::io::{IsTerminal, Write};
 use clap::Args;
 use clap_complete::engine::ArgValueCompleter;
 use musutils::types::Status;
+use rmlib::core::cancellation::CancellationToken;
 use rmlib::extra::resman::worlds::RestoreOptions;
 
 #[derive(Args, Debug, Clone)]
@@ -68,9 +69,13 @@ pub fn handle(args: RestoreArgs) {
         }
         options.replace = true;
     }
-    let restored = worlds
-        .restore(&args.world, &options)
-        .unwrap_or_else(|e| crate::cli::fail(e));
+    let percent = super::Percent::of(format_args!("restoring world '{target}'"));
+    let restored =
+        worlds.restore_with_cancel(&args.world, &options, &CancellationToken::new(), |p| {
+            percent.show(p)
+        });
+    drop(percent);
+    let restored = restored.unwrap_or_else(|e| crate::cli::fail(e));
     if let Some(old) = &restored.replaced {
         println!(
             "{}: the replaced world is backup {}",

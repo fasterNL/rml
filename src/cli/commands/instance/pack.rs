@@ -13,6 +13,8 @@ use rmlib::extra::instances::{
 use super::online;
 use super::snapshot::{ask, report};
 use crate::cli::commands::modrinth::ReleaseType;
+#[cfg(feature = "resman-worlds")]
+use crate::cli::commands::resman::worlds::Percent;
 
 #[derive(Args, Debug)]
 pub struct UpgradeArgs {
@@ -143,6 +145,14 @@ fn recover(instances: &Instances, name: &str) {
         .unwrap_or_else(|e| crate::cli::fail(e));
 }
 
+/// Ends the line, for the next text.
+#[cfg(feature = "resman-worlds")]
+fn end(percent: &std::sync::Mutex<Percent>) {
+    if let Ok(mut percent) = percent.lock() {
+        *percent = Percent::default();
+    }
+}
+
 async fn apply(
     instances: &Instances,
     plan: &PackPlan,
@@ -156,6 +166,8 @@ async fn apply(
     }
     ask("Apply these changes?", yes)?;
     let show_progress = std::io::stderr().is_terminal();
+    #[cfg(feature = "resman-worlds")]
+    let percent = std::sync::Mutex::new(Percent::default());
     let result = instances
         .apply_pack(plan, |event| match event {
             PackEvent::Downloading { done, total } if show_progress => {
@@ -164,13 +176,23 @@ async fn apply(
                     eprintln!();
                 }
             }
+            #[cfg(feature = "resman-worlds")]
+            PackEvent::WorldBackup(progress) => {
+                if let Ok(percent) = percent.lock() {
+                    percent.show(progress);
+                }
+            }
             PackEvent::BackingUpWorld(world) => {
+                #[cfg(feature = "resman-worlds")]
+                end(&percent);
                 eprintln!("{}: backing up world '{world}'", Status::Task.for_stderr());
             }
             PackEvent::Snapshot(event) => report(event),
             _ => {}
         })
         .await;
+    #[cfg(feature = "resman-worlds")]
+    end(&percent);
     let done = result.map_err(|e| e.to_string())?;
     println!(
         "{}: replaced {}, added {}, removed {}{}",

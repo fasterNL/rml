@@ -260,7 +260,10 @@ impl Tasks {
             #[cfg(not(feature = "resman-screenshots"))]
             Effect::OpenPicture(..) | Effect::DeleteScreenshot(..) => {}
             #[cfg(feature = "resman-worlds")]
-            Effect::BackupWorld(dir, world) => self.job(move || content::backup(&dir, &world)),
+            Effect::BackupWorld(dir, world) => {
+                let replies = self.replies.clone();
+                self.job(move || content::backup(&dir, &world, replies))
+            }
             #[cfg(feature = "resman-worlds")]
             Effect::LoadBackups(n, dir, world) => self.read(
                 move |r| Reply::Backups(n, r),
@@ -268,7 +271,8 @@ impl Tasks {
             ),
             #[cfg(feature = "resman-worlds")]
             Effect::RestoreWorld { dir, world, backup } => {
-                self.job(move || content::restore(&dir, &world, backup))
+                let replies = self.replies.clone();
+                self.job(move || content::restore(&dir, &world, backup, replies))
             }
             #[cfg(not(feature = "resman-worlds"))]
             Effect::BackupWorld(..) | Effect::LoadBackups(..) | Effect::RestoreWorld { .. } => {}

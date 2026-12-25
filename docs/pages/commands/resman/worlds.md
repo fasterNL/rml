@@ -33,6 +33,8 @@ An archive is read back and checked before it gets its name. `session.lock` is l
 
 A world open in a running game is refused, as is one that changes during the backup; `--force` backs it up anyway and the copy may be inconsistent. Minecraft versions that do not lock `session.lock` cannot be detected: close the game first.
 
+On a terminal `backup` and `restore` show how far they are in percent.
+
 ## restore
 
 ```sh

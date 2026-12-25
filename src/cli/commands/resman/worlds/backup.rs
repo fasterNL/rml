@@ -1,6 +1,7 @@
 use clap::Args;
 use clap_complete::engine::ArgValueCompleter;
 use musutils::types::Status;
+use rmlib::core::cancellation::CancellationToken;
 use rmlib::extra::resman::worlds::BackupOptions;
 
 #[derive(Args, Debug, Clone)]
@@ -39,7 +40,12 @@ pub fn handle(args: BackupArgs) {
     options.force = args.force;
     let mut failed = false;
     for name in names {
-        match worlds.backup(&name, &options) {
+        let percent = super::Percent::of(format_args!("backing up world '{name}'"));
+        let made = worlds.backup_with_cancel(&name, &options, &CancellationToken::new(), |p| {
+            percent.show(p)
+        });
+        drop(percent);
+        match made {
             Ok(backup) => {
                 for path in &backup.skipped {
                     eprintln!(
