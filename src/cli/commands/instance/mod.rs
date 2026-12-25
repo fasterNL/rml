@@ -8,6 +8,8 @@ pub mod import;
 #[cfg(feature = "modrinth")]
 pub mod install;
 pub mod list;
+#[cfg(feature = "modrinth")]
+pub mod pack;
 pub mod playtime;
 pub mod shortcut;
 pub mod show;
@@ -38,6 +40,12 @@ pub enum InstanceCommands {
     #[cfg(feature = "modrinth")]
     /// Create an instance from a Modrinth .mrpack file
     Install(install::InstallArgs),
+    #[cfg(feature = "modrinth")]
+    /// Bring an instance to another version of its modpack
+    Upgrade(pack::UpgradeArgs),
+    #[cfg(feature = "modrinth")]
+    /// Bring back files of the modpack that an instance lost
+    Repair(pack::RepairArgs),
     /// Save the mods, settings and packs of an instance
     Snapshot(snapshot::SnapshotArgs),
     /// List the snapshots of an instance
@@ -67,6 +75,10 @@ pub async fn handle(command: InstanceCommands) {
         InstanceCommands::Delete(args) => delete::handle(args),
         #[cfg(feature = "modrinth")]
         InstanceCommands::Install(args) => install::handle(args).await,
+        #[cfg(feature = "modrinth")]
+        InstanceCommands::Upgrade(args) => pack::upgrade(args).await,
+        #[cfg(feature = "modrinth")]
+        InstanceCommands::Repair(args) => pack::repair(args).await,
         InstanceCommands::Snapshot(args) => snapshot::create(args),
         InstanceCommands::Snapshots(args) => snapshot::list(args),
         InstanceCommands::SnapshotDelete(args) => snapshot::delete(args),

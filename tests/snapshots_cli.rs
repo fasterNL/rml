@@ -87,6 +87,77 @@ fn snapshot_list_rollback_and_delete() {
     home.run(&["instance", "rollback", "fun", "x"], 2);
 }
 
+#[cfg(all(feature = "modrinth", feature = "resman-worlds"))]
+#[test]
+fn a_modpack_is_upgraded_and_repaired() {
+    use std::io::Write;
+
+    let home = Home::new();
+    let pack = |version: &str| {
+        let path = home.root.path().join(format!("{version}.mrpack"));
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+        let options = zip::write::SimpleFileOptions::default();
+        zip.start_file("modrinth.index.json", options).unwrap();
+        let manifest = serde_json::json!({
+            "name": "Fun", "versionId": version, "files": [],
+            "dependencies": {"minecraft": "1.21.1"},
+        });
+        zip.write_all(manifest.to_string().as_bytes()).unwrap();
+        for name in ["a.txt", "b.txt"] {
+            zip.start_file(format!("overrides/config/{name}"), options)
+                .unwrap();
+            zip.write_all(version.as_bytes()).unwrap();
+        }
+        zip.finish().unwrap();
+        path.to_str().unwrap().to_string()
+    };
+    let (one, two) = (pack("1.0"), pack("2.0"));
+    home.run(&["instance", "install", &one, "--name", "pack"], 0);
+    let dir = home.root.path().join("rml/instances/pack");
+    let read = |name: &str| std::fs::read_to_string(dir.join(name)).unwrap();
+    std::fs::write(dir.join("config/a.txt"), "mine").unwrap();
+    std::fs::create_dir_all(dir.join("saves/w")).unwrap();
+    std::fs::write(dir.join("saves/w/level.dat"), "level").unwrap();
+
+    let upgrade = ["instance", "upgrade", "pack", &two];
+    let with = |more: &[&'static str]| [&upgrade[..], more].concat();
+    let plan = text(&home.run(&with(&["--check"]), 0).stdout);
+    for line in [
+        "Fun 1.0 -> Fun 2.0",
+        "  replace  config/b.txt",
+        "  kept     config/a.txt: changed in the instance",
+    ] {
+        assert!(plan.contains(line), "{plan}");
+    }
+    let refused = home.run(&with(&[]), 1);
+    assert!(text(&refused.stderr).contains("--yes"));
+    assert_eq!(read("config/b.txt"), "1.0");
+
+    let done = home.run(&with(&["--yes"]), 0);
+    assert!(text(&done.stdout).contains("replaced 1, added 0, removed 0"));
+    assert_eq!(
+        (read("config/a.txt"), read("config/b.txt")),
+        ("mine".into(), "2.0".into())
+    );
+    assert!(dir.join("rml-backups/worlds/w").is_dir());
+    home.run(&["instance", "rollback", "pack", "1", "--yes"], 0);
+    home.run(&with(&["--yes", "--take", "config/a.txt"]), 0);
+    assert_eq!(read("config/a.txt"), "2.0");
+    let again = home.run(&with(&["--yes"]), 0);
+    assert!(text(&again.stdout).contains("'pack' has this version already"));
+
+    std::fs::remove_file(dir.join("config/b.txt")).unwrap();
+    let repair = ["instance", "repair", "pack"];
+    let lost = home.run(&repair, 1);
+    assert!(text(&lost.stdout).contains("missing, needs the .mrpack"));
+    assert!(text(&lost.stderr).contains("--pack"));
+    home.run(&["instance", "repair", "pack", "--pack", &one, "-y"], 1);
+    home.run(&["instance", "repair", "pack", "--pack", &two, "-y"], 0);
+    assert_eq!(read("config/b.txt"), "2.0");
+    let error = home.run(&["instance", "repair", "fun"], 1);
+    assert!(text(&error.stderr).contains("not made from one"));
+}
+
 #[cfg(all(feature = "modrinth", feature = "resman-mods", feature = "fabric"))]
 mod upgrade {
     use super::*;
