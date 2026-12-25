@@ -425,6 +425,70 @@ fn shaders_scan_and_toggle() {
     assert!(root.path().join("shader.zip.disabled").exists());
 }
 
+fn powershell_complete(root: &TempDir, index: &str, args: &[&str]) -> String {
+    let output = Command::new(env!("CARGO_BIN_EXE_rml"))
+        .current_dir(root.path())
+        .env("HOME", root.path())
+        .env("USERPROFILE", root.path())
+        .env("XDG_CONFIG_HOME", root.path().join("config"))
+        .env("APPDATA", root.path().join("config"))
+        .env("COMPLETE", "powershell")
+        .env("_CLAP_COMPLETE_INDEX", index)
+        .args(args)
+        .output()
+        .unwrap();
+    String::from_utf8(output.stdout).unwrap()
+}
+
+#[test]
+fn powershell_completes_the_empty_word_after_a_space() {
+    let root = TempDir::new().unwrap();
+    let line = run(&root, &["completions", "powershell"], 0);
+    let line = String::from_utf8(line.stdout).unwrap();
+    assert!(
+        line.starts_with("$env:COMPLETE = 'powershell'; rml |"),
+        "{line}"
+    );
+
+    let script = powershell_complete(&root, "", &[]);
+    assert!(script.contains("-CommandName 'rml'"), "{script}");
+    assert!(
+        script.contains("$env:_CLAP_COMPLETE_INDEX = $index"),
+        "{script}"
+    );
+    // Windows PowerShell 5.1 does not pass an empty argument
+    let after_space = powershell_complete(&root, "2", &["--", "rml", "completions"]);
+    assert!(after_space.starts_with("bash"), "{after_space}");
+    let word = powershell_complete(&root, "1", &["--", "rml", "completions"]);
+    assert!(word.starts_with("completions"), "{word}");
+}
+
+#[cfg(feature = "resman-worlds")]
+#[test]
+fn powershell_completes_the_backups_of_a_world() {
+    let root = TempDir::new().unwrap();
+    std::fs::create_dir_all(root.path().join("saves/w")).unwrap();
+    std::fs::write(root.path().join("saves/w/level.dat"), "level").unwrap();
+    let worlds = ["resman", "worlds"];
+    run(
+        &root,
+        &[&worlds[..], &["backup", "w", "--game-path", "."]].concat(),
+        0,
+    );
+    let restore = [
+        "--",
+        "rml",
+        "resman",
+        "worlds",
+        "restore",
+        "--game-path",
+        ".",
+        "w",
+    ];
+    let backups = powershell_complete(&root, "7", &restore);
+    assert!(backups.starts_with("20"), "{backups}");
+}
+
 #[test]
 fn completions_use_dynamic_shell_integration() {
     let root = TempDir::new().unwrap();

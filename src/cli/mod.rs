@@ -8,6 +8,7 @@ mod handler;
 #[cfg(any(feature = "ely", feature = "gui", feature = "resman-screenshots"))]
 pub(crate) mod opener;
 pub mod pipe;
+pub(crate) mod powershell;
 mod preflight;
 pub(crate) mod text;
 

@@ -162,4 +162,6 @@ pub enum CompletionShell {
     Bash,
     Zsh,
     Fish,
+    #[value(name = "powershell")]
+    PowerShell,
 }

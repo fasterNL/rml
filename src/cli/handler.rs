@@ -78,6 +78,11 @@ pub async fn handle_cli() -> bool {
                 commands::CompletionShell::Fish => {
                     println!("COMPLETE=fish rml | source");
                 }
+                commands::CompletionShell::PowerShell => {
+                    println!(
+                        "$env:COMPLETE = 'powershell'; rml | Out-String | Invoke-Expression; Remove-Item Env:\\COMPLETE"
+                    );
+                }
             },
             Commands::Config { command } => commands::config::handle(command),
             Commands::Java(args) => commands::java::handle(args).await,

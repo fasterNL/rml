@@ -314,8 +314,8 @@ pub fn world_names(current: &OsStr) -> Vec<CompletionCandidate> {
 #[cfg(feature = "resman-worlds")]
 pub fn backup_ids(current: &OsStr) -> Vec<CompletionCandidate> {
     let words = typed_words();
-    // The world, then the id being typed
-    let [world, _, ..] = world_words(&words)[..] else {
+    // The world, then the id being typed; PowerShell leaves out an empty one
+    let [world, ..] = world_words(&words)[..] else {
         return Vec::new();
     };
     let prefix = current.to_string_lossy();

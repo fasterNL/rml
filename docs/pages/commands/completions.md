@@ -34,6 +34,23 @@ Add the output of `rml completions zsh` to `~/.zshrc`:
 source <(COMPLETE=zsh rml)
 ```
 
+## PowerShell
+
+Install the PowerShell integration with:
+
+```powershell
+New-Item -ItemType Directory -Force (Split-Path $PROFILE)
+rml completions powershell | Add-Content $PROFILE
+```
+
+It adds this line to the profile:
+
+```powershell
+$env:COMPLETE = 'powershell'; rml | Out-String | Invoke-Expression; Remove-Item Env:\COMPLETE
+```
+
+By default Windows PowerShell 5.1 does not run the profile, see [execution policies](https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_execution_policies). To try the completion in the open window only, enter the line there.
+
 The `COMPLETE=...` integration runs the installed `rml` binary when the shell
 requests completions. It suggests installed Minecraft version IDs for `run`, `verify`,
 mod loader commands and Modrinth filters; Modrinth loader filters suggest supported
