@@ -340,8 +340,14 @@ impl Ui<'_> {
             );
             note(&lan, self.theme.dim());
         }
-        if row.active() {
-            note("A change needs a restart (r).", self.theme.dim());
+        match &row.waiting {
+            _ if !row.active() => {}
+            None => note("A change needs a restart (r).", self.theme.dim()),
+            Some(keys) if !keys.is_empty() => {
+                let text = format!("Waits for a restart (r): {}.", keys.join(", "));
+                note(&text, self.theme.tone(Tone::Warn));
+            }
+            Some(_) => {}
         }
         let below = u16::try_from(notes.len()).unwrap_or(0);
         let below = below.min(area.height / 2);

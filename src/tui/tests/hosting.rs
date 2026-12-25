@@ -776,3 +776,19 @@ fn the_public_ip_is_asked_by_a_key_and_never_offline() {
     assert!(press(&mut app, KeyCode::Char('i')).is_empty());
     assert!(app.status.error);
 }
+
+#[test]
+fn the_settings_say_what_waits_for_a_restart() {
+    let drawn = |waiting: Option<Vec<String>>| {
+        let mut my = row("my", ServerState::Running);
+        my.waiting = waiting;
+        let mut app = hosting(vec![my], &[]);
+        press(&mut app, KeyCode::Right);
+        press(&mut app, KeyCode::Right);
+        super::draw::text(&mut app, 120, 40)
+    };
+    let changed = drawn(Some(vec!["ram".into(), "motd".into()]));
+    assert!(changed.contains("Waits for a restart (r): ram, motd."));
+    assert!(drawn(None).contains("A change needs a restart"));
+    assert!(!drawn(Some(Vec::new())).contains("restart (r)"));
+}

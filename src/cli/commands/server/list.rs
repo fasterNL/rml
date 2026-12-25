@@ -1,7 +1,7 @@
 use clap::Args;
 use clap_complete::engine::ArgValueCompleter;
 use rmlib::extra::server::{
-    Server, ServerCore, ServerError, ServerState, ServerStatus, Servers, public_ip,
+    PendingRestart, Server, ServerCore, ServerError, ServerState, ServerStatus, Servers, public_ip,
 };
 use std::net::{IpAddr, SocketAddr};
 
@@ -90,6 +90,14 @@ pub fn status(args: StatusArgs) {
     let value = |servers: &Servers, server: &Server, status: &ServerStatus| {
         let mut json = super::json(servers, server, status);
         json["lan_addresses"] = serde_json::json!(server.lan_addresses().unwrap_or_default());
+        json["pending_restart"] = match servers.pending_restart(&server.name) {
+            Ok(PendingRestart::Changes {
+                properties,
+                settings,
+            }) => serde_json::json!({"properties": properties, "settings": settings}),
+            Ok(PendingRestart::Unknown) => "unknown".into(),
+            _ => serde_json::Value::Null,
+        };
         if let Some(ip) = public {
             json["public_address"] = SocketAddr::new(*ip, status.port).to_string().into();
         }
@@ -160,6 +168,20 @@ fn describe(servers: &Servers, server: &Server, status: &ServerStatus, public: O
     if status.state == ServerState::Running {
         let names: Vec<String> = status.players.iter().map(|p| super::shown(p)).collect();
         println!("  players: {} {}", names.len(), names.join(", "));
+    }
+    if let Ok(PendingRestart::Changes {
+        properties,
+        settings,
+    }) = servers.pending_restart(&server.name)
+    {
+        let changed: Vec<String> = settings
+            .iter()
+            .chain(&properties)
+            .map(|key| super::shown(key))
+            .collect();
+        if !changed.is_empty() {
+            println!("  waits for a restart: {}", changed.join(", "));
+        }
     }
     if status.state == ServerState::Orphaned {
         println!(

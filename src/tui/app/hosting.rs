@@ -36,6 +36,8 @@ pub struct HostRow {
     pub port: u16,
     /// Where others on the local network reach it.
     pub lan: Vec<String>,
+    /// What a running server has not taken up yet; `None` if that is not known.
+    pub waiting: Option<Vec<String>>,
     /// How the last run ended.
     pub exit: Option<String>,
     pub eula: bool,

@@ -31,6 +31,7 @@ const TESTS: &[(&str, fn())] = &[
     ("server_content_is_managed", content_is_managed),
     ("server_crash_is_explained", crash_is_explained),
     ("server_addresses_are_shown", addresses_are_shown),
+    ("server_waits_for_a_restart", waits_for_a_restart),
 ];
 
 fn main() {
@@ -700,6 +701,21 @@ fn addresses_are_shown() {
     assert_eq!(status["lan_addresses"][0], lan.as_str());
     let shown = text(&home.run(&["status", "my"], 0).stdout);
     assert!(shown.contains(&lan), "{shown}");
+}
+
+fn waits_for_a_restart() {
+    let home = Home::new();
+    home.create();
+    assert!(home.json(&["status", "my", "--json"])["pending_restart"].is_null());
+    home.run(&["start", "my"], 0);
+    let status = home.json(&["status", "my", "--json"]);
+    assert_eq!(status["pending_restart"]["settings"], serde_json::json!([]));
+    home.run(&["edit", "my", "--ram", "3", "--motd", "new"], 0);
+    let status = home.json(&["status", "my", "--json"]);
+    assert_eq!(status["pending_restart"]["settings"][0], "ram", "{status}");
+    assert_eq!(status["pending_restart"]["properties"][0], "motd");
+    let shown = text(&home.run(&["status", "my"], 0).stdout);
+    assert!(shown.contains("waits for a restart: ram, motd"), "{shown}");
 }
 
 fn crash_is_explained() {

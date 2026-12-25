@@ -9,7 +9,7 @@ use std::time::Duration;
 use rmlib::extra::instances::{UpgradeEvent, UpgradeKind, UpgradePlan};
 use rmlib::extra::modrinth::VersionType;
 use rmlib::extra::server::{
-    PlayerDone, PlayerList, Server, ServerError, Servers, is_secret_property,
+    PendingRestart, PlayerDone, PlayerList, Server, ServerError, Servers, is_secret_property,
 };
 
 use super::super::app::{
@@ -374,6 +374,20 @@ fn row(servers: &Servers, name: &str) -> Result<HostRow, ServerError> {
             .iter()
             .map(ToString::to_string)
             .collect(),
+        waiting: match servers.pending_restart(name) {
+            Ok(PendingRestart::Changes {
+                properties,
+                settings,
+            }) => Some(
+                settings
+                    .iter()
+                    .chain(&properties)
+                    .map(|key| sanitize(key))
+                    .collect(),
+            ),
+            // The general note is shown then
+            _ => None,
+        },
         exit: status.exit.as_deref().map(clean),
         eula: server.eula_accepted()?,
         open: properties.open_to_anyone(),
