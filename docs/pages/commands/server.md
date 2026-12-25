@@ -42,6 +42,7 @@ A server needs the [Minecraft EULA](https://aka.ms/MinecraftEULA) to be accepted
 | `--max-players`, `--gamemode`, `--difficulty`, `--motd` | The common settings of Minecraft |
 | `--seed` | Seed of the world |
 | `--set KEY=VALUE` | Any other property of `server.properties`; may be repeated |
+| `--icon <NAME>` | Icon of the server, see [icon](#icon) |
 
 `rml` does not make tunnels: for players from the internet your router has to forward the port.
 
@@ -70,7 +71,7 @@ rml server status [NAME] [-j]
 rml server list [-j]
 ```
 
-`status` shows the state, address, process, uptime and who is online. States are `stopped`, `starting`, `running`, `stopping`, `crashed` and `orphaned`. `-j, --json` prints `name`, `path`, `config` and `status`.
+`status` shows the state, address, process, uptime and who is online. States are `stopped`, `starting`, `running`, `stopping`, `crashed` and `orphaned`. `-j, --json` prints `name`, `path`, `config` and `status`; `config.icon` is there when an icon is set. `server list --json` shows it too.
 
 ## console, send
 
@@ -91,7 +92,7 @@ The output of the last start is also in `logs/rml-console.log` of the server, an
 rml server edit <NAME> [OPTIONS] [--set KEY=VALUE] [--unset KEY]
 ```
 
-Takes the options of `create`, except the EULA and the seed. `--unset` puts back the default of a property, or of `ram`, `java`, `jvm-args`, `auto-restart` and `backup-before-start`. An unset `server-ip` means every network. Comments and other lines of `server.properties` stay as they are.
+Takes the options of `create`, except the EULA and the seed. `--unset` puts back the default of a property, or of `ram`, `java`, `jvm-args`, `auto-restart`, `backup-before-start` and `icon`. An unset `server-ip` means every network. Comments and other lines of `server.properties` stay as they are.
 
 A running server uses the changes after `rml server restart`.
 
@@ -108,6 +109,24 @@ rml server edit <NAME> --version <VERSION> [--allow-downgrade]
 ```
 
 The server has to be stopped. Its world, if it has one, is backed up first, and `server.jar` and Java of the new version are installed at once; if anything fails, the server stays as it was. A version that did not come out later than the present one needs `--allow-downgrade`: Minecraft cannot read a world of a newer version safely. To go back with the world, restore the backup of `update`.
+
+## icon
+
+```sh
+rml server create my --version 1.21.1 --icon grass
+rml server edit my --icon sword
+rml server edit my --unset icon
+```
+
+`--icon <NAME>` chooses one of the icons in the `icons` directory of the configuration (see [`rml init`](../getting-started/init.md#icons)). An unknown name is an error: nothing is created or saved.
+
+The icon is stored as `icon` in `rml-server.json`, and its picture is copied to `server-icon.png` of the server. Players see it in their server list after a restart. The copy is made only when:
+
+- the picture is 64x64. Otherwise there is a warning and no copy;
+- the icon is not `unknown`, which is never copied. Choosing `unknown` or no icon removes an earlier copy;
+- the `server-icon.png` is not your own: a file that rml did not write is never overwritten or deleted.
+
+Without a chosen icon, `unknown` is shown.
 
 ## players
 
@@ -164,7 +183,7 @@ The screen `Hosting` (`9`, or `rml tui hosting`) lists your servers with their v
 | --- | --- |
 | Console | The output of the running server and a line for commands. Of a stopped one, the end of the last log and how it ended |
 | Players | Who is online, the whitelist, operators and bans |
-| Settings | Address, port, memory and the other settings, then every other line of `server.properties`. `Enter` twice edits one; empty puts the default of the first ones back. Passwords are hidden, also while typed. Another version is asked about first. A running server uses a change after a restart |
+| Settings | Address, port, memory and the other settings, the `Icon` line, then every other line of `server.properties`. `Enter` twice edits one; empty puts the default of the first ones back. The `Icon` line: `Enter` opens the list of icons, and `default (none chosen)` removes the choice. Passwords are hidden, also while typed. Another version is asked about first. A running server uses a change after a restart |
 | World | Backups of the world and data packs |
 
 | Key | Action |

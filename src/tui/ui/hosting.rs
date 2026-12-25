@@ -107,6 +107,7 @@ impl Ui<'_> {
             count => format!("{count} online: {}", row.players.join(", ")),
         };
         Card {
+            icon: row.picture.as_ref(),
             title: row.name.clone(),
             note: row.version.clone(),
             right: vec![badge],

@@ -129,7 +129,11 @@ pub struct CreateArgs {
     pub stored: super::stored::StoredArgs,
 }
 
-pub fn handle(args: CreateArgs) {
+pub fn handle(mut args: CreateArgs) {
+    let icon = args.stored.icon.take();
+    if let Some(icon) = &icon {
+        crate::icons::check(icon);
+    }
     #[cfg(feature = "fabric")]
     let fabric = args.fabric;
     #[cfg(not(feature = "fabric"))]
@@ -179,6 +183,9 @@ pub fn handle(args: CreateArgs) {
         #[cfg(feature = "resman-worlds")]
         if let Some(keep) = args.backup_worlds {
             instances.set_world_backup_keep(&instance.name, Some(keep))?;
+        }
+        if let Some(icon) = &icon {
+            super::set_icon(&instances, &instance.name, Some(icon))?;
         }
         Ok(instance)
     });

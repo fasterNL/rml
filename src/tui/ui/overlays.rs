@@ -5,9 +5,11 @@ use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Clear, Paragraph};
+use rmlib::core::icons;
 
 use super::super::app::{DependencyRow, List, Overlay, Page, ProjectView, Prompt, ReleaseRow, Row};
 use super::super::form::{Field, Form, Kind, Value, secret_from};
+use super::super::images::Source;
 use super::super::text::{Output, clean};
 use super::Ui;
 use super::theme::{Colors, Tone};
@@ -396,6 +398,18 @@ impl Ui<'_> {
             ..area
         };
         let mut lines = help;
+        let mut area = area;
+        let field = form.spec.fields.get(form.at);
+        if field.is_some_and(|f| f.id == "icon") {
+            if form.nothing_to_suggest() {
+                let text = "No icons yet: `rml init` installs the standard ones";
+                let text = wrap(text, usize::from(area.width));
+                lines.truncate(usize::from(area.height).saturating_sub(text.len()));
+                let tone = self.theme.tone(Tone::Warn);
+                lines.extend(text.into_iter().map(|l| Line::styled(l, tone)));
+            }
+            area.height -= self.icon_preview(frame, area, form, lines.len());
+        }
         let (found, chosen) = form.suggestions();
         let height = usize::from(area.height);
         if found.is_empty() {
@@ -434,6 +448,29 @@ impl Ui<'_> {
             }
         }
         frame.render_widget(Paragraph::new(lines), area);
+    }
+
+    /// The icon named in the field, at the bottom of the pane if the list keeps
+    /// enough rows; how many rows it takes.
+    fn icon_preview(&self, frame: &mut Frame, area: Rect, form: &Form, above: usize) -> u16 {
+        /// Rows of the picture with the gap, and the least left for the list.
+        const TAKEN: u16 = 7;
+        const LIST: usize = 5;
+        let name = form.value("icon").unwrap_or_default();
+        let room = usize::from(area.height) >= above + usize::from(TAKEN) + LIST;
+        if !room || area.width < 12 || !icons::is_icon_name(&name) {
+            return 0;
+        }
+        let picture = Rect {
+            y: area.bottom() - (TAKEN - 1),
+            width: 12,
+            height: TAKEN - 1,
+            ..area
+        };
+        let source = Source::File(icons::icons_dir().join(format!("{name}.png")));
+        let shown =
+            self.images.draw(frame, picture, &source) || !self.images.failed(&source, picture);
+        if shown { TAKEN } else { 0 }
     }
 
     fn field_help(&self, form: &Form, field: &Field, room: usize) -> Vec<Line<'static>> {

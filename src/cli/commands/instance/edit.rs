@@ -24,6 +24,7 @@ pub enum Field {
     Assets,
     Libs,
     AuthPath,
+    Icon,
 }
 
 #[derive(Args, Debug)]
@@ -158,7 +159,11 @@ pub struct EditArgs {
     pub unset: Vec<Field>,
 }
 
-pub fn handle(args: EditArgs) {
+pub fn handle(mut args: EditArgs) {
+    let icon = args.stored.icon.take();
+    if let Some(icon) = &icon {
+        crate::icons::check(icon);
+    }
     let instances = super::instances();
     let mut instance = instances
         .get(&args.name)
@@ -174,6 +179,12 @@ pub fn handle(args: EditArgs) {
     let readable = stored.is_ok();
     let stored = stored.unwrap_or_default();
     let mut settings = stored.clone();
+    let chosen = instances.icon(&args.name);
+    // An icon given again is stored again: a shortcut may still have the old one
+    let unset_icon = args.unset.iter().any(|f| matches!(f, Field::Icon));
+    let icon = (icon.map(Some))
+        .or(unset_icon.then_some(None))
+        .filter(|new| new.is_some() || !chosen.is_ok_and(|old| old.is_none()));
     let config = &mut instance.config;
 
     for field in &args.unset {
@@ -196,6 +207,8 @@ pub fn handle(args: EditArgs) {
             Field::Assets => config.assets = None,
             Field::Libs => config.libs = None,
             Field::AuthPath => config.auth_path = None,
+            // Stored apart, below
+            Field::Icon => {}
         }
     }
 
@@ -273,7 +286,7 @@ pub fn handle(args: EditArgs) {
             .apply(&mut Default::default())
             .unwrap_or_else(|e| crate::cli::fail(e));
     }
-    if *config == before && keep == kept && !changed {
+    if *config == before && keep == kept && !changed && icon.is_none() {
         eprintln!("{}: nothing to change", Status::Inf.for_stderr());
         return;
     }
@@ -287,6 +300,11 @@ pub fn handle(args: EditArgs) {
     }
     if keep != kept
         && let Err(e) = instances.set_world_backup_keep(&args.name, keep)
+    {
+        crate::cli::fail(e);
+    }
+    if let Some(icon) = icon
+        && let Err(e) = super::set_icon(&instances, &args.name, icon.as_deref())
     {
         crate::cli::fail(e);
     }

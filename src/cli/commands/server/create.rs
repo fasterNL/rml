@@ -34,7 +34,11 @@ pub struct CreateArgs {
     pub seed: Option<String>,
 }
 
-pub async fn handle(args: CreateArgs) {
+pub async fn handle(mut args: CreateArgs) {
+    let icon = args.settings.icon.take();
+    if let Some(icon) = &icon {
+        crate::icons::check(icon);
+    }
     let servers = super::servers();
     let mut config = ServerConfig::new(args.version_id);
     let mut properties = Properties::new_server();
@@ -55,6 +59,10 @@ pub async fn handle(args: CreateArgs) {
         Ok(()) => super::launch::install(&servers, &server.name).await,
         failed => failed,
     };
+    let installed = installed.and_then(|()| match &icon {
+        Some(icon) => super::set_icon(&servers, &server.name, Some(icon)),
+        None => Ok(()),
+    });
     if let Err(e) = installed {
         // It was never started: there is nothing in it to lose
         let _ = servers.delete(&server.name);

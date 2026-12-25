@@ -7,6 +7,10 @@ rml init
 ```
 Then check your `~/.config` or `%AppData%` directory for rml configuration
 
+# Icons
+
+`rml init` also installs the standard icons into `icons` in the configuration directory (`~/.config/rml/icons`, or `%AppData%\rml\icons` on Windows). It adds the missing ones only: `unknown`, `grass`, `chest`, `sword` and `server`. `rml init --force` rewrites these five and leaves the other files there. Your own icons are PNG files in the same directory; the name of an icon is its file name without `.png`. See [instance](../commands/instance.md#icon) and [server](../commands/server.md#icon).
+
 # paths config
 **by default:**
 ```json

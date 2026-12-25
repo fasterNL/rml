@@ -26,6 +26,7 @@ const TESTS: &[(&str, fn())] = &[
         players_backups_and_data_packs,
     ),
     ("the_version_is_changed", the_version_is_changed),
+    ("server_icons_are_chosen", icons_are_chosen),
 ];
 
 fn main() {
@@ -568,4 +569,48 @@ fn the_version_is_changed() {
     let status = home.json(&["status", "old", "--json"]);
     assert_eq!(status["config"]["version_id"], "older");
     home.run(&["edit", "old", "--allow-downgrade"], 2);
+}
+
+fn icons_are_chosen() {
+    let home = Home::new();
+    let init = Command::new(env!("CARGO_BIN_EXE_rml"))
+        .current_dir(home.root.path())
+        .env("HOME", home.root.path())
+        .env("USERPROFILE", home.root.path())
+        .env("XDG_CONFIG_HOME", home.path("config"))
+        .env("APPDATA", home.path("config"))
+        .env("LOCALAPPDATA", home.path("config"))
+        .arg("init")
+        .output()
+        .unwrap();
+    assert!(init.status.success(), "{init:?}");
+
+    let java = std::env::current_exe().unwrap();
+    let mut create = vec!["create", "my", "--version", "1.20.4", "--accept-eula"];
+    create.extend(["--java", java.to_str().unwrap(), "--icon"]);
+    let failed = home.run(&[&create[..], &["nope"]].concat(), 1);
+    assert!(text(&failed.stderr).contains("no icon \"nope\""));
+    assert!(!home.path("own servers/my").exists());
+
+    home.run(&[&create[..], &["grass"]].concat(), 0);
+    let picture = home.path("own servers/my/server-icon.png");
+    assert!(picture.is_file());
+    let icon = || home.json(&["status", "my", "--json"])["config"]["icon"].clone();
+    assert_eq!(icon(), "grass");
+    assert!(text(&home.run(&["status", "my"], 0).stdout).contains("icon: grass"));
+    assert_eq!(home.json(&["list", "--json"])[0]["config"]["icon"], "grass");
+
+    home.run(&["edit", "my", "--ram=2", "--icon", "nope"], 1);
+    assert!(home.json(&["status", "my", "--json"])["config"]["ram"].is_null());
+    home.run(&["edit", "my", "--icon", "sword"], 0);
+    assert_eq!(icon(), "sword");
+
+    let edited = home.run(&["edit", "my", "--unset", "icon"], 0);
+    assert!(edited.stderr.is_empty(), "{edited:?}");
+    assert!(icon().is_null() && !picture.exists());
+
+    std::fs::write(&picture, "mine").unwrap();
+    let edited = home.run(&["edit", "my", "--icon", "chest"], 0);
+    assert!(text(&edited.stderr).contains("your own file"), "{edited:?}");
+    assert_eq!(std::fs::read(&picture).unwrap(), b"mine");
 }

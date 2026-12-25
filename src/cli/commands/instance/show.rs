@@ -19,6 +19,11 @@ pub fn handle(args: ShowArgs) {
     if let Ok(Some(keep)) = instances.world_backup_keep(&args.name) {
         json["config"]["backup_worlds"] = keep.into();
     }
+    match instances.icon(&args.name) {
+        Ok(Some(icon)) => json["config"]["icon"] = icon.into(),
+        Ok(None) => {}
+        Err(e) => eprintln!("warning: {e}"),
+    }
     match instances.launch_settings(&args.name) {
         Ok(stored) => {
             if let Some(wrapper) = stored.wrapper {

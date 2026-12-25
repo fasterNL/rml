@@ -7,8 +7,17 @@ use rmlib::extra::instances::LaunchSettings;
 use rmlib::extra::profiles::InstanceConfig;
 
 /// Settings that `create` and `edit` only store.
+/// The icon is not part of the configs: the commands take it out first.
 #[derive(Args, Debug)]
 pub struct StoredArgs {
+    #[arg(
+        long,
+        value_name = "NAME",
+        help = "Icon of the instance: a PNG of the icons directory, named without .png",
+        add = ArgValueCompleter::new(crate::cli::completion::icons)
+    )]
+    pub icon: Option<String>,
+
     #[arg(
         short,
         long,

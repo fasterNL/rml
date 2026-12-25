@@ -425,6 +425,8 @@ impl App {
         Context {
             #[cfg(feature = "server")]
             server: self.server().map(|r| r.name.clone()),
+            #[cfg(feature = "server")]
+            server_icon: self.server().and_then(|r| r.icon.clone()),
             instance: self.instance(),
             game_dir: target.map(|t| t.dir.clone()),
             version: match self.screen {
