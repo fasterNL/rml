@@ -79,7 +79,7 @@ impl App {
             .into_iter()
             .filter(|(_, act)| match act {
                 Act::Form(path, _) => Form::of(path).is_some(),
-                Act::Exec(_) | Act::Theme(_) => true,
+                _ => true,
             })
             .map(|(label, act)| MenuItem {
                 label: label.to_string(),

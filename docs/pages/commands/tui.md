@@ -13,7 +13,7 @@ A full-screen interface for everything `rml` does. It needs a terminal on standa
 
 | Option | Meaning |
 | --- | --- |
-| `SCREEN` | Screen to open: `library`, `content`, `modrinth`, `versions`, `accounts`, `logs`, `settings`, `commands` |
+| `SCREEN` | Screen to open: `library`, `content`, `modrinth`, `versions`, `accounts`, `logs`, `settings`, `commands`, `hosting` |
 | `--instance-name`, `--game-path`, `--version-id` | What to select (one of them) |
 | `--query TEXT` | Search for this on the screen, by default on Modrinth |
 | `--offline` | Do not use the network, also when playing |
@@ -34,6 +34,7 @@ A missing `--instances` directory is created after a `y`.
 | Logs (`6`) | `rml-latest.log`, `latest.log`, the newest crash report and the [crash analysis](crash.md) |
 | Settings (`7`) | The directories of `paths.json`, launcher themes and background effects |
 | Commands (`8`) | A form for every command of `rml`, with all its arguments |
+| Hosting (`9`) | [Your own servers](server.md#in-rml-tui): create, start and stop, console, who is online, settings, join |
 
 Parts that this build of `rml` does not have are left out.
 
@@ -96,7 +97,7 @@ The library lists your instances first, those started most often lately on top, 
 
 `n` makes an instance, with every option of [`rml instance create`](instance.md#create).
 
-[Your own servers](server.md) have forms here too: `server create` and `server console` open in a terminal. A server goes on when the interface is closed.
+[Your own servers](server.md#in-rml-tui) have a screen of their own, and their commands have forms here too: `server create` and `server console` open in a terminal. A server goes on when the interface is closed.
 
 Beside the arguments is what the active one means and what it can be: Minecraft and loader versions, saved accounts, Java, memory, worlds, files and directories, tags of ely.by and whatever else the shell would complete. Typing narrows the list; `Tab` and `Shift+Tab` choose from it, and after the last one comes what was typed. Choosing an Ely.by account also turns `--ely` on.
 
@@ -120,7 +121,7 @@ Icons, screenshots and skins need a terminal with 24-bit colour. At the start th
 
 | Key | Action |
 | --- | --- |
-| `1`–`8`, `Tab`, `Shift+Tab` | Switch screen |
+| `1`–`9`, `Tab`, `Shift+Tab` | Switch screen |
 | `j`/`k`, arrows, `PgUp`/`PgDn`, `g`/`G` | Move |
 | `h`/`l`, left, right | Switch the kind shown |
 | `/` | Filter or search |

@@ -4,6 +4,8 @@
 mod accounts;
 mod commands;
 mod content;
+#[cfg(feature = "server")]
+mod hosting;
 mod library;
 pub mod list;
 mod logs;
@@ -24,6 +26,8 @@ use super::form::{Context, Invocation, Spec};
 
 pub use accounts::{AccountTab, Accounts};
 pub use commands::Console;
+#[cfg(feature = "server")]
+pub use hosting::*;
 pub use list::{List, Row};
 pub use logs::Logs;
 pub use modrinth::Search;
@@ -90,6 +94,8 @@ pub struct App {
     pub logs: Logs,
     pub settings: List<SettingRow>,
     pub commands: List<Spec>,
+    #[cfg(feature = "server")]
+    pub hosting: Hosting,
     pub console: Console,
     pub terminal: Option<Terminal>,
     pub status: Status,
@@ -126,6 +132,8 @@ impl Default for App {
             logs: Logs::default(),
             settings: List::default(),
             commands: List::default(),
+            #[cfg(feature = "server")]
+            hosting: Hosting::default(),
             console: Console::default(),
             terminal: None,
             status: Status::default(),
@@ -156,6 +164,8 @@ impl App {
             (None, None) => Screen::Library,
         };
         self.query = start.query;
+        #[cfg(feature = "server")]
+        self.hosting_start();
         if let Some(dir) = start.missing {
             let lines = vec![
                 format!("{} does not exist.", dir.display()),
@@ -233,6 +243,8 @@ impl App {
                 Screen::Content => self.content.loading,
                 Screen::Versions => self.versions.loading(),
                 Screen::Accounts => self.accounts.loading(),
+                #[cfg(feature = "server")]
+                Screen::Hosting => self.hosting.list.loading,
                 _ => false,
             }
     }
@@ -249,6 +261,11 @@ impl App {
                 Screen::Logs => self.logs.editing,
                 Screen::Settings => false,
                 Screen::Commands => self.commands.editing,
+                #[cfg(feature = "server")]
+                Screen::Hosting => {
+                    self.hosting.console.editing
+                        || self.hosting.focus && self.hosting.tab == HostTab::Console
+                }
             },
             Overlay::Prompt { .. } | Overlay::Form(_) | Overlay::Filters(_) => true,
             _ => false,
@@ -270,12 +287,16 @@ impl App {
             Screen::Logs => self.open_logs(),
             Screen::Settings => self.load_settings(),
             Screen::Commands => self.open_commands(),
+            #[cfg(feature = "server")]
+            Screen::Hosting => self.open_hosting(),
         }
     }
 
     /// Reads again what a change may have touched.
     fn reload(&mut self) -> Vec<Effect> {
         let mut effects = vec![self.load_library()];
+        #[cfg(feature = "server")]
+        effects.extend(self.list_servers());
         effects.extend(match self.screen {
             Screen::Versions => self.reload_versions(),
             Screen::Accounts => self.reload_accounts(),
@@ -290,10 +311,13 @@ impl App {
     /// Called a few times a second.
     pub fn tick(&mut self) -> Vec<Effect> {
         self.spinner = self.spinner.wrapping_add(1);
+        let mut effects = Vec::new();
         if self.screen == Screen::Logs && self.logs.follow && !self.logs.loading {
-            return self.load_log();
+            effects = self.load_log();
         }
-        Vec::new()
+        #[cfg(feature = "server")]
+        effects.extend(self.hosting_tick());
+        effects
     }
 
     /// After the game or a command that asks questions ended.
@@ -367,6 +391,11 @@ impl App {
             Effect::Exec(invocation) => self.exec(invocation),
             Effect::Terminal(invocation, name) => self.open_terminal(invocation, name),
             Effect::Quit => vec![Effect::Quit],
+            // These are not jobs: nothing waits for them
+            #[cfg(feature = "server")]
+            Effect::Host(HostEffect::Run(name, action)) => self.run_server(name, action),
+            #[cfg(feature = "server")]
+            Effect::Host(HostEffect::Join(address)) => self.play(false, Some(("server", &address))),
             effect => self.start_job(title.to_lowercase(), effect),
         }
     }
@@ -391,6 +420,8 @@ impl App {
         let same = |t: &Target| self.content_of.as_ref().is_some_and(|c| c.0 == *t);
         let row = row.filter(|_| target.is_some_and(same));
         Context {
+            #[cfg(feature = "server")]
+            server: self.server().map(|r| r.name.clone()),
             instance: self.instance(),
             game_dir: target.map(|t| t.dir.clone()),
             version: match self.screen {
@@ -436,6 +467,12 @@ impl App {
                 Screen::Logs => self.logs.query.insert(text),
                 Screen::Settings => {}
                 Screen::Commands => self.commands.paste(text),
+                #[cfg(feature = "server")]
+                Screen::Hosting if self.hosting.console.editing => {
+                    self.hosting.console.query.insert(text)
+                }
+                #[cfg(feature = "server")]
+                Screen::Hosting => self.hosting.input.insert(text),
             },
             _ => {}
         }
@@ -510,8 +547,10 @@ impl App {
                     self.toggle_background();
                     return Vec::new();
                 }
-                KeyCode::Char(c @ '1'..='8') => {
-                    return self.show(Screen::ALL[c as usize - '1' as usize]);
+                KeyCode::Char(c @ '1'..='9') => {
+                    if let Some(&screen) = Screen::ALL.get(c as usize - '1' as usize) {
+                        return self.show(screen);
+                    }
                 }
                 _ => {}
             }
@@ -525,6 +564,8 @@ impl App {
             Screen::Logs => self.logs_key(key),
             Screen::Settings => self.settings_key(key),
             Screen::Commands => self.commands_key(key),
+            #[cfg(feature = "server")]
+            Screen::Hosting => self.hosting_key(key),
         }
     }
 

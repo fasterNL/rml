@@ -44,6 +44,41 @@ impl Default for Logs {
     }
 }
 
+impl Logs {
+    /// The line that was found and is shown now; why there is none.
+    pub(super) fn find(
+        &mut self,
+        forward: bool,
+        here: bool,
+        page: usize,
+    ) -> Result<Option<usize>, String> {
+        let query = self.query.text().to_lowercase();
+        let len = self.lines.len();
+        if query.is_empty() || len == 0 {
+            return Ok(None);
+        }
+        let from = self.found.unwrap_or(self.top).min(len - 1);
+        let start = usize::from(!here);
+        let found = (start..=len)
+            .map(|step| {
+                let step = step % len;
+                if forward {
+                    (from + step) % len
+                } else {
+                    (from + len - step) % len
+                }
+            })
+            .find(|&i| self.lines[i].to_lowercase().contains(&query));
+        self.found = found;
+        let Some(line) = found else {
+            return Err(format!("'{}' not found", self.query.text()));
+        };
+        self.follow = false;
+        self.top = line.saturating_sub(page / 2);
+        Ok(found)
+    }
+}
+
 impl App {
     pub(super) fn load_log(&mut self) -> Vec<Effect> {
         let Some(dir) = self.logs.target.as_ref().map(|t| t.dir.clone()) else {
@@ -81,34 +116,14 @@ impl App {
 
     /// Moves to the next or previous line with the query; `here` also takes the current one.
     fn find(&mut self, forward: bool, here: bool) {
-        let query = self.logs.query.text().to_lowercase();
-        let len = self.logs.lines.len();
-        if query.is_empty() || len == 0 {
-            return;
-        }
-        let from = self.logs.found.unwrap_or(self.logs.top).min(len - 1);
-        let start = usize::from(!here);
-        let found = (start..=len)
-            .map(|step| {
-                let step = step % len;
-                if forward {
-                    (from + step) % len
-                } else {
-                    (from + len - step) % len
-                }
-            })
-            .find(|&i| self.logs.lines[i].to_lowercase().contains(&query));
-        self.logs.found = found;
-        match found {
-            Some(line) => {
-                self.logs.follow = false;
-                self.logs.top = line.saturating_sub(self.page() / 2);
-                self.info(format!("line {} of {len}", line + 1));
+        let page = self.page();
+        match self.logs.find(forward, here, page) {
+            Ok(Some(line)) => {
+                let text = format!("line {} of {}", line + 1, self.logs.lines.len());
+                self.info(text);
             }
-            None => {
-                let text = format!("'{}' not found", self.logs.query.text());
-                self.error(text);
-            }
+            Ok(None) => {}
+            Err(text) => self.error(text),
         }
     }
 

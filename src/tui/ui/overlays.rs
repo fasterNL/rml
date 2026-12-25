@@ -33,6 +33,15 @@ impl Ui<'_> {
                         "Add a game directory".into(),
                         "It is listed in the library; nothing in it is changed",
                     ),
+                    #[cfg(feature = "server")]
+                    Prompt::Server(name, row) => (
+                        format!("{} of {name}", row.label),
+                        if row.option.is_some() {
+                            "Empty puts the default back; a running server needs a restart"
+                        } else {
+                            "A running server needs a restart"
+                        },
+                    ),
                     Prompt::Setting(key) => (
                         format!("Change {key}"),
                         "The new directory; files are not moved",

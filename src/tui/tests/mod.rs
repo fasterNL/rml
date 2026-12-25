@@ -1,5 +1,7 @@
 mod draw;
 mod forms;
+#[cfg(feature = "server")]
+mod hosting;
 mod images;
 mod keys;
 mod work;

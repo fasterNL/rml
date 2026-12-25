@@ -88,6 +88,10 @@ impl App {
             let name = form.value("name").unwrap_or_default();
             self.wanted = Some(Wanted::Named(TargetKind::Instance, name));
         }
+        #[cfg(feature = "server")]
+        if form.spec.title() == "server create" {
+            self.hosting.wanted = form.value("name");
+        }
         let name = form.spec.title();
         let effect = if invocation.terminal {
             Effect::Terminal(invocation, name)

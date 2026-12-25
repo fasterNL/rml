@@ -8,7 +8,7 @@ use super::super::images::{Images, Source};
 use super::super::ui::{Colors, Theme, cut_text, draw, wrap_text};
 use super::*;
 
-fn frame(app: &mut App, width: u16, height: u16, colors: Colors) -> Buffer {
+pub(super) fn frame(app: &mut App, width: u16, height: u16, colors: Colors) -> Buffer {
     app.size = (width, height);
     let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
     let images = Images::none();
@@ -18,7 +18,7 @@ fn frame(app: &mut App, width: u16, height: u16, colors: Colors) -> Buffer {
     terminal.backend().buffer().clone()
 }
 
-fn text(app: &mut App, width: u16, height: u16) -> String {
+pub(super) fn text(app: &mut App, width: u16, height: u16) -> String {
     frame(app, width, height, Colors::True)
         .content()
         .chunks(usize::from(width).max(1))
@@ -343,6 +343,8 @@ fn states() -> Vec<(&'static str, App)> {
         app.overlay = overlay;
         all.push((name, app));
     }
+    #[cfg(feature = "server")]
+    all.extend(super::hosting::states());
     all
 }
 

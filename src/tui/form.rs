@@ -247,6 +247,9 @@ pub struct Context {
     pub account: Option<(&'static str, String)>,
     /// Settings of the instance by the arguments of `instance edit`.
     pub settings: Vec<(&'static str, String)>,
+    /// The selected server of one's own.
+    #[cfg(feature = "server")]
+    pub server: Option<String>,
 }
 
 /// Arguments of `instance edit` with the word that `--unset` has for them.
@@ -509,6 +512,9 @@ impl Form {
             }
             ["ely", ..] => wanted.push(("id", context.skin.as_deref())),
             ["config", ..] | ["login", ..] => {}
+            ["server", "create"] => {}
+            #[cfg(feature = "server")]
+            ["server", ..] => wanted.push(("name", context.server.as_deref())),
             _ => {
                 if path.get(1) == Some(&"screenshots") {
                     let shot = file.and_then(|f| Path::new(f).file_name()?.to_str());

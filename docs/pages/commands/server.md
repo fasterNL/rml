@@ -100,3 +100,30 @@ rml server delete <NAME> [-y]
 ```
 
 Deletes the directory of the server with its worlds. It asks first; without a terminal pass `-y, --yes`. A running server has to be stopped before.
+
+## In rml tui
+
+The screen `Hosting` (`9`, or `rml tui hosting`) lists your servers with their version, state and players. It is read again about every second; while another screen is open, more rarely, and the line at the top says which servers run.
+
+| Tab | What it shows |
+| --- | --- |
+| Console | The output of the running server and a line for commands. Of a stopped one, the end of the last log and how it ended |
+| Players | Who is online |
+| Settings | Address, port, memory and the other settings, then every other line of `server.properties`. `Enter` twice edits one; empty puts the default of the first ones back. A running server uses a change after a restart |
+
+| Key | Action |
+| --- | --- |
+| `n` | New server: the form of `create`, which runs in a terminal and asks for the EULA |
+| `s` | Start or stop. A server that did not stop, or lost its background process, can be ended by force, after a question |
+| `r` | Restart |
+| `p` | Play the selected instance, version or directory and join. It asks first if that has another Minecraft version than the server |
+| `d` | Delete a stopped server, after a question |
+| `m` | Form of `edit`, the log, `send`, end by force |
+| `h`/`l`, left, right | Console, players, settings |
+| `Enter` | Type a command, or go into the settings; `Esc` leaves |
+| `Up`/`Down` | On the command line: earlier commands |
+| `PgUp`, `PgDn`, `Home`, `End` | Scroll the console |
+| `/` | Search the console: `Enter` and `Up` find older matches, `Down` newer ones |
+
+A server started here goes on when the interface is left, its terminal is closed or `Ctrl+C` is pressed; leaving says so. If the EULA was not accepted yet, starting asks for it.
+
