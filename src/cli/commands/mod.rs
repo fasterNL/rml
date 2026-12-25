@@ -122,6 +122,9 @@ pub enum Commands {
     #[cfg(feature = "tui")]
     /// Do everything here in a full-screen interface
     Tui(crate::tui::args::TuiArgs),
+    #[cfg(feature = "gui")]
+    /// Do everything here in a window
+    Gui(crate::gui::GuiArgs),
     /// Diagnose and optionally repair installed Minecraft files
     Verify(VerifyArgs),
     #[cfg(any(

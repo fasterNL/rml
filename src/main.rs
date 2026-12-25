@@ -2,6 +2,8 @@
 // See LICENSE file for full license text.
 
 mod cli;
+#[cfg(feature = "gui")]
+mod gui;
 mod icons;
 #[cfg(any(feature = "tui", feature = "gui"))]
 mod shared;
