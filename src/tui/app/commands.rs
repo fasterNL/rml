@@ -88,6 +88,11 @@ impl App {
             let name = form.value("name").unwrap_or_default();
             self.wanted = Some(Wanted::Named(TargetKind::Instance, name));
         }
+        // The renamed one stays selected
+        if form.spec.title() == "instance rename" {
+            let name = form.value("new_name").unwrap_or_default();
+            self.wanted = Some(Wanted::Named(TargetKind::Instance, name));
+        }
         #[cfg(feature = "server")]
         if form.spec.title() == "server create" {
             self.hosting.wanted = form.value("name");

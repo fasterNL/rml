@@ -1,7 +1,7 @@
 # instance
 
 ```sh
-rml instance <create|list|show|edit|clone|delete|install|import|export|shortcut|playtime|snapshot|snapshots|snapshot-delete|rollback>
+rml instance <create|list|show|edit|clone|rename|delete|install|import|export|shortcut|playtime|snapshot|snapshots|snapshot-delete|rollback>
 ```
 
 Instances live in `instances_path` (default `~/rml/instances/<NAME>`). The directory is the game directory: worlds, mods and `rml.json` with the settings are inside. Versions, assets, libraries and Java are shared.
@@ -67,6 +67,14 @@ rml instance edit fun --unset icon
 The icon shown is, in this order: the chosen icon, else `icon.png` in the instance directory, else `unknown`. If none exists, there is no picture. The choice is stored as `icon` in `rml.json`.
 
 The `.desktop` [shortcut](shortcuts.md#shortcut) of the instance gets the icon shown, or `applications-games` if there is none. An existing shortcut is refreshed when the icon changes.
+
+## rename
+
+```sh
+rml instance rename <OLD> <NEW>
+```
+
+The instance moves with its worlds, snapshots and playtime; paths of its settings that lead into it and its shortcuts follow. A running game and a taken name are refused.
 
 ## clone, delete
 

@@ -99,6 +99,7 @@ impl App {
         if kind == Some(TargetKind::Instance) {
             items.extend([
                 ("Edit settings", form("instance edit")),
+                ("Rename", form("instance rename")),
                 ("Upgrade mods with options", form("resman mods upgrade")),
                 ("Export as .mrpack", form("instance export")),
                 ("Menu and desktop shortcut", form("instance shortcut")),

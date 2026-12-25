@@ -11,6 +11,7 @@ pub mod list;
 #[cfg(feature = "modrinth")]
 pub mod pack;
 pub mod playtime;
+pub mod rename;
 pub mod shortcut;
 pub mod show;
 pub mod snapshot;
@@ -35,6 +36,8 @@ pub enum InstanceCommands {
     Edit(edit::EditArgs),
     /// Copy an instance with its worlds and mods
     Clone(clone::CloneArgs),
+    /// Give an instance another name
+    Rename(rename::RenameArgs),
     /// Delete an instance and everything in it
     Delete(delete::DeleteArgs),
     #[cfg(feature = "modrinth")]
@@ -72,6 +75,7 @@ pub async fn handle(command: InstanceCommands) {
         InstanceCommands::Show(args) => show::handle(args),
         InstanceCommands::Edit(args) => edit::handle(args),
         InstanceCommands::Clone(args) => clone::handle(args),
+        InstanceCommands::Rename(args) => rename::handle(args),
         InstanceCommands::Delete(args) => delete::handle(args),
         #[cfg(feature = "modrinth")]
         InstanceCommands::Install(args) => install::handle(args).await,
