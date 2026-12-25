@@ -1,6 +1,8 @@
 //! Saved accounts and Ely.by skins.
 
-use rmlib::extra::profiles::{ProfileKind, list_profiles, load_profile};
+use rmlib::extra::profiles::{
+    DefaultAccount, ProfileKind, default_account, list_profiles, load_profile, offline_players,
+};
 
 use super::super::app::{AccountRow, Outcome};
 #[cfg(feature = "ely")]
@@ -17,6 +19,11 @@ fn face(name: &str) -> Option<Source> {
 }
 
 pub fn accounts() -> Outcome<Vec<AccountRow>> {
+    let default = default_account().map_err(error)?;
+    let is_default = |provider: ProfileKind, username: &str| {
+        matches!(&default, Some(DefaultAccount::Profile { kind, username: name })
+            if *kind == provider && name == username)
+    };
     let mut rows = Vec::new();
     for (kind, provider) in [(ProfileKind::Ms, "ms"), (ProfileKind::Ely, "ely")] {
         for name in list_profiles(kind).map_err(error)? {
@@ -31,6 +38,7 @@ pub fn accounts() -> Outcome<Vec<AccountRow>> {
             };
             rows.push(AccountRow {
                 provider,
+                default: is_default(kind, &name),
                 name,
                 uuid,
                 license: profile.and_then(|p| p.has_license),
@@ -38,6 +46,20 @@ pub fn accounts() -> Outcome<Vec<AccountRow>> {
             });
         }
     }
+    let mut offline = offline_players().map_err(error)?;
+    let chosen = match &default {
+        Some(DefaultAccount::Offline { username }) => Some(username),
+        _ => None,
+    };
+    if let Some(name) = chosen.filter(|name| !offline.contains(name)) {
+        offline.push(name.clone());
+    }
+    rows.extend(offline.into_iter().map(|name| AccountRow {
+        provider: "offline",
+        default: chosen == Some(&name),
+        name: sanitize(&name),
+        ..AccountRow::default()
+    }));
     Ok(rows)
 }
 

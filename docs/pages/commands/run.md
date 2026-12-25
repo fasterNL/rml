@@ -86,6 +86,21 @@ A Microsoft profile is refreshed before the launch: if its token expires within 
 
 Profiles are created at login time with `rml login ely --save` / `rml login ms --save`.
 
+### Default account and offline names
+
+A launch that gives no `--username`, `--uuid`, `--token` or `--xuid`, and whose settings name no account, uses the default account; `--no-profile` and the Ely.by switches still keep a default of the other kind out. Without one nothing changes.
+
+| Command | Description |
+|---|---|
+| `rml profiles default` | Show the default account |
+| `rml profiles set-default <NAME>` | A saved profile of `--provider` (`ms` or `ely`) |
+| `rml profiles set-default --offline <NAME>` | An offline name, which is stored too |
+| `rml profiles clear-default` | Have no default |
+| `rml profiles add-offline <NAME>`, `remove-offline <NAME>` | Store or forget an offline name |
+| `rml profiles list --offline` | The stored offline names |
+
+`--auth-path` and `-j` apply to them.
+
 ### Settings files
 
 A **settings file** (`rml.json`) holds launch settings — version, RAM, loader, paths, flags. It contains **no** account secrets: no UUID, token or XUID; at most `username` and the `profile` flag.

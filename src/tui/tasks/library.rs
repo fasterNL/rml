@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use rmlib::core::config::Paths;
 use rmlib::extra::instances::{Instance, Instances};
-use rmlib::extra::profiles::{instance_default_path, load_instance};
+use rmlib::extra::profiles::{default_account_at, instance_default_path, load_instance};
 use serde_json::{Value, json};
 
 use super::super::app::{LibraryRow, Outcome, Target, TargetKind};
@@ -248,11 +248,20 @@ fn instance_row(instances: &Instances, instance: &Instance) -> LibraryRow {
     if !pack.is_empty() {
         details.push(("Pack", pack.clone()));
     }
-    let account = match (&config.username, config.profile.unwrap_or(false)) {
-        (Some(name), true) => format!("saved account {name}"),
-        (Some(name), false) => format!("offline, {name}"),
+    let mut played_as = config.clone();
+    // An unreadable file stops the launch, which then says why
+    let auth = config.resolved_in(&instance.dir).auth_path;
+    if let Ok(Some(account)) = default_account_at(auth.as_deref()) {
+        played_as.apply_default_account(&account);
+    }
+    let mut account = match (&played_as.username, played_as.profile.unwrap_or(false)) {
+        (Some(name), true) => format!("saved account {}", clean(name)),
+        (Some(name), false) => format!("offline, {}", clean(name)),
         (None, _) => "offline".into(),
     };
+    if config.username.is_none() && played_as.username.is_some() {
+        account.push_str(" (default)");
+    }
     details.push(("Account", account));
     if config.ely.unwrap_or(false) {
         details.push(("Ely.by", "on".into()));

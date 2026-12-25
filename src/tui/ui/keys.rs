@@ -398,6 +398,8 @@ pub fn hints(app: &App) -> Keys {
                 #[cfg(feature = "ely")]
                 ("e", "Ely.by"),
                 ("u", "use"),
+                ("s", "default"),
+                ("o", "offline name"),
                 ("r", "renew"),
                 ("d", "delete"),
                 #[cfg(feature = "ely")]

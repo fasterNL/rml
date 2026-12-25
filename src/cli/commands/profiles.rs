@@ -1,6 +1,7 @@
 use crate::cli::fail;
 use clap::{Args, Subcommand, ValueEnum};
-use rmlib::extra::profiles::{self, ProfileKind};
+use clap_complete::engine::ArgValueCompleter;
+use rmlib::extra::profiles::{self, DefaultAccount, ProfileKind};
 use serde_json::json;
 use std::path::PathBuf;
 
@@ -29,11 +30,49 @@ pub struct ProfileArgs {
 #[derive(Subcommand)]
 enum Action {
     /// List saved names for the selected provider
-    List,
+    List {
+        #[arg(long, help = "List the stored offline names instead")]
+        offline: bool,
+    },
     /// Show account metadata without credentials
     Show { name: String },
     /// Delete a saved profile
     Delete { name: String },
+    /// Show the account of launches that name none
+    Default,
+    /// Choose the account of launches that name none
+    SetDefault {
+        #[arg(
+            help = "Saved profile of the provider, or a player name with --offline",
+            add = ArgValueCompleter::new(crate::cli::completion::profile_names)
+        )]
+        name: String,
+        #[arg(long, help = "Play offline under this name; it is stored too")]
+        offline: bool,
+    },
+    /// Have no default account
+    ClearDefault,
+    /// Store an offline player name
+    AddOffline {
+        #[arg(help = "Player name")]
+        name: String,
+    },
+    /// Forget a stored offline player name
+    RemoveOffline {
+        #[arg(help = "Stored offline name")]
+        name: String,
+    },
+}
+
+fn described(account: &DefaultAccount) -> serde_json::Value {
+    match account {
+        DefaultAccount::Offline { username } => {
+            json!({"provider":"offline","username":username})
+        }
+        DefaultAccount::Profile { kind, username } => {
+            json!({"provider":kind,"username":username})
+        }
+    }
 }
 pub fn handle(args: ProfileArgs) {
     let kind = match args.provider {
@@ -43,8 +82,13 @@ pub fn handle(args: ProfileArgs) {
     let dir = args.auth_path.map(musutils::fs::expand);
     let dir = dir.as_deref();
     let value = match args.action {
-        Action::List => {
-            let names = profiles::list_profiles_at(dir, kind).unwrap_or_else(|e| fail(e));
+        Action::List { offline } => {
+            let names = if offline {
+                profiles::offline_players_at(dir)
+            } else {
+                profiles::list_profiles_at(dir, kind)
+            }
+            .unwrap_or_else(|e| fail(e));
             if !args.json {
                 for name in names {
                     println!("{name}")
@@ -68,6 +112,53 @@ pub fn handle(args: ProfileArgs) {
             }
             profiles::delete_profile_at(dir, kind, &name).unwrap_or_else(|e| fail(e));
             json!({"deleted":name})
+        }
+        Action::Default => {
+            let default = profiles::default_account_at(dir).unwrap_or_else(|e| fail(e));
+            let default = default.as_ref().map(described);
+            if !args.json {
+                if default.is_none() {
+                    println!("no default account");
+                    return;
+                }
+                default.unwrap_or_default()
+            } else {
+                json!({"default":default})
+            }
+        }
+        Action::SetDefault { name, offline } => {
+            let account = if offline {
+                profiles::add_offline_player_at(dir, &name).unwrap_or_else(|e| fail(e));
+                DefaultAccount::Offline { username: name }
+            } else {
+                DefaultAccount::Profile {
+                    kind,
+                    username: name,
+                }
+            };
+            profiles::set_default_account_at(dir, &account).unwrap_or_else(|e| fail(e));
+            described(&account)
+        }
+        Action::ClearDefault => {
+            profiles::clear_default_account_at(dir).unwrap_or_else(|e| fail(e));
+            json!({"default":null})
+        }
+        Action::AddOffline { name } => {
+            profiles::add_offline_player_at(dir, &name).unwrap_or_else(|e| fail(e));
+            json!({"added":name})
+        }
+        Action::RemoveOffline { name } => {
+            // A default that was never stored is cleared all the same
+            let was_default = profiles::default_account_at(dir).unwrap_or_else(|e| fail(e))
+                == Some(DefaultAccount::Offline {
+                    username: name.clone(),
+                });
+            if !profiles::remove_offline_player_at(dir, &name).unwrap_or_else(|e| fail(e))
+                && !was_default
+            {
+                fail("offline name not found")
+            }
+            json!({"removed":name})
         }
     };
     if args.json {

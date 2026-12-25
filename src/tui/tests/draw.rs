@@ -66,6 +66,7 @@ fn accounts() -> App {
             uuid: "0123456789abcdef0123456789abcdef".into(),
             license: Some(true),
             icon: None,
+            default: name == "Alex",
         };
         let rows = vec![row("ms", "Steve"), row("ely", "Alex")];
         Some(Reply::Accounts(*n, Ok(rows)))

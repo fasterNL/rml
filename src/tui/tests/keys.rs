@@ -1050,3 +1050,40 @@ fn keys_of_content_files_and_of_the_java_of_a_version() {
     app.on_reply(Reply::JavaNeeded(id.clone(), Ok(21)));
     assert_eq!(app.versions.needed["1.21.1"], Some(Ok(21)));
 }
+
+#[test]
+fn accounts_are_made_default_added_and_removed() {
+    let mut app = app();
+    let effects = press(&mut app, KeyCode::Char('5'));
+    let [Effect::LoadAccounts(n)] = effects[..] else {
+        panic!("{effects:?}");
+    };
+    let row = |provider, name: &str| AccountRow {
+        provider,
+        name: name.into(),
+        ..AccountRow::default()
+    };
+    let rows = vec![row("ms", "Steve"), row("offline", "Guest")];
+    app.on_reply(Reply::Accounts(n, Ok(rows)));
+    let effects = press(&mut app, KeyCode::Char('s'));
+    assert_eq!(
+        args(&effects),
+        ["profiles", "set-default", "--provider=ms", "--", "Steve"]
+    );
+    app.on_reply(Reply::Exited(Ok("done".into())));
+    press(&mut app, KeyCode::Esc);
+    press(&mut app, KeyCode::Down);
+    let effects = press(&mut app, KeyCode::Char('s'));
+    assert_eq!(
+        args(&effects),
+        ["profiles", "set-default", "--offline", "--", "Guest"]
+    );
+    app.on_reply(Reply::Exited(Ok("done".into())));
+    press(&mut app, KeyCode::Esc);
+    press(&mut app, KeyCode::Char('d'));
+    let effects = press(&mut app, KeyCode::Char('y'));
+    assert_eq!(
+        args(&effects),
+        ["profiles", "remove-offline", "--", "Guest"]
+    );
+}

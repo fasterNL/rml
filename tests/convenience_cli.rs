@@ -593,3 +593,44 @@ mod export {
         assert_eq!(shown["config"]["fabric"], "0.16.0");
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn the_default_account_plays_when_no_name_is_given() {
+    let home = Home::new();
+    home.install_version();
+    // With the name of the player on the command line
+    let json = std::fs::read_to_string(home.path("rml/versions/test/test.json")).unwrap();
+    home.write(
+        "rml/versions/test/test.json",
+        &json.replacen(
+            '{',
+            r#"{"minecraftArguments":"--username ${auth_player_name}","#,
+            1,
+        ),
+    );
+    let line = |extra: &[&str]| {
+        let base = ["run", "test", "--just-command", "--java", "java"];
+        let out = home.run(&[&base[..], extra].concat(), 0);
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let before = line(&[]);
+
+    home.run(&["profiles", "set-default", "--offline", "Guest_7"], 0);
+    let shown = home.json(&["profiles", "default", "--json"], 0);
+    assert_eq!(shown["default"]["username"], "Guest_7");
+    assert_eq!(
+        home.json(&["profiles", "list", "--offline", "-j"], 0)[0],
+        "Guest_7"
+    );
+    assert_ne!(line(&[]), before);
+    assert!(!line(&["--username", "Other"]).contains("Guest_7"));
+
+    home.run(&["profiles", "remove-offline", "Guest_7"], 0);
+    assert!(home.json(&["profiles", "default", "-j"], 0)["default"].is_null());
+    assert_eq!(line(&[]), before);
+    home.run(&["profiles", "remove-offline", "Guest_7"], 1);
+    home.run(&["profiles", "set-default", "Nobody"], 1);
+    home.run(&["profiles", "add-offline", "Guest_7"], 0);
+    home.run(&["profiles", "clear-default"], 0);
+}

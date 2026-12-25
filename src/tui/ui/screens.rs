@@ -521,14 +521,19 @@ impl Ui<'_> {
             }
             let provider = |id: &str| match id {
                 "ms" => ("Microsoft", Tone::Info),
+                "offline" => ("Offline", Tone::Quiet),
                 _ => ("Ely.by", Tone::Accent),
             };
             self.cards(frame, inner, list, |row| {
                 let (name, tone) = provider(row.provider);
+                let mut right = vec![self.theme.badge(name, tone)];
+                if row.default {
+                    right.insert(0, self.theme.badge("default", Tone::Accent));
+                }
                 Card {
                     icon: row.icon.as_ref(),
                     title: row.name.clone(),
-                    right: vec![self.theme.badge(name, tone)],
+                    right,
                     sub: row.uuid.clone(),
                     ..Card::default()
                 }
@@ -548,6 +553,12 @@ impl Ui<'_> {
                 facts.push(("License", text.into()));
             }
             facts.push(("Used for", "playing: u sets it for the instance".into()));
+            let default = if row.default {
+                "launches that name no account"
+            } else {
+                "no: s makes it the default"
+            };
+            facts.push(("Default", default.into()));
             facts.retain(|f| !f.1.is_empty());
             let under = vec![Line::from(self.theme.badge(name, tone))];
             let body = self.facts(&facts, self.room(inner));

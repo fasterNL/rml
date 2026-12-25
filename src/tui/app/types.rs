@@ -370,8 +370,10 @@ impl Row for JavaRow {
 
 #[derive(Debug, Clone, Default)]
 pub struct AccountRow {
-    /// `ms` or `ely`.
+    /// `ms`, `ely` or `offline`.
     pub provider: &'static str,
+    /// Used by launches that name no account.
+    pub default: bool,
     pub name: String,
     pub uuid: String,
     pub license: Option<bool>,
