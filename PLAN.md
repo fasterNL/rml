@@ -13,7 +13,7 @@
 - [x] rml: документация
 - [x] rml: ревью, живой запуск Fabric, Quilt и NeoForge через команды
 - [x] rml: `make check`
-- [ ] PR rmlib вмёржен в `dev` ([#33](https://github.com/musdev13/rmlib/pull/33))
+- [x] PR rmlib вмёржен в `dev` ([#33](https://github.com/musdev13/rmlib/pull/33))
 - [ ] PR rml вмёржен в `dev`, ветки удалены
 
 ## Этап Б. Моды и плагины (ветка `feat/server-content`)
