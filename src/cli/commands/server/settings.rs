@@ -69,6 +69,14 @@ pub struct SettingsArgs {
 
     #[arg(
         long,
+        value_name = "N",
+        value_parser = clap::value_parser!(u32).range(1..),
+        help = "Back up a changed world before each start and keep this many such backups (off by default)"
+    )]
+    pub backup_before_start: Option<u32>,
+
+    #[arg(
+        long,
         value_name = "BOOL",
         help = "Whether players need a Minecraft account (a new server: true)"
     )]
@@ -142,6 +150,9 @@ impl SettingsArgs {
         }
         if self.jvm_args.is_some() {
             config.jvm_args = self.jvm_args.filter(|args| !args.trim().is_empty());
+        }
+        if self.backup_before_start.is_some() {
+            config.backup_before_start = self.backup_before_start;
         }
         if let Some(on) = self.auto_restart {
             config.auto_restart = on;

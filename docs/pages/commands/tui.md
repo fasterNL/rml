@@ -34,7 +34,7 @@ A missing `--instances` directory is created after a `y`.
 | Logs (`6`) | `rml-latest.log`, `latest.log`, the newest crash report and the [crash analysis](crash.md) |
 | Settings (`7`) | The directories of `paths.json`, launcher themes and background effects |
 | Commands (`8`) | A form for every command of `rml`, with all its arguments |
-| Hosting (`9`) | [Your own servers](server.md#in-rml-tui): create, start and stop, console, who is online, settings, join |
+| Hosting (`9`) | [Your own servers](server.md#in-rml-tui): create, start and stop, console, players, settings, backups, data packs, join |
 
 Parts that this build of `rml` does not have are left out.
 

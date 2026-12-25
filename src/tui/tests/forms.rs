@@ -4,6 +4,8 @@ use clap::{ArgAction, Command, CommandFactory, Parser};
 use rmlib::core::config::PathOverrides;
 
 use super::super::args::{TuiArgs, path_env};
+#[cfg(feature = "server")]
+use super::super::form::secret_from;
 use super::super::form::{Context, Form, Kind, Value, specs};
 use crate::cli::Cli;
 
@@ -407,4 +409,81 @@ fn servers_ask_in_a_terminal_and_before_they_lose_something() {
     let mut delete = form("server delete");
     delete.confirm();
     assert!(delete.build().unwrap().args.contains(&"--yes".into()));
+}
+
+#[cfg(feature = "server")]
+#[test]
+fn server_forms_ask_and_hide_secrets() {
+    let form = |path: &str, values: &[(&str, &str)]| {
+        let mut form = Form::of(path).unwrap();
+        for (id, value) in values {
+            assert!(form.set(id, value), "{path} {id}");
+        }
+        form
+    };
+    for (path, values, asks) in [
+        ("server players", vec![("name", "my")], false),
+        (
+            "server players",
+            vec![("name", "my"), ("action", "kick")],
+            false,
+        ),
+        (
+            "server players",
+            vec![("name", "my"), ("action", "ban")],
+            true,
+        ),
+        (
+            "server players",
+            vec![("name", "my"), ("action", "op")],
+            true,
+        ),
+        ("server restore", vec![("name", "my")], true),
+        ("server backup", vec![("name", "my")], false),
+        (
+            "server edit",
+            vec![("name", "my"), ("version_id", "1.21")],
+            true,
+        ),
+        (
+            "server datapack remove",
+            vec![("name", "my"), ("pack", "a")],
+            true,
+        ),
+    ] {
+        let mut built = form(path, &values);
+        assert_eq!(built.confirm().is_some(), asks, "{path} {values:?}");
+    }
+    let mut restore = form("server restore", &[("name", "my")]);
+    restore.confirm();
+    assert!(restore.flag("yes"));
+
+    let edit = form(
+        "server edit",
+        &[("name", "my"), ("set", "rcon.password=hunter2")],
+    );
+    assert!(!edit.preview().contains("hunter2"), "{}", edit.preview());
+    assert!(!edit.exposes());
+    let command = edit.build().unwrap();
+    assert_eq!(command.stdin.as_deref(), Some("hunter2"));
+    assert!(!command.shown.contains("hunter2"), "{}", command.shown);
+    let args: Vec<_> = command.args.iter().map(|a| a.to_string_lossy()).collect();
+    assert!(
+        args.contains(&"--set-stdin=rcon.password".into()),
+        "{args:?}"
+    );
+    assert!(args.iter().all(|a| !a.contains("hunter2")));
+
+    let create = form(
+        "server create",
+        &[
+            ("name", "my"),
+            ("version_id", "1.21"),
+            ("set", "rcon.password=hunter2"),
+        ],
+    );
+    assert!(create.exposes());
+    assert!(!create.preview().contains("hunter2"));
+    assert_eq!(secret_from("motd=a rcon.password=hunter2"), Some(21));
+    assert_eq!(secret_from("motd=a"), None);
 }

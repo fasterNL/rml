@@ -728,6 +728,9 @@ impl Form {
                 Delivery::Argument => {}
             }
         }
+        if let Some((_, value)) = self.piped_property() {
+            invocation.stdin = Some(value);
+        }
         check(&invocation.args).map_err(|e| self.without_secrets(e))?;
         Ok(invocation)
     }
@@ -738,6 +741,11 @@ impl Form {
                 && !input.is_empty()
             {
                 text = text.replace(input.text(), HIDDEN);
+            }
+        }
+        for (_, value) in self.secret_properties() {
+            if !value.is_empty() {
+                text = text.replace(&value, HIDDEN);
             }
         }
         super::text::sanitize(&text)
@@ -764,6 +772,10 @@ impl Form {
 
     /// Whether a secret of the form ends up in the arguments.
     pub fn exposes(&self) -> bool {
+        let piped = usize::from(self.piped_property().is_some());
+        if self.secret_properties().len() > piped {
+            return true;
+        }
         self.spec.fields.iter().enumerate().any(|(at, field)| {
             field.secret && self.is_set(at) && matches!(self.delivery(field), Delivery::Argument)
         })
@@ -776,6 +788,7 @@ impl Form {
         let mut shown = vec!["rml".to_string()];
         let mut positional = Vec::new();
         let mut open = false;
+        let mut skipped: Option<&String> = None;
         let levels = self.spec.path.len();
         for level in 0..=levels {
             if level > 0 {
@@ -792,6 +805,9 @@ impl Form {
                     args.push(unset.into());
                 }
                 if !self.is_set(at) {
+                    if field.long.is_none() && field.short.is_none() {
+                        skipped.get_or_insert(&field.label);
+                    }
                     continue;
                 }
                 if deliver && field.secret {
@@ -813,6 +829,10 @@ impl Form {
                     (Some(long), _) => (format!("--{long}"), "="),
                     (None, Some(short)) => (format!("-{short}"), ""),
                     (None, None) => {
+                        // It would be taken for the one left out
+                        if let Some(missing) = skipped {
+                            return Err(format!("{} needs {missing} first", field.label));
+                        }
                         let values = self.typed(at)?;
                         positional.extend(values.into_iter().map(|v| (v, field.secret)));
                         continue;
@@ -842,11 +862,26 @@ impl Form {
                             push(name.clone(), name.clone());
                             open = true;
                         }
+                        let mut piped = self
+                            .piped_property()
+                            .filter(|_| deliver && field.id == "set");
                         for value in values {
+                            let pair = value.split_once('=');
+                            if let Some((key, _)) = pair
+                                && piped.as_ref().is_some_and(|p| p.0 == key)
+                            {
+                                piped = None;
+                                let flag = format!("--set-stdin={key}");
+                                push(flag.clone(), flag);
+                                continue;
+                            }
                             let show = match value.split_once('=') {
                                 _ if field.secret => HIDDEN.to_string(),
                                 // The value of a variable may be a secret
-                                Some((variable, _)) if field.id == "env" => {
+                                Some((variable, _))
+                                    if field.id == "env"
+                                        || field.id == "set" && secret_key(variable) =>
+                                {
                                     format!("{variable}={HIDDEN}")
                                 }
                                 _ => value.clone(),
@@ -922,18 +957,51 @@ impl Form {
                     | "unset"
                     | "takeoff"
             )
-            || self.spec.path == ["config", "set"];
+            || self.spec.path == ["config", "set"]
+            || self.changes_players()
+            || self.spec.path == ["server", "edit"] && self.flag("version_id");
         if !losing {
             return None;
         }
         if let Some(at) = asks {
             self.values[at] = Value::Flag(true);
         }
-        Some(vec![
-            format!("{}.", self.spec.about.trim_end_matches('.')),
-            String::new(),
-            self.preview(),
-        ])
+        let mut lines = vec![format!("{}.", self.spec.about.trim_end_matches('.'))];
+        if self.flag("allow_downgrade") {
+            lines.push("An older version may damage the world.".into());
+        }
+        lines.extend([String::new(), self.preview()]);
+        Some(lines)
+    }
+
+    /// A ban or operator rights.
+    fn changes_players(&self) -> bool {
+        self.spec.path == ["server", "players"]
+            && matches!(
+                self.value("action").as_deref(),
+                Some("ban" | "ban-ip" | "op")
+            )
+    }
+
+    /// The typed `--set` pairs whose value is a secret.
+    fn secret_properties(&self) -> Vec<(String, String)> {
+        #[cfg(feature = "server")]
+        if let Some(at) = self.position("set") {
+            let pairs = self.typed(at).unwrap_or_default();
+            return pairs
+                .iter()
+                .filter_map(|pair| pair.split_once('='))
+                .filter(|(key, _)| rmlib::extra::server::is_secret_property(key))
+                .map(|(key, value)| (key.to_string(), value.to_string()))
+                .collect();
+        }
+        Vec::new()
+    }
+
+    /// The one of them that `server edit` can take from its input instead.
+    fn piped_property(&self) -> Option<(String, String)> {
+        let edits = self.spec.path == ["server", "edit"] && !self.flag("set_stdin");
+        edits.then(|| self.secret_properties().into_iter().next())?
     }
 
     /// Forgets the secrets once they were used.
@@ -944,6 +1012,27 @@ impl Form {
             }
         }
     }
+}
+
+fn secret_key(_key: &str) -> bool {
+    #[cfg(feature = "server")]
+    return rmlib::extra::server::is_secret_property(_key);
+    #[cfg(not(feature = "server"))]
+    false
+}
+
+/// Where in a `--set` field the first secret value starts, in characters.
+pub fn secret_from(text: &str) -> Option<usize> {
+    let mut start = 0;
+    for word in text.split_inclusive(' ') {
+        if let Some((key, _)) = word.split_once('=')
+            && secret_key(key.trim_start_matches(['\'', '"']))
+        {
+            return Some(text[..start + key.len() + 1].chars().count());
+        }
+        start += word.len();
+    }
+    None
 }
 
 enum Delivery {

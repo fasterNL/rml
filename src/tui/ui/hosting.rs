@@ -7,7 +7,9 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 use rmlib::extra::server::ServerState;
 
-use super::super::app::{HostRow, HostTab, PropRow};
+use rmlib::extra::server::PlayerList;
+
+use super::super::app::{HostRow, HostTab, PlayerRow, PropRow, WorldRow};
 use super::Ui;
 use super::theme::Tone;
 use super::widgets::{Card, cut, split_top, width, wrap};
@@ -88,6 +90,7 @@ impl Ui<'_> {
             HostTab::Console => self.server_console(frame, inner, row),
             HostTab::Players => self.server_players(frame, inner, row),
             HostTab::Settings => self.server_settings(frame, inner, row),
+            HostTab::World => self.server_world(frame, inner),
         }
     }
 
@@ -209,19 +212,63 @@ impl Ui<'_> {
     }
 
     fn server_players(&self, frame: &mut Frame, area: Rect, row: &HostRow) {
-        if row.state != ServerState::Running {
-            let head = "The server is not running";
-            self.empty(frame, area, head, "", Tone::Quiet);
-        } else if row.players.is_empty() {
-            self.empty(frame, area, "Nobody is online", "", Tone::Quiet);
+        let list = &self.app.hosting.players;
+        let hint = if row.active() {
+            "a adds to the whitelist, operators or bans"
         } else {
-            let lines: Vec<Line> = row
-                .players
-                .iter()
-                .map(|name| Line::raw(format!(" ● {name}")))
-                .collect();
-            frame.render_widget(Paragraph::new(lines), area);
+            "start the server to add players"
+        };
+        if self.nothing(frame, area, list, "Nobody is online or listed", hint) {
+            return;
         }
+        let room = usize::from(area.width);
+        self.cards_in_sections(
+            frame,
+            area,
+            list,
+            |player: &PlayerRow| {
+                let note = cut(&player.note, room.saturating_sub(width(&player.name) + 6));
+                Card {
+                    title: player.name.clone(),
+                    right: vec![Span::styled(note, self.theme.dim())],
+                    ..Card::default()
+                }
+            },
+            |player| match player.list {
+                None => "Online",
+                Some(PlayerList::Whitelist) => "Whitelist",
+                Some(PlayerList::Ops) => "Operators",
+                Some(PlayerList::Banned) => "Banned",
+                Some(PlayerList::BannedIps) => "Banned addresses",
+            },
+        );
+    }
+
+    fn server_world(&self, frame: &mut Frame, area: Rect) {
+        let list = &self.app.hosting.world;
+        let hint = "b backs the world up, a adds a data pack";
+        if self.nothing(frame, area, list, "No backups or data packs", hint) {
+            return;
+        }
+        let room = usize::from(area.width);
+        self.cards_in_sections(
+            frame,
+            area,
+            list,
+            |item: &WorldRow| {
+                let note = cut(&item.note, room.saturating_sub(width(&item.name) + 6));
+                Card {
+                    title: item.name.clone(),
+                    right: vec![Span::styled(note, self.theme.dim())],
+                    off: item.pack == Some(false),
+                    ..Card::default()
+                }
+            },
+            |item| match item.pack {
+                Some(_) => "Data packs",
+                None => "Backups",
+            },
+        );
     }
 
     fn server_settings(&self, frame: &mut Frame, area: Rect, row: &HostRow) {

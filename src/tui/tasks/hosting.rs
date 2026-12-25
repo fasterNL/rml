@@ -5,12 +5,14 @@ use std::io::{Read, Seek, SeekFrom};
 use std::process::Stdio;
 use std::time::Duration;
 
-use rmlib::extra::server::{Server, ServerError, Servers};
+use rmlib::extra::server::{
+    PlayerDone, PlayerList, Server, ServerError, Servers, is_secret_property,
+};
 
 use super::super::app::{
-    ConsoleRead, HostAction, HostEffect, HostReply, HostRow, Outcome, Reply, Stamp,
+    ConsoleRead, HostAction, HostEffect, HostReply, HostRow, Outcome, Reply, Stamp, WorldRow,
 };
-use super::super::form::Invocation;
+use super::super::form::{HIDDEN, Invocation};
 use super::super::process;
 use super::super::text::{clean, clean_lines, sanitize};
 use super::{Tasks, error, logs};
@@ -85,6 +87,49 @@ impl Tasks {
                     Ok(format!("deleted {name}"))
                 });
             }
+            HostEffect::Player(name, action, who) => {
+                let servers = self.servers();
+                self.job(move || {
+                    let servers = servers()?;
+                    let done = servers
+                        .player_action(&name, action, who.as_deref(), None)
+                        .map_err(error)?;
+                    Ok(match done {
+                        PlayerDone::Sent(_) => "sent; the console shows the answer".into(),
+                        PlayerDone::Removed => "removed from the list".into(),
+                    })
+                });
+            }
+            HostEffect::World(name) => {
+                let (servers, of) = (self.servers(), name.clone());
+                self.ask(
+                    move |r| HostReply::World(name, r),
+                    move || world(&servers()?, &of),
+                );
+            }
+            HostEffect::CheckVersion(name, version) => {
+                let (servers, replies) = (self.servers(), self.replies.clone());
+                tokio::spawn(async move {
+                    let older = match servers() {
+                        Ok(servers) => servers.is_downgrade(&name, &version).await.map_err(error),
+                        Err(e) => Err(e),
+                    };
+                    let reply = HostReply::Version(name, version, older);
+                    let _ = replies.send(Reply::Host(reply));
+                });
+            }
+            HostEffect::Datapack(name, pack, enable) => {
+                let servers = self.servers();
+                self.job(move || {
+                    let server = servers()?.get(&name).map_err(error)?;
+                    let done = match enable {
+                        Some(on) => server.set_datapack(&pack, on).map(|()| "changed"),
+                        None => server.remove_datapack(&pack).map(|()| "deleted"),
+                    };
+                    let done = done.map_err(error)?;
+                    Ok(format!("{done} {pack}; a running server needs `reload`"))
+                });
+            }
             HostEffect::Log(name) => {
                 let (servers, of) = (self.servers(), name.clone());
                 self.ask(
@@ -113,6 +158,39 @@ fn list(servers: &Servers) -> Outcome<Vec<HostRow>> {
     Ok(rows.collect())
 }
 
+fn world(servers: &Servers, name: &str) -> Outcome<Vec<WorldRow>> {
+    let server = servers.get(name).map_err(error)?;
+    let backups = servers.backups(name).map_err(error)?;
+    let mut rows: Vec<WorldRow> = backups
+        .iter()
+        .map(|backup| WorldRow {
+            pack: None,
+            name: sanitize(&backup.id),
+            note: format!(
+                "{} · {:.1} MiB",
+                backup.reason.as_str(),
+                backup.size as f64 / 1_048_576.0
+            ),
+        })
+        .collect();
+    if server.check_datapacks().is_ok() {
+        rows.extend(
+            server
+                .datapacks()
+                .map_err(error)?
+                .iter()
+                // A name that cannot be shown as it is cannot be named back
+                .filter(|pack| sanitize(&pack.name) == pack.name)
+                .map(|pack| WorldRow {
+                    pack: Some(pack.enabled),
+                    name: pack.name.clone(),
+                    note: if pack.enabled { "" } else { "disabled" }.into(),
+                }),
+        );
+    }
+    Ok(rows)
+}
+
 fn row(servers: &Servers, name: &str) -> Result<HostRow, ServerError> {
     let server: Server = servers.get(name)?;
     let status = servers.status(name)?;
@@ -133,9 +211,27 @@ fn row(servers: &Servers, name: &str) -> Result<HostRow, ServerError> {
         java: config.java.as_ref().map(|j| sanitize(&j.to_string_lossy())),
         jvm_args: shown(&config.jvm_args),
         auto_restart: config.auto_restart,
+        backup_before_start: config.backup_before_start,
+        listed: PlayerList::ALL
+            .into_iter()
+            .flat_map(|list| {
+                let entries = server.players(list).unwrap_or_default();
+                entries
+                    .into_iter()
+                    .map(move |e| (list, sanitize(&e.name), sanitize(&e.note)))
+            })
+            .collect(),
         properties: properties
             .iter()
-            .map(|(key, value)| (sanitize(key), sanitize(value)))
+            .map(|(key, value)| {
+                // The interface never holds a secret
+                let value = if is_secret_property(key) && !value.is_empty() {
+                    HIDDEN.to_string()
+                } else {
+                    sanitize(value)
+                };
+                (sanitize(key), value)
+            })
             .collect(),
         broken: None,
     })
@@ -225,3 +321,29 @@ fn detach(command: &mut tokio::process::Command) {
 
 #[cfg(not(any(unix, windows)))]
 fn detach(_command: &mut tokio::process::Command) {}
+
+#[cfg(test)]
+mod tests {
+    use rmlib::extra::server::{Properties, ServerConfig, Servers};
+
+    use super::list;
+
+    #[test]
+    fn secrets_are_hidden_as_soon_as_they_are_read() {
+        let temp = tempfile::tempdir().unwrap();
+        let servers = Servers::at(temp.path());
+        let mut properties = Properties::new_server();
+        properties.set("rcon.password", "hunter2");
+        properties.set("management-server-secret", "s3cret");
+        servers
+            .create("my", &ServerConfig::new("1.21.1"), &properties)
+            .unwrap();
+        let rows = list(&servers).unwrap();
+        let shown = format!("{rows:?}");
+        assert!(shown.contains("rcon.password"));
+        assert!(
+            !shown.contains("hunter2") && !shown.contains("s3cret"),
+            "{shown}"
+        );
+    }
+}

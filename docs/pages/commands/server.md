@@ -36,8 +36,10 @@ A server needs the [Minecraft EULA](https://aka.ms/MinecraftEULA) to be accepted
 | `--java` | Another Java: a runtime name, a path or a command |
 | `--jvm-args` | More arguments for Java |
 | `--auto-restart` | Start again after a crash, at most 3 times in 10 minutes. Off by default |
+| `--backup-before-start` | Before each start back up a world that changed, and keep this many such backups. Off by default |
 | `--online-mode` | `false` lets players in without a Minecraft account |
-| `--white-list`, `--max-players`, `--gamemode`, `--difficulty`, `--motd` | The common settings of Minecraft |
+| `--white-list` | `true` lets in only players on the whitelist. `rml` turns it off for new servers, as new versions of Minecraft would let nobody in |
+| `--max-players`, `--gamemode`, `--difficulty`, `--motd` | The common settings of Minecraft |
 | `--seed` | Seed of the world |
 | `--set KEY=VALUE` | Any other property of `server.properties`; may be repeated |
 
@@ -89,9 +91,62 @@ The output of the last start is also in `logs/rml-console.log` of the server, an
 rml server edit <NAME> [OPTIONS] [--set KEY=VALUE] [--unset KEY]
 ```
 
-Takes the options of `create`, except the version, the EULA and the seed. `--unset` puts back the default of a property, or of `ram`, `java`, `jvm-args` and `auto-restart`. An unset `server-ip` means every network. Comments and other lines of `server.properties` stay as they are.
+Takes the options of `create`, except the EULA and the seed. `--unset` puts back the default of a property, or of `ram`, `java`, `jvm-args`, `auto-restart` and `backup-before-start`. An unset `server-ip` means every network. Comments and other lines of `server.properties` stay as they are.
 
 A running server uses the changes after `rml server restart`.
+
+`--set-stdin <KEY>` sets a property to a line read from the standard input, so that a password is not an argument:
+
+```sh
+rml server edit my --set-stdin rcon.password < password.txt
+```
+
+### Another Minecraft version
+
+```sh
+rml server edit <NAME> --version <VERSION> [--allow-downgrade]
+```
+
+The server has to be stopped. Its world, if it has one, is backed up first, and `server.jar` and Java of the new version are installed at once; if anything fails, the server stays as it was. A version that did not come out later than the present one needs `--allow-downgrade`: Minecraft cannot read a world of a newer version safely. To go back with the world, restore the backup of `update`.
+
+## players
+
+```sh
+rml server players <NAME> [-j]
+rml server players <NAME> <ACTION> [PLAYER] [--reason TEXT]
+```
+
+Without an action it lists who is online, the whitelist, the operators and the bans. The actions are `kick`, `ban`, `pardon`, `ban-ip`, `pardon-ip`, `op`, `deop`, `whitelist-add`, `whitelist-remove`, `whitelist-on` and `whitelist-off`.
+
+A running server is told by its own commands. Of a stopped one entries can only be removed (`pardon`, `pardon-ip`, `deop`, `whitelist-remove`): adding needs the running server. The whitelist itself is switched on a stopped server with `rml server edit --white-list`. The lists of versions before 1.7.6 are text files and are read too.
+
+A player name has up to 16 letters, digits and `_`, and a reason is one line without `@` and `§`, so that nothing else can be typed into the console through them.
+
+## backup, backups, restore
+
+```sh
+rml server backup <NAME> [--keep N]
+rml server backups <NAME> [-j]
+rml server restore <NAME> [BACKUP] [-y]
+```
+
+Backups of the world (`level-name`) are in `rml-backups/worlds/` of the server, in the same format as [those of the game](resman/worlds.md). `--keep` deletes all but the newest.
+
+A running server can be backed up: it stops saving (`save-off`), writes the world (`save-all flush`), the world is copied and saving is turned on again (`save-on`), also when something fails. The background process does all of it, so it is finished even if the command is interrupted. If the server does not say within 60 seconds that the world is saved, no backup is made. Saving that you had turned off yourself stays off, which versions since 1.13 can tell.
+
+`restore` needs a stopped server. It puts back the newest backup, or the one named, and first backs up the world it replaces.
+
+## datapack
+
+```sh
+rml server datapack list <NAME> [-j]
+rml server datapack add <NAME> <PACK> [--reload]
+rml server datapack remove <NAME> <PACK> [--reload]
+rml server datapack enable <NAME> <PACK> [--reload]
+rml server datapack disable <NAME> <PACK> [--reload]
+```
+
+Data packs came with Minecraft 1.13. `add` takes a `.zip` file, or the Modrinth slug or ID of a data pack, of which the newest version for the Minecraft version of the server is downloaded. `disable` renames the file to `.zip.disabled`; a pack that is a folder cannot be disabled. `remove` deletes the file or folder without asking. A running server notices a change after `reload`, which `--reload` sends. Packs that change world generation need a restart.
 
 ## delete
 
@@ -108,8 +163,9 @@ The screen `Hosting` (`9`, or `rml tui hosting`) lists your servers with their v
 | Tab | What it shows |
 | --- | --- |
 | Console | The output of the running server and a line for commands. Of a stopped one, the end of the last log and how it ended |
-| Players | Who is online |
-| Settings | Address, port, memory and the other settings, then every other line of `server.properties`. `Enter` twice edits one; empty puts the default of the first ones back. A running server uses a change after a restart |
+| Players | Who is online, the whitelist, operators and bans |
+| Settings | Address, port, memory and the other settings, then every other line of `server.properties`. `Enter` twice edits one; empty puts the default of the first ones back. Passwords are hidden, also while typed. Another version is asked about first. A running server uses a change after a restart |
+| World | Backups of the world and data packs |
 
 | Key | Action |
 | --- | --- |
@@ -118,9 +174,14 @@ The screen `Hosting` (`9`, or `rml tui hosting`) lists your servers with their v
 | `r` | Restart |
 | `p` | Play the selected instance, version or directory and join. It asks first if that has another Minecraft version than the server |
 | `d` | Delete a stopped server, after a question |
-| `m` | Form of `edit`, the log, `send`, end by force |
-| `h`/`l`, left, right | Console, players, settings |
-| `Enter` | Type a command, or go into the settings; `Esc` leaves |
+| `m` | Form of `edit`, back up, the log, `send`, end by force |
+| `a` | Players: add to the whitelist, make an operator, ban, kick. World: add a data pack |
+| `b` | World: back the world up |
+| `h`/`l`, left, right | Console, players, settings, world |
+| `Enter` | Type a command, or go into the players, settings or world; `Esc` leaves |
+| `Enter` on a player | What can be done; a ban and operator rights are asked about |
+| `Enter`, `r` on a backup | Restore it, after a question. Inside the list `r` does not restart |
+| `Space`, `d` on a data pack | Enable or disable it; delete it, after a question |
 | `Up`/`Down` | On the command line: earlier commands |
 | `PgUp`, `PgDn`, `Home`, `End` | Scroll the console |
 | `/` | Search the console: `Enter` and `Up` find older matches, `Down` newer ones |

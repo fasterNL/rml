@@ -58,7 +58,7 @@ fn connect(name: &str) -> ServerClient {
 }
 
 /// Prints what comes after `cursor` until nothing more does.
-fn follow_answer(client: &ServerClient, mut cursor: u64, hidden: &dyn Fn(&str) -> bool) {
+pub(super) fn follow_answer(client: &ServerClient, mut cursor: u64, hidden: &dyn Fn(&str) -> bool) {
     let start = Instant::now();
     let mut wait = ANSWER_TIME;
     while start.elapsed() < ANSWER_TIME {

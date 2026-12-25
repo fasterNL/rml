@@ -7,7 +7,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Clear, Paragraph};
 
 use super::super::app::{DependencyRow, List, Overlay, Page, ProjectView, Prompt, ReleaseRow, Row};
-use super::super::form::{Field, Form, Kind, Value};
+use super::super::form::{Field, Form, Kind, Value, secret_from};
 use super::super::text::{Output, clean};
 use super::Ui;
 use super::theme::{Colors, Tone};
@@ -34,9 +34,19 @@ impl Ui<'_> {
                         "It is listed in the library; nothing in it is changed",
                     ),
                     #[cfg(feature = "server")]
+                    Prompt::Player(server, action) => (
+                        format!("{server}: {}", player_title(*action)),
+                        match action {
+                            rmlib::extra::server::PlayerAction::BanIp => "An address, or a player",
+                            _ => "Name of the player",
+                        },
+                    ),
+                    #[cfg(feature = "server")]
                     Prompt::Server(name, row) => (
                         format!("{} of {name}", row.label),
-                        if row.option.is_some() {
+                        if row.secret {
+                            "Hidden. Empty keeps the stored value; needs a restart"
+                        } else if row.option.is_some() {
                             "Empty puts the default back; a running server needs a restart"
                         } else {
                             "A running server needs a restart"
@@ -48,7 +58,18 @@ impl Ui<'_> {
                     ),
                 };
                 let inner = self.dialog(frame, area, 66, 6, &title);
-                let line = self.input(input, true, usize::from(inner.width));
+                #[cfg(feature = "server")]
+                let secret = matches!(kind, Prompt::Server(_, row) if row.secret);
+                #[cfg(not(feature = "server"))]
+                let secret = false;
+                let room = usize::from(inner.width);
+                let line = if secret {
+                    let (before, after) = input.parts();
+                    let dots = |text: &str| "•".repeat(text.chars().count());
+                    self.input_text((&dots(before), &dots(after)), true, room)
+                } else {
+                    self.input(input, true, room)
+                };
                 let note = cut(note, usize::from(inner.width));
                 let lines = vec![Line::styled(note, self.theme.dim()), Line::default(), line];
                 frame.render_widget(Paragraph::new(lines), inner);
@@ -557,11 +578,22 @@ impl Ui<'_> {
         active: bool,
         room: usize,
     ) -> Vec<Span<'static>> {
-        if !field.secret {
+        // From where on it is not shown
+        let from = if field.secret {
+            Some(0)
+        } else if field.id == "set" {
+            secret_from(&format!("{before}{after}"))
+        } else {
+            None
+        };
+        let Some(from) = from else {
             return self.input_text((before, after), active, room).spans;
-        }
-        let dots = |text: &str| "•".repeat(text.chars().count());
-        let hidden = (dots(before), dots(after));
+        };
+        let dots = |text: &str, at: usize| -> String {
+            let hide = |(i, c)| if at + i < from { c } else { '•' };
+            text.chars().enumerate().map(hide).collect()
+        };
+        let hidden = (dots(before, 0), dots(after, before.chars().count()));
         self.input_text((&hidden.0, &hidden.1), active, room).spans
     }
 
@@ -770,5 +802,17 @@ impl Ui<'_> {
         }
         lines.push(Line::from(row));
         lines
+    }
+}
+
+#[cfg(feature = "server")]
+fn player_title(action: rmlib::extra::server::PlayerAction) -> &'static str {
+    use rmlib::extra::server::PlayerAction as Action;
+    match action {
+        Action::Kick => "kick",
+        Action::Ban => "ban",
+        Action::BanIp => "ban an address",
+        Action::Op => "new operator",
+        _ => "add to the whitelist",
     }
 }

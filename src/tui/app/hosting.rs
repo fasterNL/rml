@@ -2,7 +2,9 @@
 //! and its settings.
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
-use rmlib::extra::server::{DEFAULT_RAM, EULA_URL, ServerState};
+use rmlib::extra::server::{
+    DEFAULT_RAM, EULA_URL, PlayerAction, PlayerList, ServerState, is_secret_property,
+};
 
 use super::super::input::Input;
 use super::list::moved;
@@ -34,7 +36,10 @@ pub struct HostRow {
     pub java: Option<String>,
     pub jvm_args: Option<String>,
     pub auto_restart: bool,
-    /// Those of `server.properties`, in its order.
+    pub backup_before_start: Option<u32>,
+    /// Who is on which list, with the reason or level.
+    pub listed: Vec<(PlayerList, String, String)>,
+    /// Those of `server.properties`, in its order; secrets are hidden already.
     pub properties: Vec<(String, String)>,
     /// It cannot be read.
     pub broken: Option<String>,
@@ -77,11 +82,83 @@ pub struct PropRow {
     pub value: String,
     /// What the default is called.
     pub default: &'static str,
+    /// A password or the like: not shown, and not given as an argument.
+    pub secret: bool,
 }
 
 impl Row for PropRow {
     fn id(&self) -> String {
         self.key.clone()
+    }
+}
+
+/// A player on the Players tab.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlayerRow {
+    /// The list; `None` is who is online.
+    pub list: Option<PlayerList>,
+    pub name: String,
+    pub note: String,
+}
+
+impl Row for PlayerRow {
+    fn id(&self) -> String {
+        format!("{}/{}", self.list.map_or("", PlayerList::as_str), self.name)
+    }
+}
+
+impl PlayerRow {
+    /// What can be done with it.
+    fn actions(&self) -> &'static [(&'static str, PlayerAction)] {
+        match self.list {
+            None => &[
+                ("Kick", PlayerAction::Kick),
+                ("Ban", PlayerAction::Ban),
+                ("Make operator", PlayerAction::Op),
+                ("Add to the whitelist", PlayerAction::WhitelistAdd),
+            ],
+            Some(PlayerList::Whitelist) => {
+                &[("Remove from the whitelist", PlayerAction::WhitelistRemove)]
+            }
+            Some(PlayerList::Ops) => &[("Take operator rights", PlayerAction::Deop)],
+            Some(PlayerList::Banned) => &[("Lift the ban", PlayerAction::Pardon)],
+            Some(PlayerList::BannedIps) => &[("Lift the ban", PlayerAction::PardonIp)],
+        }
+    }
+}
+
+fn players_of(row: &HostRow) -> Vec<PlayerRow> {
+    let online = row.players.iter().map(|name| PlayerRow {
+        list: None,
+        name: name.clone(),
+        note: String::new(),
+    });
+    let listed = row.listed.iter().map(|(list, name, note)| PlayerRow {
+        list: Some(*list),
+        name: name.clone(),
+        note: note.clone(),
+    });
+    online.chain(listed).collect()
+}
+
+/// A backup or a data pack on the World tab.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorldRow {
+    /// Whether the pack is enabled; `None` is a backup.
+    pub pack: Option<bool>,
+    /// The id of a backup, the name of a pack.
+    pub name: String,
+    pub note: String,
+}
+
+impl Row for WorldRow {
+    fn id(&self) -> String {
+        let kind = if self.pack.is_some() {
+            "pack"
+        } else {
+            "backup"
+        };
+        format!("{kind}/{}", self.name)
     }
 }
 
@@ -96,6 +173,16 @@ fn settings_of(row: &HostRow) -> Vec<PropRow> {
         ("server-ip", "address", "Address", row.address.clone(), ""),
         ("server-port", "port", "Port", property("server-port"), ""),
         ("ram", "ram", "Memory", text(&row.ram), DEFAULT_RAM),
+        ("version", "version", "Version", row.version.clone(), ""),
+        (
+            "backup-before-start",
+            "backup-before-start",
+            "Backups at start",
+            row.backup_before_start
+                .map(|keep| keep.to_string())
+                .unwrap_or_default(),
+            "off",
+        ),
         (
             "difficulty",
             "difficulty",
@@ -148,6 +235,7 @@ fn settings_of(row: &HostRow) -> Vec<PropRow> {
             label: label.into(),
             value,
             default,
+            secret: false,
         })
         .collect();
     let others: Vec<PropRow> = row
@@ -160,6 +248,7 @@ fn settings_of(row: &HostRow) -> Vec<PropRow> {
             label: key.clone(),
             value: value.clone(),
             default: "",
+            secret: is_secret_property(key),
         })
         .collect();
     rows.extend(others);
@@ -172,16 +261,18 @@ pub enum HostTab {
     Console,
     Players,
     Settings,
+    World,
 }
 
 impl HostTab {
-    pub const ALL: [HostTab; 3] = [Self::Console, Self::Players, Self::Settings];
+    pub const ALL: [HostTab; 4] = [Self::Console, Self::Players, Self::Settings, Self::World];
 
     pub fn title(self) -> &'static str {
         match self {
             Self::Console => "Console",
             Self::Players => "Players",
             Self::Settings => "Settings",
+            Self::World => "World",
         }
     }
 
@@ -223,10 +314,15 @@ impl HostAction {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HostMenu {
     Log,
     Kill,
+    Backup,
+    /// Do this with the player, or without one.
+    Player(PlayerAction, Option<String>),
+    /// Ask for the name first.
+    Name(PlayerAction),
 }
 
 #[derive(Debug, Clone)]
@@ -241,6 +337,13 @@ pub enum HostEffect {
     Log(String),
     /// Play and join this address.
     Join(String),
+    Player(String, PlayerAction, Option<String>),
+    /// Backups and data packs.
+    World(String),
+    /// Whether this version is a step back for the server.
+    CheckVersion(String, String),
+    /// Enable or disable a data pack; `None` deletes it.
+    Datapack(String, String, Option<bool>),
 }
 
 #[derive(Debug)]
@@ -258,6 +361,8 @@ pub enum HostReply {
     /// With what was printed, if it failed.
     Done(String, HostAction, Result<(), Vec<String>>),
     Log(String, Outcome<Vec<String>>),
+    World(String, Outcome<Vec<WorldRow>>),
+    Version(String, String, Outcome<bool>),
 }
 
 #[derive(Debug, Default)]
@@ -279,6 +384,8 @@ pub struct Hosting {
     /// Which command of the history is shown.
     recall: Option<usize>,
     pub settings: List<PropRow>,
+    pub players: List<PlayerRow>,
+    pub world: List<WorldRow>,
     /// What is being done with which server.
     pub pending: Vec<(String, HostAction)>,
     /// A server to select once it is listed.
@@ -356,12 +463,14 @@ impl App {
         self.hosting.list.loading = self.hosting.list.total() == 0;
         let mut effects = self.list_servers();
         effects.extend(self.read_console());
+        effects.extend(self.read_world());
         effects
     }
 
     /// Follows the selection: the console and the settings are its own.
     fn select_server(&mut self) -> Vec<Effect> {
         let rows = self.server().map(settings_of).unwrap_or_default();
+        let players = self.server().map(players_of).unwrap_or_default();
         let name = self.server().map(|r| r.name.clone()).unwrap_or_default();
         let hosting = &mut self.hosting;
         if hosting.console_of != name {
@@ -372,10 +481,28 @@ impl App {
             hosting.cursor = 0;
             hosting.settings = List::default();
             hosting.settings.set(rows);
-            return self.read_console();
+            hosting.players = List::default();
+            hosting.players.set(players);
+            hosting.world = List::default();
+            let mut effects = self.read_console();
+            effects.extend(self.read_world());
+            return effects;
         }
         hosting.settings.set(rows);
+        hosting.players.set(players);
         Vec::new()
+    }
+
+    /// The backups and data packs, while they are looked at.
+    pub(super) fn read_world(&mut self) -> Vec<Effect> {
+        let watched = self.screen == Screen::Hosting && self.hosting.tab == HostTab::World;
+        if !watched || self.hosting.console_of.is_empty() {
+            return Vec::new();
+        }
+        self.hosting.world.loading = self.hosting.world.total() == 0;
+        vec![Effect::Host(HostEffect::World(
+            self.hosting.console_of.clone(),
+        ))]
     }
 
     /// Asks `rml server` for this, in a process that goes on without us.
@@ -474,6 +601,7 @@ impl App {
         let (name, active) = (row.name.clone(), row.active());
         let mut items = vec![
             ("Edit settings", Act::Form("server edit", Vec::new())),
+            ("Back up the world", Act::Host(HostMenu::Backup)),
             ("Open the log", Act::Host(HostMenu::Log)),
             ("Send a command", Act::Form("server send", Vec::new())),
         ];
@@ -489,11 +617,151 @@ impl App {
         };
         match item {
             HostMenu::Log => vec![Effect::Host(HostEffect::Log(name))],
+            HostMenu::Backup => self.back_up(&name),
+            HostMenu::Player(action, who) => self.player_action(name, action, who),
+            HostMenu::Name(action) => {
+                self.overlay = Overlay::Prompt {
+                    input: Input::default(),
+                    kind: Prompt::Player(name, action),
+                };
+                Vec::new()
+            }
             HostMenu::Kill => {
                 self.confirm_kill(name, "It is not given time to save the world.");
                 Vec::new()
             }
         }
+    }
+
+    /// A ban and operator rights are asked about first.
+    pub(super) fn player_action(
+        &mut self,
+        server: String,
+        action: PlayerAction,
+        who: Option<String>,
+    ) -> Vec<Effect> {
+        let question = match (action, &who) {
+            (PlayerAction::Ban | PlayerAction::BanIp, Some(who)) => {
+                Some(("Ban", format!("Ban {who} from '{server}'?")))
+            }
+            (PlayerAction::Op, Some(who)) => Some((
+                "Operator",
+                format!("Make {who} an operator of '{server}', who can run any command?"),
+            )),
+            _ => None,
+        };
+        let effect = Effect::Host(HostEffect::Player(server, action, who));
+        match question {
+            Some((title, question)) => {
+                self.confirm(title, vec![question], effect);
+                Vec::new()
+            }
+            None => self.start_job("changing the players", effect),
+        }
+    }
+
+    fn player_menu(&mut self) {
+        let Some(row) = self.hosting.players.current().cloned() else {
+            return;
+        };
+        let active = self.server().is_some_and(HostRow::active);
+        let items: Vec<(&str, Act)> = row
+            .actions()
+            .iter()
+            .filter(|(_, action)| active || action.removes().is_some())
+            .map(|&(label, action)| {
+                let who = Some(row.name.clone());
+                (label, Act::Host(HostMenu::Player(action, who)))
+            })
+            .collect();
+        if items.is_empty() {
+            self.info("the server is not running");
+        } else {
+            self.open_menu(row.name.clone(), items);
+        }
+    }
+
+    fn add_player_menu(&mut self) {
+        let Some(row) = self.server() else {
+            return;
+        };
+        if !row.active() {
+            self.info("start the server to add players; Enter on one removes it");
+            return;
+        }
+        let name = row.name.clone();
+        let ask = |action| Act::Host(HostMenu::Name(action));
+        let now = |action| Act::Host(HostMenu::Player(action, None));
+        let items = vec![
+            ("Add to the whitelist", ask(PlayerAction::WhitelistAdd)),
+            ("Make an operator", ask(PlayerAction::Op)),
+            ("Ban a player", ask(PlayerAction::Ban)),
+            ("Ban an address", ask(PlayerAction::BanIp)),
+            ("Kick a player", ask(PlayerAction::Kick)),
+            ("Whitelist on", now(PlayerAction::WhitelistOn)),
+            ("Whitelist off", now(PlayerAction::WhitelistOff)),
+        ];
+        self.open_menu(name, items);
+    }
+
+    fn back_up(&mut self, name: &str) -> Vec<Effect> {
+        self.exec(Invocation::new(["server", "backup", "--", name]))
+    }
+
+    fn ask_restore(&mut self, backup: &str) {
+        let Some(row) = self.server() else {
+            return;
+        };
+        let name = row.name.clone();
+        if row.active() {
+            self.error(format!("{name} is running: stop it first"));
+            return;
+        }
+        let restore = Invocation::new(["server", "restore", "--yes", "--", &name, backup]);
+        let lines = vec![
+            format!("Put the world of '{name}' back as in backup {backup}?"),
+            "The world of now is backed up first.".into(),
+        ];
+        self.confirm("Restore", lines, Effect::Exec(restore));
+    }
+
+    /// The keys on the World tab; `None` if the key is not one of them.
+    fn server_world_key(&mut self, code: KeyCode) -> Option<Vec<Effect>> {
+        let page = self.page();
+        let rows = &mut self.hosting.world;
+        if let Some(to) = moved(code, rows.selected, page, rows.len()) {
+            rows.select(to);
+            return Some(Vec::new());
+        }
+        let row = rows.current().cloned();
+        let server = self.hosting.console_of.clone();
+        let effects = match (code, row) {
+            (KeyCode::Esc, _) => {
+                self.hosting.focus = false;
+                Vec::new()
+            }
+            (KeyCode::Enter | KeyCode::Char('r'), Some(row)) if row.pack.is_none() => {
+                self.ask_restore(&row.name);
+                Vec::new()
+            }
+            (KeyCode::Enter | KeyCode::Char(' '), Some(row)) => match row.pack {
+                Some(on) => self.start_job(
+                    "changing the data pack",
+                    Effect::Host(HostEffect::Datapack(server, row.name, Some(!on))),
+                ),
+                None => Vec::new(),
+            },
+            (KeyCode::Char('d'), Some(row)) if row.pack.is_some() => {
+                let lines = vec![format!("Delete the data pack {}?", row.name)];
+                let delete = Effect::Host(HostEffect::Datapack(server, row.name, None));
+                self.confirm("Delete data pack", lines, delete);
+                Vec::new()
+            }
+            // Not the restart and delete of the server while inside the list
+            (KeyCode::Char('r' | 'd'), _) => Vec::new(),
+            _ => return None,
+        };
+        Some(effects)
     }
 
     /// Scrolls the console; `true` if the key does that.
@@ -600,8 +868,13 @@ impl App {
             return;
         };
         let (name, row) = (server.name.clone(), row.clone());
+        let value = if row.secret {
+            String::new()
+        } else {
+            row.value.clone()
+        };
         self.overlay = Overlay::Prompt {
-            input: row.value.clone().into(),
+            input: value.into(),
             kind: Prompt::Server(name, row),
         };
     }
@@ -613,6 +886,24 @@ impl App {
         row: &PropRow,
         value: &str,
     ) -> Vec<Effect> {
+        if row.key == "version" {
+            if value.is_empty() {
+                return Vec::new();
+            }
+            let check = HostEffect::CheckVersion(name.to_string(), value.to_string());
+            self.info(format!("looking up Minecraft {value}…"));
+            return vec![Effect::Host(check)];
+        }
+        if row.secret {
+            // Empty keeps what is stored
+            if value.is_empty() {
+                return Vec::new();
+            }
+            let pipe = format!("--set-stdin={}", row.key);
+            let mut command = Invocation::new(["server", "edit", &pipe, "--", name]);
+            command.stdin = Some(value.to_string());
+            return self.exec(command);
+        }
         let change = match row.option {
             Some(_) if value.is_empty() => format!("--unset={}", row.key),
             Some(option) => format!("--{option}={value}"),
@@ -651,7 +942,30 @@ impl App {
                         _ => {}
                     }
                 }
-                HostTab::Players => self.hosting.focus = false,
+                HostTab::Players => {
+                    let page = self.page();
+                    let rows = &mut self.hosting.players;
+                    if let Some(to) = moved(code, rows.selected, page, rows.len()) {
+                        rows.select(to);
+                        return Vec::new();
+                    }
+                    match code {
+                        KeyCode::Enter => {
+                            self.player_menu();
+                            return Vec::new();
+                        }
+                        KeyCode::Esc => {
+                            self.hosting.focus = false;
+                            return Vec::new();
+                        }
+                        _ => {}
+                    }
+                }
+                HostTab::World => {
+                    if let Some(effects) = self.server_world_key(code) {
+                        return effects;
+                    }
+                }
             }
         }
         if tab == HostTab::Console && self.scroll_console(code) {
@@ -669,17 +983,26 @@ impl App {
                 let step = if back { count - 1 } else { 1 };
                 self.hosting.tab = HostTab::ALL[(tab.at() + step) % count];
                 self.hosting.focus = false;
-                return self.read_console();
+                let mut effects = self.read_console();
+                effects.extend(self.read_world());
+                return effects;
             }
             KeyCode::Char('n') => return self.open_form("server create", &[]),
-            KeyCode::Char('R') => return self.list_servers(),
+            KeyCode::Char('R') => {
+                let mut effects = self.list_servers();
+                effects.extend(self.read_world());
+                return effects;
+            }
             _ => {}
         }
         let Some(row) = self.server().cloned() else {
             return self.other_key(code);
         };
         if row.broken.is_some()
-            && matches!(code, KeyCode::Char('s' | 'r' | 'p' | 'm') | KeyCode::Enter)
+            && matches!(
+                code,
+                KeyCode::Char('s' | 'r' | 'p' | 'm' | 'a' | 'b') | KeyCode::Enter
+            )
         {
             self.error(format!("{} cannot be read", row.name));
             return Vec::new();
@@ -700,6 +1023,11 @@ impl App {
                 Effect::Host(HostEffect::Delete(row.name)),
             ),
             KeyCode::Char('m') => self.server_menu(),
+            KeyCode::Char('a') if tab == HostTab::Players => self.add_player_menu(),
+            KeyCode::Char('a') if tab == HostTab::World => {
+                return self.open_form("server datapack add", &[]);
+            }
+            KeyCode::Char('b') if tab == HostTab::World => return self.back_up(&row.name),
             KeyCode::Char('/') if tab == HostTab::Console => {
                 self.hosting.console.editing = true;
                 self.hosting.console.query.clear();
@@ -711,7 +1039,8 @@ impl App {
                     self.info(format!("{} is not running; s starts it", row.name));
                 }
                 HostTab::Settings => self.hosting.focus = true,
-                HostTab::Players => {}
+                HostTab::Players => self.hosting.focus = !self.hosting.players.is_empty(),
+                HostTab::World => self.hosting.focus = !self.hosting.world.is_empty(),
             },
             code => return self.other_key(code),
         }
@@ -747,6 +1076,22 @@ impl App {
                 }
                 self.take_console(result);
             }
+            HostReply::World(name, result) => {
+                if name == self.hosting.console_of {
+                    self.hosting.world.loading = false;
+                    match result {
+                        Ok(rows) => self.hosting.world.set(rows),
+                        Err(e) => self.hosting.world.fail(e),
+                    }
+                }
+            }
+            HostReply::Version(name, version, result) => match result {
+                Ok(older) if matches!(self.overlay, Overlay::None) => {
+                    self.ask_version(&name, &version, older);
+                }
+                Ok(_) => {}
+                Err(e) => self.error(e),
+            },
             HostReply::Sent(Ok(())) => return self.read_console(),
             HostReply::Sent(Err(e)) => self.error(e),
             HostReply::Done(name, action, result) => {
@@ -778,6 +1123,24 @@ impl App {
             },
         }
         Vec::new()
+    }
+
+    fn ask_version(&mut self, name: &str, version: &str, older: bool) {
+        let change = format!("--version={version}");
+        let mut args = vec!["server", "edit", change.as_str()];
+        let mut lines = vec![format!("Change '{name}' to Minecraft {version}?")];
+        if older {
+            args.push("--allow-downgrade");
+            lines.push("It is not newer: an older version may damage the world.".into());
+        }
+        lines.push("The world is backed up first.".into());
+        args.extend(["--", name]);
+        let title = if older {
+            "Downgrade"
+        } else {
+            "Another version"
+        };
+        self.confirm(title, lines, Effect::Exec(Invocation::new(args)));
     }
 
     fn server_failed(&mut self, name: String, action: HostAction, lines: Vec<String>) {

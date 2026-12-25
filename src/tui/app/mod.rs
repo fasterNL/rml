@@ -296,7 +296,10 @@ impl App {
     fn reload(&mut self) -> Vec<Effect> {
         let mut effects = vec![self.load_library()];
         #[cfg(feature = "server")]
-        effects.extend(self.list_servers());
+        {
+            effects.extend(self.list_servers());
+            effects.extend(self.read_world());
+        }
         effects.extend(match self.screen {
             Screen::Versions => self.reload_versions(),
             Screen::Accounts => self.reload_accounts(),

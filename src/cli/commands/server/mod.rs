@@ -1,9 +1,12 @@
+pub mod backup;
 pub mod console;
 pub mod create;
+pub mod datapack;
 pub mod delete;
 pub mod edit;
 mod launch;
 pub mod list;
+pub mod players;
 mod settings;
 pub mod start;
 pub mod stop;
@@ -34,6 +37,19 @@ pub enum ServerCommands {
     Send(console::SendArgs),
     /// Follow the console of a server and type commands
     Console(console::ConsoleArgs),
+    /// Who is online, the whitelist, operators and bans
+    Players(players::PlayersArgs),
+    /// Back up the world, also of a running server
+    Backup(backup::BackupArgs),
+    /// List the backups of the world
+    Backups(backup::BackupsArgs),
+    /// Put a backup of the world back
+    Restore(backup::RestoreArgs),
+    /// The data packs of the world
+    Datapack {
+        #[command(subcommand)]
+        command: datapack::DatapackCommands,
+    },
     /// Change the settings of a server
     Edit(edit::EditArgs),
     /// Delete a server with its worlds
@@ -61,7 +77,12 @@ pub async fn handle(command: ServerCommands) {
         ServerCommands::Status(args) => list::status(args),
         ServerCommands::Send(args) => console::send(args),
         ServerCommands::Console(args) => console::handle(args),
-        ServerCommands::Edit(args) => edit::handle(args),
+        ServerCommands::Players(args) => players::handle(args),
+        ServerCommands::Backup(args) => backup::handle(args),
+        ServerCommands::Backups(args) => backup::list(args),
+        ServerCommands::Restore(args) => backup::restore(args),
+        ServerCommands::Datapack { command } => datapack::handle(command).await,
+        ServerCommands::Edit(args) => edit::handle(args).await,
         ServerCommands::Delete(args) => delete::handle(args),
         // It writes to the log of the server: nobody reads its output
         ServerCommands::Host(args) => {
@@ -86,6 +107,9 @@ fn fail(error: ServerError) -> ! {
         } => format!("run `rml server stop {} --force`", word(name)),
         ServerError::EulaNotAccepted(name) => {
             format!("run `rml server start {} --accept-eula`", word(name))
+        }
+        ServerError::Downgrade { .. } => {
+            "back up what you value and pass --allow-downgrade".to_string()
         }
         ServerError::NoAnswer(name) => {
             format!("run `rml server stop {} --force`", word(name))

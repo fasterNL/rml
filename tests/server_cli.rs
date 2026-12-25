@@ -20,6 +20,11 @@ const TESTS: &[(&str, fn())] = &[
     ("the_console_only_detaches", the_console_only_detaches),
     ("settings_are_edited", settings_are_edited),
     ("a_failed_start_shows_why", a_failed_start_shows_why),
+    (
+        "players_backups_and_data_packs",
+        players_backups_and_data_packs,
+    ),
+    ("the_version_is_changed", the_version_is_changed),
 ];
 
 fn main() {
@@ -74,6 +79,9 @@ fn java() {
                 std::fs::write("world/level.dat", "saved").unwrap();
                 return;
             }
+            Ok("save-off") => say("Automatic saving is now disabled"),
+            Ok("save-all flush") => say("Saved the game"),
+            Ok("save-on") => say("Automatic saving is now enabled"),
             Ok("list") => say("There are 0 of a max of 20 players online:"),
             Ok("colors") => say("\u{1b}[2J\u{1b}]0;title\u{7}plain\u{9b}31m"),
             Ok(_) => say("Unknown command"),
@@ -359,7 +367,7 @@ fn settings_are_edited() {
         read(),
         format!(
             "# mine\nserver-ip=0.0.0.0\nserver-port={port}\nonline-mode=false\n\
-             gamemode=creative\npvp=false\nmotd=a\\=b\n"
+             white-list=false\ngamemode=creative\npvp=false\nmotd=a\\=b\n"
         )
     );
     let config = home.json(&["status", "my", "--json"])["config"].clone();
@@ -403,4 +411,148 @@ fn a_failed_start_shows_why() {
     assert!(text(&failed.stderr).contains("--accept-eula"));
     std::fs::remove_file(home.path("own servers/my/broken")).unwrap();
     home.run(&["start", "my", "--accept-eula"], 0);
+}
+
+fn players_backups_and_data_packs() {
+    let home = Home::new();
+    home.create();
+    let dir = home.path("own servers/my");
+    std::fs::write(dir.join("ops.json"), r#"[{"name":"Alex","level":4}]"#).unwrap();
+    let players = home.json(&["players", "my", "--json"]);
+    assert_eq!(players["ops"][0]["name"], "Alex");
+    let added = home.run(&["players", "my", "op", "Steve"], 1);
+    assert!(text(&added.stderr).contains("start it first"), "{added:?}");
+    home.run(&["players", "my", "deop", "Alex"], 0);
+    assert_eq!(
+        home.json(&["players", "my", "--json"])["ops"],
+        Value::Array(Vec::new())
+    );
+    home.run(&["backup", "my"], 1);
+
+    home.run(&["start", "my"], 0);
+    let forged = home.run(&["players", "my", "ban", "a b"], 1);
+    assert!(text(&forged.stderr).contains("player name"), "{forged:?}");
+    home.run(
+        &["players", "my", "kick", "Steve", "--reason", "x\nstop"],
+        1,
+    );
+    home.run(&["players", "my", "whitelist-add", "Steve"], 0);
+    let level = dir.join("world/level.dat");
+    std::fs::create_dir_all(dir.join("world")).unwrap();
+    std::fs::write(&level, "first").unwrap();
+    home.run(&["backup", "my"], 0);
+    let log = std::fs::read_to_string(dir.join("logs/rml-console.log")).unwrap();
+    let typed: Vec<&str> = log.lines().filter(|l| l.starts_with("> ")).collect();
+    assert_eq!(
+        typed,
+        [
+            "> whitelist add Steve",
+            "> save-off",
+            "> save-all flush",
+            "> save-on"
+        ]
+    );
+    let backups = home.json(&["backups", "my", "--json"]);
+    let id = backups[0]["id"].as_str().unwrap().to_string();
+    let refused = home.run(&["restore", "my", "--yes"], 1);
+    assert!(
+        text(&refused.stderr).contains("stop it first"),
+        "{refused:?}"
+    );
+
+    // A data pack from a file
+    let pack = home.path("pack.zip");
+    let mut zip = zip::ZipWriter::new(std::fs::File::create(&pack).unwrap());
+    zip.start_file("pack.mcmeta", zip::write::SimpleFileOptions::default())
+        .unwrap();
+    zip.write_all(b"{}").unwrap();
+    zip.finish().unwrap();
+    let added = home.run(&["datapack", "add", "my", pack.to_str().unwrap()], 0);
+    assert!(text(&added.stderr).contains("reload"), "{added:?}");
+    home.run(&["datapack", "disable", "my", "pack"], 0);
+    let packs = home.json(&["datapack", "list", "my", "--json"]);
+    assert_eq!(packs[0]["enabled"], false);
+    home.run(&["datapack", "enable", "my", "pack", "--reload"], 0);
+    home.run(&["datapack", "remove", "my", "pack.zip"], 0);
+    assert_eq!(
+        std::fs::read_dir(dir.join("world/datapacks"))
+            .unwrap()
+            .count(),
+        0
+    );
+
+    home.run(&["stop", "my"], 0);
+    home.run(&["restore", "my"], 1);
+    home.run(&["restore", "my", &id, "--yes"], 0);
+    assert_eq!(std::fs::read_to_string(&level).unwrap(), "first");
+
+    // A password from the input, never shown
+    let mut edit = home.command(&["edit", "my", "--set-stdin=rcon.password"]);
+    edit.stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut edit = edit.spawn().unwrap();
+    let mut input = edit.stdin.take().unwrap();
+    input.write_all(b"hunter2\n").unwrap();
+    drop(input);
+    let done = edit.wait_with_output().unwrap();
+    assert!(done.status.success(), "{done:?}");
+    let shown = text(&done.stdout) + &text(&done.stderr);
+    assert!(!shown.contains("hunter2"), "{shown}");
+    let properties = std::fs::read_to_string(dir.join("server.properties")).unwrap();
+    assert!(properties.contains("rcon.password=hunter2"), "{properties}");
+
+    // Before a start
+    home.run(&["edit", "my", "--backup-before-start", "2"], 0);
+    std::fs::write(&level, "changed").unwrap();
+    let started = home.run(&["start", "my"], 0);
+    assert!(
+        text(&started.stderr).contains("backed up the world"),
+        "{started:?}"
+    );
+    home.run(&["stop", "my"], 0);
+    home.run(&["edit", "my", "--unset=backup-before-start"], 0);
+}
+
+fn the_version_is_changed() {
+    let home = Home::new();
+    home.create();
+    let version = |id: &str, time: &str| {
+        let json = std::fs::read_to_string(home.path("rml/versions/1.20.4/1.20.4.json")).unwrap();
+        let mut json: Value = serde_json::from_str(&json).unwrap();
+        json["id"] = id.into();
+        json["releaseTime"] = time.into();
+        let dir = home.path(&format!("rml/versions/{id}"));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(format!("{id}.json")), json.to_string()).unwrap();
+    };
+    version("older", "2020-01-01T00:00:00+00:00");
+    version("newer", "2025-01-01T00:00:00+00:00");
+    let java = std::env::current_exe().unwrap();
+    let args = [
+        "create",
+        "old",
+        "--version",
+        "older",
+        "--accept-eula",
+        "--java",
+    ];
+    home.run(&[&args[..], &[java.to_str().unwrap()]].concat(), 0);
+    let done = home.run(&["edit", "old", "--version", "newer"], 0);
+    assert!(
+        text(&done.stdout).contains("is now Minecraft newer"),
+        "{done:?}"
+    );
+    let refused = home.run(&["edit", "old", "--version", "older"], 1);
+    assert!(
+        text(&refused.stderr).contains("--allow-downgrade"),
+        "{refused:?}"
+    );
+    home.run(
+        &["edit", "old", "--version", "older", "--allow-downgrade"],
+        0,
+    );
+    let status = home.json(&["status", "old", "--json"]);
+    assert_eq!(status["config"]["version_id"], "older");
+    home.run(&["edit", "old", "--allow-downgrade"], 2);
 }
