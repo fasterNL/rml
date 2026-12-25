@@ -5,6 +5,7 @@ use ratatui::style::Color;
 
 use super::super::background::BackgroundEffect;
 use super::super::images::{Images, Source};
+use super::super::suggest::Candidate;
 use super::super::ui::{Colors, Theme, cut_text, draw, wrap_text};
 use super::*;
 
@@ -287,6 +288,21 @@ fn states() -> Vec<(&'static str, App)> {
         typed(&mut app, keys);
         all.push((name, app));
     }
+    // The list beside the icon of a form, and the note without one
+    for (name, icons) in [
+        ("form icons", &["grass", "unknown"][..]),
+        ("form, no icons", &[]),
+    ] {
+        let mut app = app();
+        press(&mut app, KeyCode::Char('n'));
+        let Overlay::Form(form) = &mut app.overlay else {
+            panic!("no form");
+        };
+        form.at = form.position("icon").unwrap();
+        assert!(form.ask(None, true).is_some());
+        form.suggested(icons.iter().map(|n| Candidate::new(*n, "")).collect());
+        all.push((name, app));
+    }
     let mut filters = with_hits("mod");
     press(&mut filters, KeyCode::Char('f'));
     all.push(("filters", filters));
@@ -565,4 +581,32 @@ fn turn_to(app: &mut App, wanted: ContentKind) -> (ContentKind, u64) {
             return (kind, n);
         }
     }
+}
+
+#[tokio::test]
+async fn the_icons_of_a_form_are_listed_beside_the_preview() {
+    let (_, mut app) = states().into_iter().find(|s| s.0 == "form icons").unwrap();
+    let Overlay::Form(form) = &mut app.overlay else {
+        panic!("no form");
+    };
+    form.set("icon", "grass");
+    let (sender, _receiver) = tokio::sync::mpsc::unbounded_channel();
+    let mut picker = ratatui_image::picker::Picker::halfblocks();
+    picker.set_protocol_type(ratatui_image::picker::ProtocolType::Halfblocks);
+    let images = Images::new(Some(picker), true, sender);
+    let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
+    terminal
+        .draw(|frame| draw(frame, &app, Theme::new(Colors::True), &images))
+        .unwrap();
+    let shown: String = terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(|c| c.symbol())
+        .collect();
+    assert!(
+        shown.contains("grass") && shown.contains("unknown"),
+        "{shown}"
+    );
 }

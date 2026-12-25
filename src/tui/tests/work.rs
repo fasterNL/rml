@@ -1,6 +1,7 @@
 use rmlib::extra::instances::Instances;
 
 use super::super::form::{Form, Value};
+use super::super::images::Source;
 use super::super::tasks::{Tasks, own_builds_first, plain, read_tail, remove_in, suggest};
 use super::super::text::{Cleaner, clean, clean_lines, sanitize};
 use super::*;
@@ -193,6 +194,9 @@ async fn details_show_the_settings_and_the_time_played() {
         assert!(details.contains(wanted), "{details}");
     }
     assert!(!details.contains("hunter2"));
+    // Without an icon of its own, whatever the icons directory of this computer has
+    let unknown = rmlib::core::icons::find("unknown").map(Source::File);
+    assert_eq!(app.selected().unwrap().icon, unknown);
 
     // On a key of their own as well
     press(&mut app, KeyCode::Char('i'));

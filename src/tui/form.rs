@@ -250,6 +250,9 @@ pub struct Context {
     /// The selected server of one's own.
     #[cfg(feature = "server")]
     pub server: Option<String>,
+    /// The icon chosen for it.
+    #[cfg(feature = "server")]
+    pub server_icon: Option<String>,
 }
 
 /// Arguments of `instance edit` with the word that `--unset` has for them.
@@ -274,6 +277,7 @@ const UNSET: &[(&str, &str)] = &[
     ("assets", "assets"),
     ("libs", "libs"),
     ("auth_path", "auth-path"),
+    ("icon", "icon"),
 ];
 
 #[derive(Debug, Clone)]
@@ -539,6 +543,12 @@ impl Form {
             }
         }
         let edits = path == ["instance", "edit"] && instance.is_some();
+        #[cfg(feature = "server")]
+        let icon = context
+            .server_icon
+            .as_ref()
+            .filter(|_| path == ["server", "edit"] && context.server.is_some())
+            .cloned();
         for (id, value) in wanted {
             let (Some(value), Some(at)) = (value, self.position(id)) else {
                 continue;
@@ -564,6 +574,10 @@ impl Form {
             .unwrap_or(usize::from(edits));
         if edits {
             self.load(&context.settings);
+        }
+        #[cfg(feature = "server")]
+        if let Some(icon) = icon {
+            self.load(&[("icon", icon)]);
         }
     }
 

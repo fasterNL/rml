@@ -16,7 +16,7 @@ use std::path::PathBuf;
 use clap::{Args, Subcommand};
 use clap_complete::engine::ArgValueCompleter;
 use musutils::types::Status;
-use rmlib::extra::server::{Server, ServerError, ServerState, ServerStatus, Servers};
+use rmlib::extra::server::{Server, ServerError, ServerIcon, ServerState, ServerStatus, Servers};
 
 #[allow(clippy::large_enum_variant)]
 #[derive(Subcommand)]
@@ -139,13 +139,34 @@ fn place(status: &ServerStatus) -> String {
     }
 }
 
-fn json(server: &Server, status: &ServerStatus) -> serde_json::Value {
-    serde_json::json!({
+fn json(servers: &Servers, server: &Server, status: &ServerStatus) -> serde_json::Value {
+    let mut json = serde_json::json!({
         "name": server.name,
         "path": server.dir,
         "config": server.config,
         "status": status,
-    })
+    });
+    if let Ok(Some(icon)) = servers.icon(&server.name) {
+        json["config"]["icon"] = icon.into();
+    }
+    json
+}
+
+/// Stores the choice and says why players do not see a chosen one.
+fn set_icon(servers: &Servers, name: &str, icon: Option<&str>) -> Result<(), ServerError> {
+    let done = servers.set_icon(name, icon)?;
+    let Some(icon) = icon else { return Ok(()) };
+    match done {
+        ServerIcon::WrongSize => warn(format!(
+            "the game takes only a 64x64 PNG: players do not see the icon '{}'",
+            shown(icon)
+        )),
+        ServerIcon::KeptOwn => {
+            warn("server-icon.png of the server is your own file: players keep seeing it")
+        }
+        _ => {}
+    }
+    Ok(())
 }
 
 /// Text of the server without what a terminal would act on.

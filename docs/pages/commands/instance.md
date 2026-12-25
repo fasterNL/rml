@@ -15,6 +15,7 @@ rml instance create <NAME> --version <VERSION> [OPTIONS]
 | Option | Description |
 | --- | --- |
 | `--version <VERSION>` | Minecraft version (required). |
+| `--icon <NAME>` | Icon of the instance, see [icon](#icon). |
 | `--fabric [LOADER]` | Use Fabric. Without a value, the latest loader at the first launch. |
 | `--quilt [LOADER]` | Use Quilt, which also runs most Fabric mods. Without a value, the latest loader that is not a beta at the first launch. |
 | `--neoforge [VERSION]` | Use NeoForge. Without a value, the latest release at the first launch. |
@@ -43,7 +44,7 @@ rml instance list [-j]
 rml instance show <NAME> [-j]
 ```
 
-`-j, --json` prints JSON. Played instances also show their [playtime](shortcuts.md#playtime).
+`-j, --json` prints JSON. Played instances also show their [playtime](shortcuts.md#playtime). The chosen icon is shown as `config.icon` when set.
 
 ## edit
 
@@ -51,7 +52,21 @@ rml instance show <NAME> [-j]
 rml instance edit <NAME> [OPTIONS]
 ```
 
-Takes the options of `create` (`--version` is optional) and `--unset <FIELD,...>`, where a field is one of `ram`, `java`, `profile`, `username`, `ely`, `jvm-args`, `game-args`, `loader`, `backup-worlds`, `wrapper`, `env`, `window`, `betafix`, `spawn-path`, `versions`, `assets`, `libs`, `auth-path`. `--env` adds to the stored variables, and `--wrapper ""` removes the wrapper. An instance has one mod loader: a new one takes the place of the other. Changing the version of a NeoForge instance selects the latest NeoForge for the new version.
+Takes the options of `create` (`--version` is optional) and `--unset <FIELD,...>`, where a field is one of `ram`, `java`, `profile`, `username`, `ely`, `jvm-args`, `game-args`, `loader`, `backup-worlds`, `wrapper`, `env`, `window`, `betafix`, `spawn-path`, `versions`, `assets`, `libs`, `auth-path`, `icon`. `--env` adds to the stored variables, and `--wrapper ""` removes the wrapper. An instance has one mod loader: a new one takes the place of the other. Changing the version of a NeoForge instance selects the latest NeoForge for the new version.
+
+## icon
+
+```sh
+rml instance create fun --version 1.21.1 --icon sword
+rml instance edit fun --icon grass
+rml instance edit fun --unset icon
+```
+
+`--icon <NAME>` chooses one of the icons in the `icons` directory of the configuration (see [`rml init`](../getting-started/init.md#icons)). An unknown name is an error: nothing is created or saved.
+
+The icon shown is, in this order: the chosen icon, else `icon.png` in the instance directory, else `unknown`. If none exists, there is no picture. The choice is stored as `icon` in `rml.json`.
+
+The `.desktop` [shortcut](shortcuts.md#shortcut) of the instance gets the icon shown, or `applications-games` if there is none. An existing shortcut is refreshed when the icon changes.
 
 ## clone, delete
 

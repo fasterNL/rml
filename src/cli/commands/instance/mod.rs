@@ -17,7 +17,8 @@ mod stored;
 use std::path::PathBuf;
 
 use clap::Subcommand;
-use rmlib::extra::instances::{Instance, Instances};
+use musutils::types::Status;
+use rmlib::extra::instances::{Instance, InstanceError, Instances};
 
 #[allow(clippy::large_enum_variant)]
 #[derive(Subcommand)]
@@ -89,6 +90,24 @@ pub fn java_setting(java: PathBuf) -> PathBuf {
         musutils::fs::expand(java)
     } else {
         java
+    }
+}
+
+/// Stores the choice and says what it could not change.
+fn set_icon(instances: &Instances, name: &str, icon: Option<&str>) -> Result<(), InstanceError> {
+    if let Some(e) = instances.set_icon(name, icon)?.shortcut_error {
+        eprintln!(
+            "{}: the icon is saved, but a shortcut keeps the old one: {e}",
+            Status::Warn.for_stderr()
+        );
+    }
+    Ok(())
+}
+
+/// Adds the chosen icon to what [`json`] gave; nothing if there is none.
+fn add_icon(instances: &Instances, name: &str, json: &mut serde_json::Value) {
+    if let Ok(Some(icon)) = instances.icon(name) {
+        json["config"]["icon"] = icon.into();
     }
 }
 

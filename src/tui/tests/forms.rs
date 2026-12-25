@@ -1,12 +1,14 @@
 use std::path::PathBuf;
 
 use clap::{ArgAction, Command, CommandFactory, Parser};
+use ratatui::crossterm::event::KeyCode;
 use rmlib::core::config::PathOverrides;
 
 use super::super::args::{TuiArgs, path_env};
 #[cfg(feature = "server")]
 use super::super::form::secret_from;
 use super::super::form::{Context, Form, Kind, Value, specs};
+use super::super::suggest::Candidate;
 use crate::cli::Cli;
 
 type Leaf = (Vec<String>, Vec<String>);
@@ -486,4 +488,48 @@ fn server_forms_ask_and_hide_secrets() {
     assert!(!create.preview().contains("hunter2"));
     assert_eq!(secret_from("motd=a rcon.password=hunter2"), Some(21));
     assert_eq!(secret_from("motd=a"), None);
+}
+
+fn words(form: &Form) -> Vec<String> {
+    let args = form.build().unwrap().args;
+    args.iter()
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect()
+}
+
+fn icons(form: &mut Form) {
+    form.at = form.position("icon").unwrap();
+    assert!(form.ask(None, true).is_some());
+    let found = ["chest", "grass", "unknown"];
+    form.suggested(found.map(|n| Candidate::new(n, "")).to_vec());
+}
+
+#[test]
+fn every_icon_can_be_chosen_over_the_stored_one() {
+    let mut form = editing(&[("icon", "grass")]);
+    icons(&mut form);
+    let listed: Vec<String> = form.suggestions().0.into_iter().map(|c| c.value).collect();
+    assert_eq!(listed, ["chest", "grass", "unknown"]);
+
+    // The next one after the stored
+    form.key(KeyCode::Tab.into(), 5);
+    assert_eq!(words(&form), ["instance", "edit", "--icon=unknown", "fun"]);
+
+    empty(&mut form, "icon");
+    assert_eq!(words(&form), ["instance", "edit", "--unset=icon", "fun"]);
+}
+
+#[cfg(feature = "server")]
+#[test]
+fn a_server_form_starts_with_the_icon_of_the_server() {
+    let mut form = Form::of("server edit").unwrap();
+    form.prefill(&Context {
+        server: Some("my".into()),
+        server_icon: Some("grass".into()),
+        ..Context::default()
+    });
+    assert_eq!(form.value("icon").as_deref(), Some("grass"));
+    assert_eq!(words(&form), ["server", "edit", "my"]);
+    empty(&mut form, "icon");
+    assert_eq!(words(&form), ["server", "edit", "--unset=icon", "my"]);
 }

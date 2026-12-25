@@ -938,3 +938,105 @@ fn play_first_install_prints_only_the_command() {
     assert!(out.starts_with("java "), "{out}");
     assert_eq!(std::fs::read(dir.join("local.jar")).unwrap(), b"client");
 }
+
+#[test]
+fn init_installs_the_standard_icons() {
+    let root = TempDir::new().unwrap();
+    let out = run(&root, &["init"], 0);
+    assert!(String::from_utf8_lossy(&out.stdout).contains("icons: "));
+    // Where the config directory is depends on the system
+    let grass = find(root.path(), "grass.png").unwrap();
+    let dir = grass.parent().unwrap();
+    for name in ["unknown", "grass", "chest", "sword", "server"] {
+        let bytes = std::fs::read(dir.join(format!("{name}.png"))).unwrap();
+        assert_eq!(&bytes[16..24], [0, 0, 0, 64, 0, 0, 0, 64], "{name}");
+    }
+    std::fs::write(&grass, "mine").unwrap();
+    std::fs::write(dir.join("own.png"), "own").unwrap();
+    std::fs::remove_file(dir.join("chest.png")).unwrap();
+    run(&root, &["init"], 0);
+    assert_eq!(std::fs::read(&grass).unwrap(), b"mine");
+    assert!(dir.join("chest.png").is_file());
+    run(&root, &["init", "--force"], 0);
+    assert_ne!(std::fs::read(&grass).unwrap(), b"mine");
+    assert_eq!(std::fs::read(dir.join("own.png")).unwrap(), b"own");
+
+    // What a link points to is not written to
+    #[cfg(unix)]
+    {
+        std::fs::remove_file(&grass).unwrap();
+        std::os::unix::fs::symlink(dir.join("own.png"), &grass).unwrap();
+        run(&root, &["init", "--force"], 0);
+        assert_eq!(std::fs::read(dir.join("own.png")).unwrap(), b"own");
+        assert!(!grass.is_symlink());
+    }
+}
+
+fn find(dir: &std::path::Path, name: &str) -> Option<std::path::PathBuf> {
+    std::fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .find_map(|entry| match entry.path() {
+            path if path.is_dir() => find(&path, name),
+            path => (entry.file_name() == name).then_some(path),
+        })
+}
+
+#[cfg(feature = "instances")]
+#[test]
+fn instance_icons() {
+    let root = TempDir::new().unwrap();
+    run(&root, &["init"], 0);
+    let shown = || {
+        let out = run(&root, &["instance", "show", "fun", "--json"], 0);
+        serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap()["config"].clone()
+    };
+    let create = ["instance", "create", "fun", "--version", "1", "--icon"];
+    let out = run(&root, &[&create[..], &["nope"]].concat(), 1);
+    assert!(String::from_utf8_lossy(&out.stderr).contains("no icon \"nope\""));
+    assert!(!root.path().join("rml/instances/fun").exists());
+
+    run(&root, &[&create[..], &["grass"]].concat(), 0);
+    assert_eq!(shown()["icon"], "grass");
+    // Kept by another edit
+    run(&root, &["instance", "edit", "fun", "--ram", "3G"], 0);
+    assert_eq!(shown()["icon"], "grass");
+    let edit = ["instance", "edit", "fun", "--ram", "4G", "--icon", "nope"];
+    run(&root, &edit, 1);
+    assert_eq!(shown()["ram"], "3G");
+
+    let out = run(&root, &["instance", "edit", "fun", "--icon", "sword"], 0);
+    assert!(out.stderr.is_empty(), "{out:?}");
+    assert_eq!(shown()["icon"], "sword");
+    let out = run(&root, &["instance", "edit", "fun", "--icon", "sword"], 0);
+    assert!(!String::from_utf8_lossy(&out.stderr).contains("nothing to change"));
+    let listed = run(&root, &["instance", "list", "--json"], 0);
+    let listed: serde_json::Value = serde_json::from_slice(&listed.stdout).unwrap();
+    assert_eq!(listed[0]["config"]["icon"], "sword");
+
+    let unset = ["instance", "edit", "fun", "--unset", "icon"];
+    let out = run(&root, &unset, 0);
+    assert!(out.stderr.is_empty(), "{out:?}");
+    assert!(shown().get("icon").is_none());
+    let out = run(&root, &unset, 0);
+    assert!(String::from_utf8_lossy(&out.stderr).contains("nothing to change"));
+
+    let out = Command::new(env!("CARGO_BIN_EXE_rml"))
+        .current_dir(root.path())
+        .env("HOME", root.path())
+        .env("USERPROFILE", root.path())
+        .env("XDG_CONFIG_HOME", root.path().join("config"))
+        .env("APPDATA", root.path().join("config"))
+        .env("COMPLETE", "bash")
+        .env("_CLAP_COMPLETE_INDEX", "5")
+        .env("_CLAP_COMPLETE_COMP_TYPE", "0")
+        .env("_CLAP_COMPLETE_SPACE", "true")
+        .args(["--", "rml", "instance", "edit", "fun", "--icon", "s"])
+        .output()
+        .unwrap();
+    let out = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        out.contains("server") && out.contains("sword") && !out.contains("grass"),
+        "{out}"
+    );
+}

@@ -21,6 +21,7 @@ pub enum Difficulty {
 }
 
 /// What `create` and `edit` have in common.
+/// The icon is not part of the configs: the commands take it out first.
 #[derive(Args, Debug)]
 pub struct SettingsArgs {
     #[arg(
@@ -104,6 +105,14 @@ pub struct SettingsArgs {
         help = "Text under the name in the server list"
     )]
     pub motd: Option<String>,
+
+    #[arg(
+        long,
+        value_name = "NAME",
+        help = "Icon of the server: a PNG of the icons directory, named without .png",
+        add = ArgValueCompleter::new(crate::cli::completion::icons)
+    )]
+    pub icon: Option<String>,
 
     #[arg(
         long,

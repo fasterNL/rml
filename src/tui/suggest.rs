@@ -159,6 +159,11 @@ impl Form {
         }
     }
 
+    /// Whether the answer is there and holds nothing at all.
+    pub fn nothing_to_suggest(&self) -> bool {
+        self.suggest.asked.is_some() && !self.suggest.waiting && self.suggest.found.is_empty()
+    }
+
     /// What fits the text, and which of it is chosen.
     pub fn suggestions(&self) -> (Vec<Candidate>, Option<usize>) {
         let Some(field) = self.spec.fields.get(self.at) else {

@@ -15,6 +15,7 @@ pub fn handle(args: ListArgs) {
             .map(|(name, found)| match found {
                 Ok(instance) => {
                     let mut json = super::json(&instance);
+                    super::add_icon(&instances, name, &mut json);
                     if let Ok(played) = instances.playtime(name) {
                         json["playtime"] = super::playtime::json(&played);
                     }

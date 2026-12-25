@@ -24,7 +24,7 @@ fn look(servers: &Servers, name: &str) -> Result<(Server, ServerStatus), ServerE
 }
 
 pub fn handle(args: ListArgs) {
-    all(args.json, |name, _, status| {
+    all(args.json, |_, name, _, status| {
         let mut line = format!(
             "{name}\tMinecraft {}\t{}\t{}",
             status.version,
@@ -38,14 +38,14 @@ pub fn handle(args: ListArgs) {
     });
 }
 
-fn all(json: bool, print: impl Fn(&str, &Server, &ServerStatus)) {
+fn all(json: bool, print: impl Fn(&Servers, &str, &Server, &ServerStatus)) {
     let servers = super::servers();
     let names = servers.names().unwrap_or_else(|e| super::fail(e));
     let found = names.iter().map(|name| (name, look(&servers, name)));
     if json {
         let out: Vec<_> = found
             .map(|(name, found)| match found {
-                Ok((server, status)) => super::json(&server, &status),
+                Ok((server, status)) => super::json(&servers, &server, &status),
                 Err(e) => serde_json::json!({"name": name, "error": e.to_string()}),
             })
             .collect();
@@ -57,7 +57,7 @@ fn all(json: bool, print: impl Fn(&str, &Server, &ServerStatus)) {
     }
     for (name, found) in found {
         match found {
-            Ok((server, status)) => print(name, &server, &status),
+            Ok((server, status)) => print(&servers, name, &server, &status),
             Err(e) => println!("{name}\tbroken: {e}"),
         }
     }
@@ -65,20 +65,26 @@ fn all(json: bool, print: impl Fn(&str, &Server, &ServerStatus)) {
 
 pub fn status(args: StatusArgs) {
     let Some(name) = args.name else {
-        return all(args.json, |_, server, status| describe(server, status));
+        return all(args.json, |servers, _, server, status| {
+            describe(servers, server, status)
+        });
     };
-    let (server, status) = look(&super::servers(), &name).unwrap_or_else(|e| super::fail(e));
+    let servers = super::servers();
+    let (server, status) = look(&servers, &name).unwrap_or_else(|e| super::fail(e));
     if args.json {
-        println!("{}", super::json(&server, &status));
+        println!("{}", super::json(&servers, &server, &status));
     } else {
-        describe(&server, &status);
+        describe(&servers, &server, &status);
     }
 }
 
-fn describe(server: &Server, status: &ServerStatus) {
+fn describe(servers: &Servers, server: &Server, status: &ServerStatus) {
     println!("{}: {}", server.name, super::state_text(status));
     println!("  Minecraft {}", status.version);
     println!("  address: {}", super::place(status));
+    if let Ok(Some(icon)) = servers.icon(&server.name) {
+        println!("  icon: {}", super::shown(&icon));
+    }
     if let Some(pid) = status.pid {
         println!("  process: {pid}");
     }

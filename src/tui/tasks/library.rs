@@ -220,6 +220,7 @@ fn edit_settings(instances: &Instances, instance: &Instance) -> Vec<(&'static st
         ("assets", path(&config.assets)),
         ("libs", path(&config.libs)),
         ("auth_path", path(&config.auth_path)),
+        ("icon", instances.icon(&instance.name).ok().flatten()),
     ]
     .into_iter()
     .filter_map(|(id, value)| Some((id, value?)))
@@ -330,7 +331,11 @@ fn instance_row(instances: &Instances, instance: &Instance) -> LibraryRow {
         recent,
         settings: edit_settings(instances, instance),
         details: cleaned(details),
-        icon: icon(&instance.dir),
+        icon: instances
+            .icon_path(&instance.name)
+            .ok()
+            .flatten()
+            .map(Source::File),
     }
 }
 

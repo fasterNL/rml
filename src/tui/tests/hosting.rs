@@ -110,6 +110,8 @@ pub(super) fn states() -> Vec<(&'static str, App)> {
             hosting(vec![crashed], &[&"long ".repeat(80)]),
         ),
         ("server settings", settings),
+        ("server icon", choosing_an_icon(&["grass", "unknown"])),
+        ("no icons", choosing_an_icon(&[])),
         ("server setting", editing),
         ("players", players),
         ("server badge", badge),
@@ -555,4 +557,48 @@ fn a_console_follows_is_searched_and_starts_anew() {
     // An answer to an older question changes nothing
     more(&mut app, 3, 9, "stale");
     assert_eq!(app.hosting.console.lines, ["anew"]);
+}
+
+/// On the settings of a server with `grass`, the list of icons open.
+fn choosing_an_icon(names: &[&str]) -> App {
+    let mut my = row("my", ServerState::Stopped);
+    my.icon = Some("grass".into());
+    let mut app = hosting(vec![my], &[]);
+    press(&mut app, KeyCode::Char('l'));
+    press(&mut app, KeyCode::Char('l'));
+    press(&mut app, KeyCode::Enter);
+    let lines = app.hosting.settings.all();
+    let at = lines.iter().position(|r| r.key == "icon").unwrap();
+    assert_eq!(lines[at].value, "grass");
+    app.hosting.settings.select(at);
+    let effects = press(&mut app, KeyCode::Enter);
+    assert!(matches!(host_effect(&effects), HostEffect::Icons(name) if name == "my"));
+    let names = names.iter().map(|n| n.to_string()).collect();
+    reply(&mut app, HostReply::Icons("my".into(), Ok(names)));
+    app
+}
+
+#[test]
+fn the_icon_of_a_server_is_chosen_from_a_list() {
+    // The stored one is selected: choosing it copies its file again
+    let mut app = choosing_an_icon(&["chest", "grass"]);
+    let effects = press(&mut app, KeyCode::Enter);
+    let again = ["server", "edit", "--icon=grass", "--", "my"];
+    assert_eq!(words(&effects), again);
+
+    let mut app = choosing_an_icon(&["chest", "grass"]);
+    press(&mut app, KeyCode::Up);
+    let effects = press(&mut app, KeyCode::Enter);
+    let chosen = ["server", "edit", "--icon=chest", "--", "my"];
+    assert_eq!(words(&effects), chosen);
+
+    let mut app = choosing_an_icon(&["chest", "grass"]);
+    press(&mut app, KeyCode::Home);
+    let effects = press(&mut app, KeyCode::Enter);
+    let unset = ["server", "edit", "--unset=icon", "--", "my"];
+    assert_eq!(words(&effects), unset);
+
+    let mut app = choosing_an_icon(&[]);
+    let shown = text(&mut app, 80, 24);
+    assert!(shown.contains("rml init"), "{shown}");
 }

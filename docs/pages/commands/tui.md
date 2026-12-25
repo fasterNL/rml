@@ -103,6 +103,8 @@ Beside the arguments is what the active one means and what it can be: Minecraft 
 
 `e` on an instance opens its settings as they are now. Change what you need: only that is saved. An emptied field goes back to the default.
 
+The icon field of the create and edit forms lists the icons: `Tab` and `Shift+Tab` choose, typing filters. A preview is shown where the terminal can show pictures and there is room. Emptying the field when editing removes the chosen icon.
+
 Tokens and passwords are not shown. Where a command only takes one as an argument, other programs on the computer can see it while the command runs; the form says so.
 
 ## Playing
@@ -113,7 +115,7 @@ Closing the terminal ends the interface with status 129. `SIGTERM` and `SIGHUP` 
 
 ## Images
 
-Icons, screenshots and skins need a terminal with 24-bit colour. At the start the terminal is asked what it can show, whatever `TERM` says: Kitty, Ghostty, WezTerm, iTerm2 and terminals with Sixel (foot, Konsole and others) show pictures in full resolution, the rest as coloured half blocks. `RML_TUI_GRAPHICS` set to `kitty`, `sixel`, `iterm2` or `blocks` overrides the choice. With `NO_COLOR` there are no colours and no images.
+Icons, screenshots and skins need a terminal with 24-bit colour. Small pictures in lists, such as the icons of instances, need a terminal with the Kitty protocol. At the start the terminal is asked what it can show, whatever `TERM` says: Kitty, Ghostty, WezTerm, iTerm2 and terminals with Sixel (foot, Konsole and others) show pictures in full resolution, the rest as coloured half blocks. `RML_TUI_GRAPHICS` set to `kitty`, `sixel`, `iterm2` or `blocks` overrides the choice. With `NO_COLOR` there are no colours and no images.
 
 ## Keys
 

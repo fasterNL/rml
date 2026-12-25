@@ -11,6 +11,8 @@ Adds the instance to the application menu (`$XDG_DATA_HOME/applications`, defaul
 
 Shortcuts made by an earlier development build must be created again.
 
+The entry shows the [icon](instance.md#icon) of the instance, or `applications-games` if it has none. When the icon changes, an existing entry is refreshed.
+
 Only entries made for the instance are replaced or removed. `instance delete` removes them. Without a terminal the messages of `rml run` are not visible; the game log is in `<instance>/logs/rml-latest.log`.
 
 Shortcuts follow the freedesktop.org standard: Linux and BSD only.

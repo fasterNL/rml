@@ -532,6 +532,17 @@ fn known(all: &[(&str, &'static str)], current: &OsStr) -> Vec<CompletionCandida
         .collect()
 }
 
+#[cfg(feature = "instances")]
+/// Icons of instances and servers.
+pub fn icons(current: &OsStr) -> Vec<CompletionCandidate> {
+    let prefix = current.to_string_lossy();
+    rmlib::core::icons::names()
+        .into_iter()
+        .filter(|name| name.starts_with(prefix.as_ref()))
+        .map(CompletionCandidate::new)
+        .collect()
+}
+
 /// The servers of `rml server`, not those of the multiplayer list.
 #[cfg(feature = "server")]
 pub fn own_servers(current: &OsStr) -> Vec<CompletionCandidate> {
@@ -685,6 +696,7 @@ pub fn server_property_values(current: &OsStr) -> Vec<CompletionCandidate> {
 pub fn server_property_names(current: &OsStr) -> Vec<CompletionCandidate> {
     const OWN: &[(&str, &str)] = &[
         ("ram", "memory: 4G"),
+        ("icon", "none chosen"),
         ("java", "the Java the version needs"),
         ("jvm-args", "none"),
         ("auto-restart", "off"),

@@ -13,6 +13,7 @@ use super::super::app::{
     ConsoleRead, HostAction, HostEffect, HostReply, HostRow, Outcome, Reply, Stamp, WorldRow,
 };
 use super::super::form::{HIDDEN, Invocation};
+use super::super::images::Source;
 use super::super::process;
 use super::super::text::{clean, clean_lines, sanitize};
 use super::{Tasks, error, logs};
@@ -130,6 +131,12 @@ impl Tasks {
                     Ok(format!("{done} {pack}; a running server needs `reload`"))
                 });
             }
+            HostEffect::Icons(name) => {
+                self.ask(
+                    move |r| HostReply::Icons(name, r),
+                    || Ok(rmlib::core::icons::names()),
+                );
+            }
             HostEffect::Log(name) => {
                 let (servers, of) = (self.servers(), name.clone());
                 self.ask(
@@ -234,6 +241,9 @@ fn row(servers: &Servers, name: &str) -> Result<HostRow, ServerError> {
             })
             .collect(),
         broken: None,
+        // An unreadable choice counts as none
+        icon: servers.icon(name).ok().flatten(),
+        picture: servers.icon_path(name).ok().flatten().map(Source::File),
     })
 }
 
@@ -326,7 +336,8 @@ fn detach(_command: &mut tokio::process::Command) {}
 mod tests {
     use rmlib::extra::server::{Properties, ServerConfig, Servers};
 
-    use super::list;
+    use super::{list, row};
+    use crate::tui::images::Source;
 
     #[test]
     fn secrets_are_hidden_as_soon_as_they_are_read() {
@@ -345,5 +356,24 @@ mod tests {
             !shown.contains("hunter2") && !shown.contains("s3cret"),
             "{shown}"
         );
+    }
+
+    #[test]
+    fn a_server_without_an_icon_of_its_own_shows_unknown() {
+        let temp = tempfile::tempdir().unwrap();
+        let servers = Servers::at(temp.path());
+        let config = ServerConfig::new("1.21.1");
+        let server = servers
+            .create("my", &config, &Properties::new_server())
+            .unwrap();
+        // Whatever the icons directory of this computer has
+        let unknown = rmlib::core::icons::find("unknown").map(Source::File);
+        let found = row(&servers, "my").unwrap();
+        assert_eq!((found.icon, found.picture), (None, unknown));
+
+        let own = server.dir.join("server-icon.png");
+        std::fs::write(&own, b"").unwrap();
+        let found = row(&servers, "my").unwrap();
+        assert_eq!(found.picture, Some(Source::File(own)));
     }
 }

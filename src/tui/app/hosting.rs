@@ -6,7 +6,9 @@ use rmlib::extra::server::{
     DEFAULT_RAM, EULA_URL, PlayerAction, PlayerList, ServerState, is_secret_property,
 };
 
+use super::super::images::Source;
 use super::super::input::Input;
+use super::super::text::sanitize;
 use super::list::moved;
 use super::*;
 
@@ -43,6 +45,10 @@ pub struct HostRow {
     pub properties: Vec<(String, String)>,
     /// It cannot be read.
     pub broken: Option<String>,
+    /// The name of the chosen icon.
+    pub icon: Option<String>,
+    /// What is shown for it.
+    pub picture: Option<Source>,
 }
 
 impl HostRow {
@@ -226,6 +232,7 @@ fn settings_of(row: &HostRow) -> Vec<PropRow> {
             text(&row.jvm_args),
             "none",
         ),
+        ("icon", "icon", "Icon", text(&row.icon), "none chosen"),
     ];
     let mut rows: Vec<PropRow> = known
         .into_iter()
@@ -323,6 +330,8 @@ pub enum HostMenu {
     Player(PlayerAction, Option<String>),
     /// Ask for the name first.
     Name(PlayerAction),
+    /// Give this server the icon, or none.
+    Icon(String, Option<String>),
 }
 
 #[derive(Debug, Clone)]
@@ -340,6 +349,8 @@ pub enum HostEffect {
     Player(String, PlayerAction, Option<String>),
     /// Backups and data packs.
     World(String),
+    /// The names of the icons, to choose one for this server.
+    Icons(String),
     /// Whether this version is a step back for the server.
     CheckVersion(String, String),
     /// Enable or disable a data pack; `None` deletes it.
@@ -363,6 +374,7 @@ pub enum HostReply {
     Log(String, Outcome<Vec<String>>),
     World(String, Outcome<Vec<WorldRow>>),
     Version(String, String, Outcome<bool>),
+    Icons(String, Outcome<Vec<String>>),
 }
 
 #[derive(Debug, Default)]
@@ -616,6 +628,18 @@ impl App {
             return Vec::new();
         };
         match item {
+            HostMenu::Icon(server, icon) => {
+                let stored = self.server().and_then(|r| r.icon.clone());
+                // The same one again copies its file again
+                if server != name || (icon.is_none() && stored.is_none()) {
+                    return Vec::new();
+                }
+                let change = match icon {
+                    Some(icon) => format!("--icon={icon}"),
+                    None => "--unset=icon".into(),
+                };
+                self.exec(Invocation::new(["server", "edit", &change, "--", &name]))
+            }
             HostMenu::Log => vec![Effect::Host(HostEffect::Log(name))],
             HostMenu::Backup => self.back_up(&name),
             HostMenu::Player(action, who) => self.player_action(name, action, who),
@@ -863,11 +887,15 @@ impl App {
         Vec::new()
     }
 
-    fn edit_setting(&mut self) {
+    fn edit_setting(&mut self) -> Vec<Effect> {
         let (Some(server), Some(row)) = (self.server(), self.hosting.settings.current()) else {
-            return;
+            return Vec::new();
         };
         let (name, row) = (server.name.clone(), row.clone());
+        // Chosen from a list, once it is read
+        if row.option == Some("icon") {
+            return vec![Effect::Host(HostEffect::Icons(name))];
+        }
         let value = if row.secret {
             String::new()
         } else {
@@ -877,6 +905,36 @@ impl App {
             input: value.into(),
             kind: Prompt::Server(name, row),
         };
+        Vec::new()
+    }
+
+    /// The list to choose an icon from, if it is still wanted.
+    fn choose_icon(&mut self, server: String, names: Vec<String>) {
+        let wanted = matches!(self.overlay, Overlay::None)
+            && self.screen == Screen::Hosting
+            && self.hosting.tab == HostTab::Settings;
+        let Some(row) = self.server().filter(|r| wanted && r.name == server) else {
+            return;
+        };
+        let stored = row.icon.clone();
+        let title = if names.is_empty() {
+            "No icons: `rml init` installs them".to_string()
+        } else {
+            format!("Icon of {server}")
+        };
+        // After the entry for none
+        let at = stored
+            .and_then(|stored| names.iter().position(|n| *n == stored))
+            .map_or(0, |at| at + 1);
+        let item = |label: String, icon: Option<String>| MenuItem {
+            label,
+            act: Act::Host(HostMenu::Icon(server.clone(), icon)),
+        };
+        let none = item("default (none chosen)".into(), None);
+        let items = names.into_iter().map(|n| item(sanitize(&n), Some(n)));
+        let mut list = List::of(std::iter::once(none).chain(items).collect());
+        list.select(at);
+        self.overlay = Overlay::Menu { title, list };
     }
 
     /// Writes a setting through `rml server edit`; nothing puts the default back.
@@ -932,8 +990,7 @@ impl App {
                     }
                     match code {
                         KeyCode::Enter => {
-                            self.edit_setting();
-                            return Vec::new();
+                            return self.edit_setting();
                         }
                         KeyCode::Esc => {
                             self.hosting.focus = false;
@@ -1112,6 +1169,10 @@ impl App {
                 }
                 return self.list_servers();
             }
+            HostReply::Icons(server, result) => match result {
+                Ok(names) => self.choose_icon(server, names),
+                Err(e) => self.error(e),
+            },
             HostReply::Log(name, result) => match result {
                 Ok(lines) if matches!(self.overlay, Overlay::None) => {
                     let mut page = Page::new(format!("Log of {name}"), lines);

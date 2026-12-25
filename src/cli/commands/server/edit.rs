@@ -31,7 +31,7 @@ pub struct EditArgs {
     #[arg(
         long,
         value_name = "KEY",
-        help = "Put back the default of a property, or of ram, java, jvm-args, auto-restart or backup-before-start; may be repeated",
+        help = "Put back the default of a property, or of ram, java, jvm-args, auto-restart, backup-before-start or icon; may be repeated",
         add = ArgValueCompleter::new(crate::cli::completion::server_property_names)
     )]
     pub unset: Vec<String>,
@@ -45,6 +45,10 @@ pub struct EditArgs {
 }
 
 pub async fn handle(mut args: EditArgs) {
+    let icon = args.settings.icon.take();
+    if let Some(icon) = &icon {
+        crate::icons::check(icon);
+    }
     let servers = super::servers();
     let mut server = servers.get(&args.name).unwrap_or_else(|e| super::fail(e));
     let mut properties = server.properties().unwrap_or_else(|e| super::fail(e));
@@ -59,8 +63,12 @@ pub async fn handle(mut args: EditArgs) {
         let value = line.trim_end_matches(['\r', '\n']).to_string();
         args.settings.set.push((key, value));
     }
+    // The new icon, or none
+    let icon = (icon.map(Some)).or(args.unset.iter().any(|k| k == "icon").then_some(None));
     for key in &args.unset {
         match key.as_str() {
+            // Stored apart, below
+            "icon" => {}
             "ram" => server.config.ram = None,
             "java" => server.config.java = None,
             "jvm-args" => server.config.jvm_args = None,
@@ -114,6 +122,9 @@ pub async fn handle(mut args: EditArgs) {
         .save(&server)
         .and_then(|()| server.save_properties(&properties))
         .unwrap_or_else(|e| super::fail(e));
+    if let Some(icon) = icon {
+        super::set_icon(&servers, &server.name, icon.as_deref()).unwrap_or_else(|e| super::fail(e));
+    }
     println!("{}: saved '{}'", Status::Ok.as_colored_str(), server.name);
     super::warn_if_open(&server);
     if super::is_running(&servers, &server.name) {
