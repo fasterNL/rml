@@ -334,6 +334,22 @@ fn a_plan_is_applied_only_when_it_can_be() {
     }
 }
 
+#[test]
+fn problems_found_while_applying_are_shown() {
+    let mut app = with_mods();
+    let n = plan_request(&mut app);
+    app.on_reply(Reply::Plan(n, Ok(PlanView::default())));
+    press(&mut app, KeyCode::Char('y'));
+    let blocked = PlanView {
+        blocked: true,
+        ..Default::default()
+    };
+    app.on_reply(Reply::Blocked(blocked));
+    app.on_reply(Reply::JobDone(Err("nothing was changed".into())));
+    assert!(matches!(&app.overlay, Overlay::Plan(view) if view.blocked));
+    assert!(press(&mut app, KeyCode::Char('y')).is_empty());
+}
+
 /// Asks to install the selected project and answers with three versions.
 fn choose(app: &mut App, game: &str, loader: &str) {
     let effects = press(app, KeyCode::Char('i'));

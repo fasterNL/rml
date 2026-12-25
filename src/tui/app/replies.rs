@@ -195,6 +195,12 @@ impl App {
                     return vec![Effect::FlushInput];
                 }
             }
+            Reply::Blocked(view) => {
+                if matches!(self.overlay, Overlay::None) {
+                    self.overlay = Overlay::Plan(view);
+                    return vec![Effect::FlushInput];
+                }
+            }
             Reply::Snapshots(request, result) => {
                 if let Some((rows, pending)) = self.fetched(request, result)
                     && matches!(self.overlay, Overlay::None)

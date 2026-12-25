@@ -14,7 +14,7 @@ use rmlib::extra::instances::UpgradePlan;
     feature = "resman-resourcepacks",
     feature = "resman-shaders"
 ))]
-use rmlib::extra::instances::{Instances, UpgradeEvent};
+use rmlib::extra::instances::{Instances, UpgradeError, UpgradeEvent};
 use serde_json::json;
 
 use crate::cli::commands::instance::snapshot::confirm;
@@ -24,6 +24,8 @@ use crate::cli::commands::instance::snapshot::confirm;
     feature = "resman-shaders"
 ))]
 use crate::cli::commands::instance::snapshot::report;
+
+const BLOCKED: &str = "blocked by the problems above; --allow-incompatible overrides";
 
 pub fn lines(plan: &UpgradePlan) -> Vec<String> {
     let mut out = vec![plan.target()];
@@ -98,7 +100,7 @@ pub struct Answers {
     feature = "resman-shaders"
 ))]
 /// Shows the plan of an instance, asks and applies it, keeping a snapshot.
-pub async fn apply_to_instance(instances: &Instances, plan: UpgradePlan, answers: Answers) {
+pub async fn apply_to_instance(instances: &Instances, mut plan: UpgradePlan, answers: Answers) {
     if stop_or_ask(&plan, &answers) {
         return;
     }
@@ -123,6 +125,18 @@ pub async fn apply_to_instance(instances: &Instances, plan: UpgradePlan, answers
                 .map(|id| format!("; `rml instance rollback {} {id}` undoes it", plan.instance))
                 .unwrap_or_default()
         ),
+        // Found in the downloaded files, so they were not in the plan
+        Err(UpgradeError::Blocked(problems)) => {
+            for problem in &problems {
+                let problem = crate::cli::text::sanitize(&problem.to_string());
+                eprintln!("  problem  {problem}");
+            }
+            if answers.json {
+                plan.problems = problems;
+                println!("{}", to_json(&plan, false, None));
+            }
+            crate::cli::fail(BLOCKED)
+        }
         Err(e) => crate::cli::fail(e),
     }
 }
@@ -144,7 +158,7 @@ fn stop_or_ask(plan: &UpgradePlan, answers: &Answers) -> bool {
         return true;
     }
     if stops {
-        crate::cli::fail("blocked by the problems above; --allow-incompatible overrides");
+        crate::cli::fail(BLOCKED);
     }
     confirm("Apply these changes?", answers.yes);
     false

@@ -784,6 +784,8 @@ pub enum Reply {
     /// The project with the version, and what it needs.
     Dependencies(u64, Outcome<(String, Vec<DependencyRow>)>),
     Plan(u64, Outcome<PlanView>),
+    /// A plan that was being applied, with the problems found meanwhile.
+    Blocked(PlanView),
     /// Snapshots, newest first, and whether a change was interrupted.
     Snapshots(u64, Outcome<(Vec<SnapshotRow>, bool)>),
     RollbackPlan(u64, Outcome<(String, u64, Vec<String>)>),

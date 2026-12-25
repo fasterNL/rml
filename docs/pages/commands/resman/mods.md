@@ -54,6 +54,15 @@ rml resman mods upgrade fun sodium-fabric-0.5.0.jar --yes
 
 The plan lists each upgrade (old file and version, new file and version), required dependencies that will be added, jars Modrinth does not know (left alone), mods kept and why, and problems: declared incompatibilities and required dependencies that are missing or disabled. Problems block the upgrade unless `--allow-incompatible` is given.
 
+Which versions the mods accept is only written in their files, so it is checked after the download and before anything is changed:
+
+```text
+  problem  sodium-extra-fabric-0.9.5+mc26.2.jar requires sodium 0.9.2+mc26.2, not 0.9.4+mc26.2
+error: blocked by the problems above; --allow-incompatible overrides
+```
+
+Upgrade `sodium-extra` too, or leave `sodium` at its version.
+
 Disabled mods stay disabled, and nothing is ever downgraded. Every file is downloaded and verified first; then an [automatic snapshot](../snapshots.md) is taken and the files are swapped. A failure restores the snapshot, and `rml instance rollback <INSTANCE>` undoes a finished upgrade. An existing `rml-mods.lock.json` is kept up to date.
 
 A dependency you installed from somewhere other than Modrinth is not recognized and would be added again: check the plan.

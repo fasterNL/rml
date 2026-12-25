@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use rmlib::extra::instances::{
-    Change, Instances, SnapshotEvent, SnapshotKind, UpgradeEvent, UpgradeKind, UpgradeOptions,
-    UpgradePlan,
+    Change, Instances, SnapshotEvent, SnapshotKind, UpgradeError, UpgradeEvent, UpgradeKind,
+    UpgradeOptions, UpgradePlan,
 };
 use rmlib::extra::modrinth::VersionType;
 use tokio::sync::mpsc::UnboundedSender;
@@ -140,6 +140,7 @@ pub async fn apply(
     plan: &UpgradePlan,
     replies: UnboundedSender<Reply>,
 ) -> Outcome<String> {
+    let progress = replies.clone();
     let done = instances
         .apply_upgrade(plan, false, move |event| {
             let text = match event {
@@ -149,10 +150,24 @@ pub async fn apply(
                 UpgradeEvent::Installing(file) => format!("installing {}", clean(&file)),
                 _ => return,
             };
-            let _ = replies.send(Reply::Progress(text));
+            let _ = progress.send(Reply::Progress(text));
         })
         .await
-        .map_err(error)?;
+        .map_err(|e| match e {
+            // Found in the downloaded files, so they were not in the plan
+            UpgradeError::Blocked(problems) => {
+                let mut plan = plan.clone();
+                plan.problems = problems;
+                let title = if plan.upgrades.is_empty() {
+                    INSTALL.to_string()
+                } else {
+                    format!("Upgrade {}", plan.kind)
+                };
+                let _ = replies.send(Reply::Blocked(plan_view(&title, plan)));
+                "the upgrade is blocked; nothing was changed".into()
+            }
+            e => error(e),
+        })?;
     let undo = done
         .snapshot
         .map(|id| format!("; snapshot {id} undoes it (1, r)"))
