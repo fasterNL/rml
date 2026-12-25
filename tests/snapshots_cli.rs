@@ -141,6 +141,16 @@ fn a_modpack_is_upgraded_and_repaired() {
     );
     assert!(dir.join("rml-backups/worlds/w").is_dir());
     home.run(&["instance", "rollback", "pack", "1", "--yes"], 0);
+    let taken = text(
+        &home
+            .run(&with(&["--check", "--take", "config/a.txt"]), 0)
+            .stdout,
+    );
+    assert!(
+        taken.contains("replace  config/a.txt (yours: changed in the instance)"),
+        "{taken}"
+    );
+    assert!(!taken.contains("config/b.txt (yours"), "{taken}");
     home.run(&with(&["--yes", "--take", "config/a.txt"]), 0);
     assert_eq!(read("config/a.txt"), "2.0");
     let again = home.run(&with(&["--yes"]), 0);

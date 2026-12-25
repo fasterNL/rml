@@ -67,21 +67,7 @@ pub struct RepairArgs {
     pub yes: bool,
 }
 
-/// What is lost by replacing a file, as far as the plan tells: a repair replaces only
-/// what differs from the pack, and `taken` paths were kept for a reason. Whether an
-/// update replaces a changed file otherwise is not in the plan.
-fn lost(repair: bool, taken: &[String], new_file: &str) -> Option<&'static str> {
-    let path = new_file.strip_suffix(".disabled").unwrap_or(new_file);
-    if repair {
-        Some("yours differs from the pack")
-    } else if taken.iter().any(|taken| taken == new_file || taken == path) {
-        Some("yours is replaced, by --take")
-    } else {
-        None
-    }
-}
-
-fn lines(plan: &PackPlan, repair: bool, taken: &[String]) -> Vec<String> {
+fn lines(plan: &PackPlan) -> Vec<String> {
     let mut out = Vec::new();
     if plan.from != plan.to {
         out.push(format!(
@@ -95,18 +81,27 @@ fn lines(plan: &PackPlan, repair: bool, taken: &[String]) -> Vec<String> {
     if let Some(step) = &plan.loader {
         out.push(format!("Mod loader {} -> {}", step.from, step.to));
     }
+    // What of the user's goes, said beside the change that takes it
+    let mut replaced = plan.replaced.clone();
+    let mut yours = |path: &str| match replaced.iter().position(|file| file.path == path) {
+        Some(at) => format!(" (yours: {})", replaced.remove(at).reason.as_str()),
+        None => String::new(),
+    };
     for update in &plan.updated {
         let mut line = format!("  replace  {}", update.file);
         if update.file != update.new_file {
             line = format!("{line} -> {}", update.new_file);
         }
-        if let Some(lost) = lost(repair, taken, &update.new_file) {
-            line = format!("{line} ({lost})");
-        }
-        out.push(line);
+        out.push(line + &yours(&update.file));
     }
     out.extend(plan.added.iter().map(|path| format!("  add      {path}")));
-    out.extend(plan.removed.iter().map(|path| format!("  remove   {path}")));
+    let removed = plan.removed.iter();
+    out.extend(removed.map(|path| format!("  remove   {path}{}", yours(path))));
+    // Further copies of one file, which the new one takes the place of too
+    out.extend(replaced.iter().map(|file| {
+        let reason = file.reason.as_str();
+        format!("  remove   {} (yours: {reason})", file.path)
+    }));
     for kept in &plan.kept {
         out.push(format!(
             "  kept     {}: {}",
@@ -179,13 +174,13 @@ pub async fn upgrade(args: UpgradeArgs) {
         .await
         .unwrap_or_else(|e| crate::cli::fail(e));
     if plan.is_empty() {
-        for line in lines(&plan, false, &args.take) {
+        for line in lines(&plan) {
             println!("{line}");
         }
         println!("'{}' has this version already", args.name);
         return;
     }
-    let lines = lines(&plan, false, &args.take);
+    let lines = lines(&plan);
     apply(&instances, &plan, lines, args.check, args.yes).await;
 }
 
@@ -202,7 +197,7 @@ pub async fn repair(args: RepairArgs) {
         .await
         .unwrap_or_else(|e| crate::cli::fail(e));
     if plan.is_empty() {
-        for line in lines(&plan, true, &[]) {
+        for line in lines(&plan) {
             println!("{line}");
         }
         let lost = |kept: &KeptFile| kept.reason == KeptReason::NeedsArchive;
@@ -212,20 +207,6 @@ pub async fn repair(args: RepairArgs) {
         println!("nothing to bring back in '{}'", args.name);
         return;
     }
-    let lines = lines(&plan, true, &[]);
+    let lines = lines(&plan);
     apply(&instances, &plan, lines, args.check, args.yes).await;
-}
-
-#[cfg(test)]
-mod tests {
-    use super::lost;
-
-    #[test]
-    fn pack_plan_says_what_of_yours_goes() {
-        let taken = ["config/a.toml".to_string(), "mods/b.jar".to_string()];
-        assert!(lost(true, &[], "mods/c.jar").is_some());
-        assert!(lost(false, &taken, "config/a.toml").is_some());
-        assert!(lost(false, &taken, "mods/b.jar.disabled").is_some());
-        assert!(lost(false, &taken, "mods/c.jar").is_none());
-    }
 }

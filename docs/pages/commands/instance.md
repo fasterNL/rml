@@ -120,7 +120,7 @@ to download: 2.1 MiB
 - Worlds that changed are backed up first, and the two newest of these backups are kept, see [worlds](resman/worlds.md). `--no-world-backup` turns that off. Minecraft cannot open a world again in an older version, so keep the backups until you know that all is well.
 - [`rollback`](snapshots.md) undoes an upgrade, except for the worlds.
 
-In the printed plan, `(yours ...)` after a `replace` line says that the file in the instance is not the pack's: in a `repair` every replaced file, in an `upgrade` those named with `--take`. An `upgrade` can also replace a changed mod file or a version of a mod that you installed, without saying so; `rml instance rollback` brings them back.
+In the printed plan, `(yours: …)` after a `replace` or `remove` line says that your file is lost and why: `changed in the instance`, or `another version, put back to that of the pack` for a mod you installed in another version. `rml instance rollback` brings them back.
 
 `repair` downloads the files of the pack that are missing. Files that differ from the pack are only listed: name those that should be replaced. Files that were inside the pack, such as settings and scripts, need the `.mrpack` that the instance was made from, given with `--pack`.
 
