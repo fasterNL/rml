@@ -570,6 +570,9 @@ pub enum Prompt {
     /// A setting of the server with this name.
     #[cfg(feature = "server")]
     Server(String, PropRow),
+    /// The name or address this is to be done with, on the server.
+    #[cfg(feature = "server")]
+    Player(String, rmlib::extra::server::PlayerAction),
 }
 
 /// What a line of a menu does.

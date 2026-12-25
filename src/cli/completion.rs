@@ -550,6 +550,85 @@ pub fn own_servers(current: &OsStr) -> Vec<CompletionCandidate> {
         .collect()
 }
 
+/// The server named in the typed words of `rml server ...`.
+#[cfg(feature = "server")]
+fn typed_own_server() -> Option<rmlib::extra::server::Server> {
+    let words = typed_words();
+    let at = words.iter().position(|w| w == "server")?;
+    // After the command, or the group and its command
+    let skip = if words.get(at + 1)? == "datapack" {
+        3
+    } else {
+        2
+    };
+    let name = words.get(at + skip..)?;
+    let name = name.iter().find(|w| !w.starts_with('-'))?;
+    rmlib::extra::server::Servers::load().ok()?.get(name).ok()
+}
+
+#[cfg(feature = "server")]
+fn values(
+    all: impl IntoIterator<Item = (String, String)>,
+    current: &OsStr,
+) -> Vec<CompletionCandidate> {
+    let prefix = current.to_string_lossy();
+    all.into_iter()
+        .filter(|(value, _)| value.starts_with(prefix.as_ref()))
+        .map(|(value, help)| CompletionCandidate::new(value).help(Some(help.into())))
+        .collect()
+}
+
+#[cfg(feature = "server")]
+pub fn server_backups(current: &OsStr) -> Vec<CompletionCandidate> {
+    let backups = typed_own_server().and_then(|server| {
+        let world = server.world_name().ok()?;
+        server.worlds().backups(&world).ok()
+    });
+    let backups = backups.unwrap_or_default().into_iter();
+    values(
+        backups.map(|b| (b.id, b.reason.as_str().to_string())),
+        current,
+    )
+}
+
+/// Those on a list of the server, and who is online.
+#[cfg(feature = "server")]
+pub fn server_players(current: &OsStr) -> Vec<CompletionCandidate> {
+    use rmlib::extra::server::{PlayerList, Servers};
+    let Some(server) = typed_own_server() else {
+        return Vec::new();
+    };
+    let online = Servers::load().and_then(|servers| servers.status(&server.name));
+    let online = online.map(|status| status.players).unwrap_or_default();
+    let mut found: Vec<(String, String)> = online
+        .into_iter()
+        .map(|name| (name, "online".to_string()))
+        .collect();
+    for list in PlayerList::ALL {
+        for entry in server.players(list).unwrap_or_default() {
+            if found.iter().all(|(name, _)| *name != entry.name) {
+                found.push((entry.name, list.as_str().to_string()));
+            }
+        }
+    }
+    found.retain(|(name, _)| !name.chars().any(char::is_control));
+    values(found, current)
+}
+
+#[cfg(feature = "server")]
+pub fn server_datapacks(current: &OsStr) -> Vec<CompletionCandidate> {
+    let packs = typed_own_server().and_then(|server| server.datapacks().ok());
+    let packs = packs.unwrap_or_default().into_iter();
+    let packs = packs.filter(|p| !p.name.chars().any(char::is_control));
+    values(
+        packs.map(|p| {
+            let state = if p.enabled { "enabled" } else { "disabled" };
+            (p.name, state.to_string())
+        }),
+        current,
+    )
+}
+
 #[cfg(feature = "server")]
 pub fn server_listen_addresses(current: &OsStr) -> Vec<CompletionCandidate> {
     const ADDRESSES: &[(&str, &str)] = &[

@@ -331,8 +331,10 @@ impl App {
         }
         match kind {
             #[cfg(feature = "server")]
+            Prompt::Player(server, action) => self.player_action(server, action, Some(text)),
+            #[cfg(feature = "server")]
             Prompt::Server(name, row) => {
-                if text == row.value {
+                if text == row.value && !row.secret {
                     return Vec::new();
                 }
                 self.save_server_setting(&name, &row, &text)

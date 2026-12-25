@@ -1,5 +1,7 @@
 //! What the keys do: the help and the line at the bottom.
 
+#[cfg(feature = "server")]
+use super::super::app::HostTab;
 use super::super::app::{AccountTab, App, Overlay, Page, Screen, VersionTab};
 use super::super::form::{Kind, Value};
 
@@ -108,13 +110,18 @@ fn screen_keys(screen: Screen) -> Keys {
         #[cfg(feature = "server")]
         Screen::Hosting => &[
             ("j/k, arrows", "choose a server"),
-            ("h/l, [ ]", "console, players, settings"),
+            ("h/l, [ ]", "console, players, settings, world"),
             ("n", "new server"),
             ("s", "start or stop"),
             ("r", "restart"),
             ("p", "play the selection and join"),
             ("d", "delete a stopped server"),
-            ("m", "edit, log, send, end by force"),
+            ("m", "edit, backup, log, send, force"),
+            ("a", "players: add; world: add data pack"),
+            ("b", "world: back up"),
+            ("Enter", "players: change the list"),
+            ("Enter, r", "world: restore a backup"),
+            ("Space, d", "data pack: on/off, delete"),
             ("Enter", "type a command / go into settings"),
             ("Up/Down", "command line: earlier commands"),
             ("PgUp/PgDn", "scroll the console; Home, End"),
@@ -417,11 +424,36 @@ pub fn hints(app: &App) -> Keys {
             #[cfg(feature = "server")]
             Screen::Hosting if app.hosting.list.is_empty() => &[("n", "new server"), ("?", "help")],
             #[cfg(feature = "server")]
+            Screen::Hosting if app.hosting.focus && app.hosting.tab == HostTab::World => &[
+                ("Enter/r", "restore"),
+                ("Space", "pack on/off"),
+                ("d", "delete pack"),
+                ("b", "back up"),
+                ("Esc", "back"),
+            ],
+            #[cfg(feature = "server")]
             Screen::Hosting if app.hosting.focus => &[
                 ("Enter", "change"),
                 ("j/k", "move"),
                 ("Esc", "back"),
                 ("r", "restart"),
+                ("?", "help"),
+            ],
+            #[cfg(feature = "server")]
+            Screen::Hosting if app.hosting.tab == HostTab::World => &[
+                ("b", "back up"),
+                ("a", "data pack"),
+                ("Enter", "choose"),
+                ("s", "start/stop"),
+                ("←/→", "tab"),
+                ("?", "help"),
+            ],
+            #[cfg(feature = "server")]
+            Screen::Hosting if app.hosting.tab == HostTab::Players => &[
+                ("a", "add"),
+                ("Enter", "choose"),
+                ("s", "start/stop"),
+                ("←/→", "tab"),
                 ("?", "help"),
             ],
             #[cfg(feature = "server")]

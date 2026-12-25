@@ -1,5 +1,7 @@
 use rmlib::extra::server::ServerState;
 
+use rmlib::extra::server::{PlayerAction, PlayerList};
+
 use super::super::ui::Colors;
 use super::draw::{frame, text};
 use super::*;
@@ -82,11 +84,20 @@ pub(super) fn states() -> Vec<(&'static str, App)> {
     typed(&mut typing, "say 漢字");
     let mut editing = running();
     press(&mut editing, KeyCode::Char('h'));
+    press(&mut editing, KeyCode::Char('h'));
     press(&mut editing, KeyCode::Enter);
     press(&mut editing, KeyCode::Enter);
     let mut badge = running();
     press(&mut badge, KeyCode::Char('1'));
+    let mut lists = running();
+    lists.hosting.players.set(vec![player(None, "Steve")]);
+    press(&mut lists, KeyCode::Char('l'));
+    press(&mut lists, KeyCode::Enter);
+    press(&mut lists, KeyCode::Enter);
+    let world = world(ServerState::Stopped);
     vec![
+        ("player menu", lists),
+        ("world", world),
         ("no servers", empty),
         ("running server", running()),
         ("command line", typing),
@@ -103,6 +114,205 @@ pub(super) fn states() -> Vec<(&'static str, App)> {
         ("players", players),
         ("server badge", badge),
     ]
+}
+
+fn player(list: Option<PlayerList>, name: &str) -> PlayerRow {
+    PlayerRow {
+        list,
+        name: name.into(),
+        note: String::new(),
+    }
+}
+
+/// On the World tab with a backup and a data pack.
+fn world(state: ServerState) -> App {
+    let lines: &[&str] = &[];
+    let mut app = hosting(vec![row("my", state)], lines);
+    let effects = press(&mut app, KeyCode::Char('h'));
+    let asked = effects
+        .iter()
+        .any(|e| matches!(e, Effect::Host(HostEffect::World(name)) if name == "my"));
+    assert!(asked, "{effects:?}");
+    let rows = vec![
+        WorldRow {
+            pack: None,
+            name: "20260101-120000".into(),
+            note: "manual".into(),
+        },
+        WorldRow {
+            pack: Some(true),
+            name: "vein.zip".into(),
+            note: String::new(),
+        },
+    ];
+    reply(&mut app, HostReply::World("my".into(), Ok(rows)));
+    app
+}
+
+fn host_effect(effects: &[Effect]) -> &HostEffect {
+    match effects {
+        [Effect::Host(effect)] => effect,
+        _ => panic!("{effects:?}"),
+    }
+}
+
+#[test]
+fn players_are_added_and_removed_from_their_tab() {
+    let mut my = row("my", ServerState::Running);
+    my.players = vec!["Steve".into()];
+    my.listed = vec![(PlayerList::Ops, "Alex".into(), "level 4".into())];
+    let mut app = hosting(vec![my.clone()], &[]);
+    press(&mut app, KeyCode::Char('l'));
+    let shown = text(&mut app, 80, 24);
+    for wanted in ["Online", "Operators", "Alex", "level 4"] {
+        assert!(shown.contains(wanted), "{wanted}\n{shown}");
+    }
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Enter);
+    // Kick, then ban: the second is asked about
+    press(&mut app, KeyCode::Down);
+    assert!(press(&mut app, KeyCode::Enter).is_empty());
+    assert!(matches!(app.overlay, Overlay::Confirm { .. }));
+    let effects = press(&mut app, KeyCode::Char('y'));
+    assert!(matches!(
+        host_effect(&effects),
+        HostEffect::Player(_, PlayerAction::Ban, Some(who)) if who == "Steve"
+    ));
+
+    let mut app = hosting(vec![my.clone()], &[]);
+    press(&mut app, KeyCode::Char('l'));
+    press(&mut app, KeyCode::Char('a'));
+    press(&mut app, KeyCode::Enter);
+    typed(&mut app, "Kai");
+    let effects = press(&mut app, KeyCode::Enter);
+    assert!(matches!(
+        host_effect(&effects),
+        HostEffect::Player(_, PlayerAction::WhitelistAdd, Some(who)) if who == "Kai"
+    ));
+
+    // Stopped: entries can only be removed
+    my.state = ServerState::Stopped;
+    my.players.clear();
+    let mut app = hosting(vec![my], &[]);
+    press(&mut app, KeyCode::Char('l'));
+    assert!(press(&mut app, KeyCode::Char('a')).is_empty());
+    assert!(matches!(app.overlay, Overlay::None));
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Enter);
+    let effects = press(&mut app, KeyCode::Enter);
+    assert!(matches!(
+        host_effect(&effects),
+        HostEffect::Player(_, PlayerAction::Deop, Some(who)) if who == "Alex"
+    ));
+}
+
+#[test]
+fn the_world_tab_backs_up_restores_and_changes_packs() {
+    let mut app = world(ServerState::Stopped);
+    let effects = press(&mut app, KeyCode::Char('b'));
+    assert_eq!(words(&effects), ["server", "backup", "--", "my"]);
+
+    let mut app = world(ServerState::Stopped);
+    press(&mut app, KeyCode::Enter);
+    assert!(press(&mut app, KeyCode::Char('r')).is_empty());
+    let effects = press(&mut app, KeyCode::Char('y'));
+    assert_eq!(
+        words(&effects),
+        ["server", "restore", "--yes", "--", "my", "20260101-120000"]
+    );
+
+    let mut app = world(ServerState::Stopped);
+    press(&mut app, KeyCode::Enter);
+    // Not the server while inside the list
+    assert!(press(&mut app, KeyCode::Char('d')).is_empty());
+    assert!(matches!(app.overlay, Overlay::None));
+    press(&mut app, KeyCode::Down);
+    assert!(press(&mut app, KeyCode::Char('r')).is_empty());
+    let effects = press(&mut app, KeyCode::Char(' '));
+    assert!(matches!(
+        host_effect(&effects),
+        HostEffect::Datapack(_, pack, Some(false)) if pack == "vein.zip"
+    ));
+    let mut app = world(ServerState::Stopped);
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Down);
+    assert!(press(&mut app, KeyCode::Char('d')).is_empty());
+    let effects = press(&mut app, KeyCode::Char('y'));
+    assert!(matches!(
+        host_effect(&effects),
+        HostEffect::Datapack(_, _, None)
+    ));
+
+    // A running one: `r` restarts, inside the list it refuses to restore
+    let mut app = world(ServerState::Running);
+    let effects = press(&mut app, KeyCode::Char('r'));
+    assert_eq!(asked(&effects), Some(("my", HostAction::Restart)));
+    press(&mut app, KeyCode::Enter);
+    assert!(press(&mut app, KeyCode::Char('r')).is_empty());
+    assert!(app.status.error);
+}
+
+#[test]
+fn another_version_is_asked_about_and_a_step_back_is_said() {
+    let mut app = hosting(vec![row("my", ServerState::Stopped)], &[]);
+    press(&mut app, KeyCode::Char('h'));
+    press(&mut app, KeyCode::Char('h'));
+    press(&mut app, KeyCode::Enter);
+    for _ in 0..3 {
+        press(&mut app, KeyCode::Down);
+    }
+    press(&mut app, KeyCode::Enter);
+    app.on_key(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL));
+    typed(&mut app, "1.20.4");
+    let effects = press(&mut app, KeyCode::Enter);
+    assert!(matches!(
+        host_effect(&effects),
+        HostEffect::CheckVersion(_, version) if version == "1.20.4"
+    ));
+    reply(
+        &mut app,
+        HostReply::Version("my".into(), "1.20.4".into(), Ok(true)),
+    );
+    assert!(text(&mut app, 80, 24).contains("damage the world"));
+    let effects = press(&mut app, KeyCode::Char('y'));
+    assert_eq!(
+        words(&effects),
+        [
+            "server",
+            "edit",
+            "--version=1.20.4",
+            "--allow-downgrade",
+            "--",
+            "my"
+        ]
+    );
+}
+
+#[test]
+fn a_password_is_neither_shown_nor_an_argument() {
+    let mut my = row("my", ServerState::Stopped);
+    my.properties = vec![("rcon.password".into(), "••••".into())];
+    let mut app = hosting(vec![my], &[]);
+    press(&mut app, KeyCode::Char('h'));
+    press(&mut app, KeyCode::Char('h'));
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::End);
+    press(&mut app, KeyCode::Enter);
+    typed(&mut app, "hunter2");
+    assert!(!text(&mut app, 80, 24).contains("hunter2"));
+    let effects = press(&mut app, KeyCode::Enter);
+    let [Effect::Exec(command)] = &effects[..] else {
+        panic!("{effects:?}");
+    };
+    assert_eq!(command.stdin.as_deref(), Some("hunter2"));
+    assert!(!command.shown.contains("hunter2"));
+    assert!(
+        !command
+            .args
+            .iter()
+            .any(|a| a.to_string_lossy().contains("hunter2"))
+    );
+    assert!(!text(&mut app, 80, 24).contains("hunter2"));
 }
 
 #[test]
@@ -126,6 +336,7 @@ fn hosting_is_drawn_at_80_columns() {
     let mut open = row("my", ServerState::Stopped);
     open.open = true;
     let mut open = hosting(vec![open], &[]);
+    press(&mut open, KeyCode::Char('h'));
     press(&mut open, KeyCode::Char('h'));
     assert!(text(&mut open, 80, 24).contains("Online mode is off"));
     let mut empty = hosting(Vec::new(), &[]);
@@ -285,6 +496,7 @@ fn p_joins_and_asks_about_another_version() {
 fn settings_are_changed_through_server_edit() {
     let mut app = running();
     press(&mut app, KeyCode::Char('h'));
+    press(&mut app, KeyCode::Char('h'));
     press(&mut app, KeyCode::Enter);
     // Port
     press(&mut app, KeyCode::Down);
@@ -298,6 +510,7 @@ fn settings_are_changed_through_server_edit() {
     );
 
     let mut app = running();
+    press(&mut app, KeyCode::Char('h'));
     press(&mut app, KeyCode::Char('h'));
     press(&mut app, KeyCode::Enter);
     press(&mut app, KeyCode::End);

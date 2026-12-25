@@ -16,31 +16,34 @@ const SETTLE_TIME: Duration = Duration::from_secs(2);
 const LAST_LINES: usize = 15;
 
 pub async fn install(servers: &Servers, name: &str) -> Result<(), ServerError> {
+    servers.install(name, progress()).await
+}
+
+/// Prints what is being downloaded.
+pub fn progress() -> impl Fn(ServerEvent) + Send + Sync {
     let show_progress = std::io::stderr().is_terminal();
     let task = Status::Task.for_stderr();
-    servers
-        .install(name, |event| match event {
-            ServerEvent::DownloadingServer { version, bytes } => {
-                let size = bytes
-                    .map(|bytes| format!(" ({:.1} MiB)", bytes as f64 / 1_048_576.0))
-                    .unwrap_or_default();
-                eprintln!("{task}: downloading the server of Minecraft {version}{size}");
+    move |event| match event {
+        ServerEvent::DownloadingServer { version, bytes } => {
+            let size = bytes
+                .map(|bytes| format!(" ({:.1} MiB)", bytes as f64 / 1_048_576.0))
+                .unwrap_or_default();
+            eprintln!("{task}: downloading the server of Minecraft {version}{size}");
+        }
+        ServerEvent::InstallingJava { major } => eprintln!("{task}: installing Java {major}"),
+        ServerEvent::Install(InstallEvent::Progress {
+            done,
+            total,
+            errors,
+            ..
+        }) if show_progress => {
+            eprint!("\r{done}/{total} files, {errors} failed");
+            if done == total {
+                eprintln!();
             }
-            ServerEvent::InstallingJava { major } => eprintln!("{task}: installing Java {major}"),
-            ServerEvent::Install(InstallEvent::Progress {
-                done,
-                total,
-                errors,
-                ..
-            }) if show_progress => {
-                eprint!("\r{done}/{total} files, {errors} failed");
-                if done == total {
-                    eprintln!();
-                }
-            }
-            _ => {}
-        })
-        .await
+        }
+        _ => {}
+    }
 }
 
 /// `rml server host NAME`, which outlives this process and its terminal.
@@ -135,6 +138,16 @@ pub async fn start(servers: &Servers, name: &str, accept_eula: bool) {
     install(servers, name)
         .await
         .unwrap_or_else(|e| super::fail(e));
+    let backup = servers
+        .backup_before_start(name)
+        .unwrap_or_else(|e| super::fail(e));
+    if let Some(backup) = backup {
+        eprintln!(
+            "{}: backed up the world as {}",
+            Status::Inf.for_stderr(),
+            backup.id
+        );
+    }
     super::warn_if_open(&server);
     let status = start_host(servers, &server).unwrap_or_else(|e| {
         crate::cli::fail(format!("cannot start the background process: {e}"));
