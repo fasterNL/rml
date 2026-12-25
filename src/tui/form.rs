@@ -253,6 +253,9 @@ pub struct Context {
     /// The icon chosen for it.
     #[cfg(feature = "server")]
     pub server_icon: Option<String>,
+    /// Its Minecraft version, core and installed build.
+    #[cfg(feature = "server")]
+    pub server_core: Option<(String, String, Option<String>)>,
 }
 
 /// Arguments of `instance edit` with the word that `--unset` has for them.
@@ -287,6 +290,8 @@ pub struct Form {
     /// What is stored already, for a form that edits: only differences are sent.
     stored: Option<Vec<Value>>,
     pub suggest: Suggest,
+    /// Version and core of the server that is edited, for what its fields leave out.
+    pub server: Option<(String, String)>,
     pub at: usize,
     pub error: Option<String>,
 }
@@ -374,6 +379,7 @@ impl Form {
             values,
             stored: None,
             suggest: Suggest::default(),
+            server: None,
             at: 0,
             error: None,
         }
@@ -447,7 +453,8 @@ impl Form {
     /// Whether the field still says what is stored.
     fn unchanged(&self, at: usize) -> bool {
         let id = self.spec.fields[at].id.as_str();
-        let setting = id == "version_id" || UNSET.iter().any(|u| u.0 == id);
+        let setting =
+            matches!(id, "version_id" | "core" | "core_version") || UNSET.iter().any(|u| u.0 == id);
         let Some(stored) = self.stored.as_ref().filter(|_| setting) else {
             return false;
         };
@@ -544,11 +551,7 @@ impl Form {
         }
         let edits = path == ["instance", "edit"] && instance.is_some();
         #[cfg(feature = "server")]
-        let icon = context
-            .server_icon
-            .as_ref()
-            .filter(|_| path == ["server", "edit"] && context.server.is_some())
-            .cloned();
+        let server = path == ["server", "edit"] && context.server.is_some();
         for (id, value) in wanted {
             let (Some(value), Some(at)) = (value, self.position(id)) else {
                 continue;
@@ -576,8 +579,39 @@ impl Form {
             self.load(&context.settings);
         }
         #[cfg(feature = "server")]
-        if let Some(icon) = icon {
-            self.load(&[("icon", icon)]);
+        if server {
+            let mut stored = Vec::new();
+            if let Some(icon) = &context.server_icon {
+                stored.push(("icon", icon.clone()));
+            }
+            if let Some((version, core, build)) = &context.server_core {
+                self.server = Some((version.clone(), core.clone()));
+                stored.push(("core", core.clone()));
+                if let Some(build) = build {
+                    stored.push(("core_version", build.clone()));
+                }
+            }
+            self.load(&stored);
+        }
+    }
+
+    /// The build of the stored core means nothing for another one.
+    fn follow_core(&mut self) {
+        let (Some(core), Some(build)) = (self.position("core"), self.position("core_version"))
+        else {
+            return;
+        };
+        let same = self.unchanged(core);
+        let Some(Value::Text(stored)) = self.stored.as_ref().map(|s| &s[build]) else {
+            return;
+        };
+        let stored = stored.text().to_string();
+        if let Value::Text(input) = &mut self.values[build] {
+            if !same && input.text() == stored {
+                input.clear();
+            } else if same && input.is_empty() {
+                *input = stored.into();
+            }
         }
     }
 
@@ -679,6 +713,9 @@ impl Form {
                 self.edited();
                 self.revalidate();
             }
+        }
+        if self.position("core") == Some(before) {
+            self.follow_core();
         }
         if self.at != before {
             self.entered();
@@ -973,7 +1010,7 @@ impl Form {
             )
             || self.spec.path == ["config", "set"]
             || self.changes_players()
-            || self.spec.path == ["server", "edit"] && self.flag("version_id");
+            || self.moves_server();
         if !losing {
             return None;
         }
@@ -986,6 +1023,18 @@ impl Form {
         }
         lines.extend([String::new(), self.preview()]);
         Some(lines)
+    }
+
+    /// Another version, core or build of a server: its files are replaced.
+    fn moves_server(&self) -> bool {
+        let changed = |id| {
+            self.position(id)
+                .is_some_and(|at| self.is_set(at) && !self.unchanged(at))
+        };
+        self.spec.path == ["server", "edit"]
+            && ["version_id", "core", "core_version", "update_core"]
+                .into_iter()
+                .any(changed)
     }
 
     /// A ban or operator rights.

@@ -10,11 +10,11 @@ rml server send my "say hello"
 rml server stop my
 ```
 
-Creates and runs your own vanilla Minecraft servers. The list of servers you play on, shown in the game, is something else: [`rml resman servers`](resman/servers.md).
+Creates and runs your own Minecraft servers, vanilla or with a [core](#cores) for mods or plugins. The list of servers you play on, shown in the game, is something else: [`rml resman servers`](resman/servers.md).
 
 A server runs in the background and goes on when `rml` and the terminal are closed. It does not start by itself with the computer.
 
-Each server is a directory in `servers_path` (default `~/rml/servers/<NAME>`) with everything of it: the world, `server.properties`, `server.jar`, logs, and `rml-server.json` with the settings of `rml`.
+Each server is a directory in `servers_path` (default `~/rml/servers/<NAME>`) with everything of it: the world, `server.properties`, the server files (`server.jar` and, with a core, its files), logs, and `rml-server.json` with the settings of `rml`.
 
 ## create
 
@@ -22,7 +22,7 @@ Each server is a directory in `servers_path` (default `~/rml/servers/<NAME>`) wi
 rml server create <NAME> --version <VERSION> [OPTIONS]
 ```
 
-Downloads the server file from Mojang and installs the Java the version needs, if `rml` does not have it yet. There are server files for Minecraft 1.2.5 and newer.
+Downloads the server file from Mojang (or the core, see [cores](#cores)) and installs the Java the version needs, if `rml` does not have it yet. There are vanilla server files for Minecraft 1.2.5 and newer.
 
 A server needs the [Minecraft EULA](https://aka.ms/MinecraftEULA) to be accepted. `create` asks for it; without a terminal pass `--accept-eula`.
 
@@ -31,6 +31,8 @@ A server needs the [Minecraft EULA](https://aka.ms/MinecraftEULA) to be accepted
 | `--version` | Minecraft version |
 | `--accept-eula` | Accept the EULA without being asked |
 | `--address` | Who can connect: `localhost` (default, only this computer), `0.0.0.0` (every network), or one IP address or host name of this computer |
+| `--core` | What runs the server: `vanilla` (default), `fabric`, `quilt`, `neoforge`, `paper`, `purpur` or `folia`, see [cores](#cores) |
+| `--core-version <BUILD>` | Build of the core, with a core other than vanilla. Default: the newest stable one |
 | `--port` | Port, 25565 for a new server |
 | `-r, --ram` | Memory: `4G` (default), `512M`, or a number of gigabytes |
 | `--java` | Another Java: a runtime name, a path or a command |
@@ -50,6 +52,21 @@ With `--online-mode false` and an address other than `localhost`, anyone who rea
 
 Servers of 1.7 to 1.18 have a known hole in their logging (Log4Shell) that players can use through the chat. `rml` closes it as [Mojang describes](https://www.minecraft.net/en-us/article/important-message--security-vulnerability-java-edition).
 
+## cores
+
+A core is what runs the server besides Mojang's, with mods or plugins:
+
+| Core | Loads | Directory |
+| --- | --- | --- |
+| `fabric`, `quilt`, `neoforge` | mods | `mods/` |
+| `paper`, `purpur`, `folia` | plugins | `plugins/` |
+
+Without `--core`, the server is `vanilla`, which has neither. `rml` does not download mods or plugins yet: put the files into the directory by hand. Quilt loads most Fabric mods.
+
+Folia runs plugins made for it only: most plugins do not support it. It can only be backed up while the server is stopped.
+
+Without `--core-version` the newest stable build of the core is installed. If the core has no stable build for the Minecraft version, the newest build is installed, with a warning.
+
 ## start, stop, restart
 
 ```sh
@@ -58,7 +75,7 @@ rml server stop <NAME> [--force]
 rml server restart <NAME> [--force]
 ```
 
-`start` installs what is missing and returns once the server is on its way. If it does not start, the end of its output is shown.
+`start` installs what is missing and returns once the server is on its way. If it does not start, the end of its output is shown. A start never updates the build of the core: it keeps the one the server has.
 
 `stop` lets the server save its world and waits up to 60 seconds. If it is still not done, it goes on stopping, and `--force` ends it at once: what is not saved is lost.
 
@@ -71,7 +88,7 @@ rml server status [NAME] [-j]
 rml server list [-j]
 ```
 
-`status` shows the state, address, process, uptime and who is online. States are `stopped`, `starting`, `running`, `stopping`, `crashed` and `orphaned`. `-j, --json` prints `name`, `path`, `config` and `status`; `config.icon` is there when an icon is set. `server list --json` shows it too.
+`status` shows the state, address, process, uptime, core (if not vanilla) and who is online. States are `stopped`, `starting`, `running`, `stopping`, `crashed` and `orphaned`. `list` shows the core and its build after the Minecraft version. `-j, --json` prints `name`, `path`, `config` and `status`; `config.icon` is there when an icon is set. `status.core` and `status.build` hold the core and its build. `server list --json` shows them too.
 
 ## console, send
 
@@ -92,7 +109,7 @@ The output of the last start is also in `logs/rml-console.log` of the server, an
 rml server edit <NAME> [OPTIONS] [--set KEY=VALUE] [--unset KEY]
 ```
 
-Takes the options of `create`, except the EULA and the seed. `--unset` puts back the default of a property, or of `ram`, `java`, `jvm-args`, `auto-restart`, `backup-before-start` and `icon`. An unset `server-ip` means every network. Comments and other lines of `server.properties` stay as they are.
+Takes the options of `create`, except the EULA and the seed, including `--core` and `--core-version` (see [another core](#another-core)). `--unset` puts back the default of a property, or of `ram`, `java`, `jvm-args`, `auto-restart`, `backup-before-start` and `icon`. An unset `server-ip` means every network. Comments and other lines of `server.properties` stay as they are.
 
 A running server uses the changes after `rml server restart`.
 
@@ -108,7 +125,21 @@ rml server edit my --set-stdin rcon.password < password.txt
 rml server edit <NAME> --version <VERSION> [--allow-downgrade]
 ```
 
-The server has to be stopped. Its world, if it has one, is backed up first, and `server.jar` and Java of the new version are installed at once; if anything fails, the server stays as it was. A version that did not come out later than the present one needs `--allow-downgrade`: Minecraft cannot read a world of a newer version safely. To go back with the world, restore the backup of `update`.
+The server has to be stopped. Its world, if it has one, is backed up first, and the server files and Java of the new version are installed at once; if anything fails, the server stays as it was. A version that did not come out later than the present one needs `--allow-downgrade`: Minecraft cannot read a world of a newer version safely. To go back with the world, restore the backup of `update`.
+
+The new version takes the newest stable build of the core, unless `--core-version` is given. Fabric and Quilt keep their build if it supports the new version.
+
+### Another core
+
+```sh
+rml server edit <NAME> --core <CORE> [--core-version <BUILD>]
+rml server edit <NAME> --core-version <BUILD>
+rml server edit <NAME> --update-core
+```
+
+The server has to be stopped. Its world is backed up first, and the new files and Java are downloaded before anything is replaced; if anything fails, the server stays as it was. `--core` without `--core-version` takes the newest stable build. `--update-core` moves to the newest stable build of the present core, and needs a core other than vanilla. It cannot be combined with `--version`, `--core` or `--core-version`.
+
+`mods/` and `plugins/` are left alone. Warnings go to stderr, for example about files that the new core does not load or that were made for another, and about a Nether or End that the new core does not find where it looks.
 
 ## icon
 
@@ -153,6 +184,8 @@ Backups of the world (`level-name`) are in `rml-backups/worlds/` of the server, 
 
 A running server can be backed up: it stops saving (`save-off`), writes the world (`save-all flush`), the world is copied and saving is turned on again (`save-on`), also when something fails. The background process does all of it, so it is finished even if the command is interrupted. If the server does not say within 60 seconds that the world is saved, no backup is made. Saving that you had turned off yourself stays off, which versions since 1.13 can tell.
 
+On Paper, Purpur and Folia the Nether and the End are in `<world>_nether` and `<world>_the_end`; these are in the backup too. Worlds that plugins make are not: `rml` warns about them when the core changes. A running Folia cannot be backed up: stop it first.
+
 `restore` needs a stopped server. It puts back the newest backup, or the one named, and first backs up the world it replaces.
 
 ## datapack
@@ -183,17 +216,17 @@ The screen `Hosting` (`9`, or `rml tui hosting`) lists your servers with their v
 | --- | --- |
 | Console | The output of the running server and a line for commands. Of a stopped one, the end of the last log and how it ended |
 | Players | Who is online, the whitelist, operators and bans |
-| Settings | Address, port, memory and the other settings, the `Icon` line, then every other line of `server.properties`. `Enter` twice edits one; empty puts the default of the first ones back. The `Icon` line: `Enter` opens the list of icons, and `default (none chosen)` removes the choice. Passwords are hidden, also while typed. Another version is asked about first. A running server uses a change after a restart |
+| Settings | Address, port, memory, version, the `Core` and `Core build` lines, the other settings, the `Icon` line, then every other line of `server.properties`. `Enter` twice edits one; empty puts the default of the first ones back. `Enter` on `Core` lists the cores, on `Core build` the builds of the core. The `Icon` line: `Enter` opens the list of icons, and `default (none chosen)` removes the choice. Passwords are hidden, also while typed. Another version, core or build is asked about first. A running server uses a change after a restart |
 | World | Backups of the world and data packs |
 
 | Key | Action |
 | --- | --- |
-| `n` | New server: the form of `create`, which runs in a terminal and asks for the EULA |
+| `n` | New server: the form of `create`, with the core and its build, which runs in a terminal and asks for the EULA |
 | `s` | Start or stop. A server that did not stop, or lost its background process, can be ended by force, after a question |
 | `r` | Restart |
 | `p` | Play the selected instance, version or directory and join. It asks first if that has another Minecraft version than the server |
 | `d` | Delete a stopped server, after a question |
-| `m` | Form of `edit`, back up, the log, `send`, end by force |
+| `m` | Form of `edit`, with the core and its build, back up, the log, `send`, end by force |
 | `a` | Players: add to the whitelist, make an operator, ban, kick. World: add a data pack |
 | `b` | World: back the world up |
 | `h`/`l`, left, right | Console, players, settings, world |

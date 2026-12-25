@@ -1,6 +1,6 @@
 use rmlib::extra::server::ServerState;
 
-use rmlib::extra::server::{PlayerAction, PlayerList};
+use rmlib::extra::server::{PlayerAction, PlayerList, ServerCore};
 
 use super::super::ui::Colors;
 use super::draw::{frame, text};
@@ -112,6 +112,9 @@ pub(super) fn states() -> Vec<(&'static str, App)> {
         ("server settings", settings),
         ("server icon", choosing_an_icon(&["grass", "unknown"])),
         ("no icons", choosing_an_icon(&[])),
+        ("server cores", on_setting(paper(), "core").0),
+        ("server builds", choosing_a_build(40)),
+        ("no builds", choosing_a_build(0)),
         ("server setting", editing),
         ("players", players),
         ("server badge", badge),
@@ -601,4 +604,92 @@ fn the_icon_of_a_server_is_chosen_from_a_list() {
     let mut app = choosing_an_icon(&[]);
     let shown = text(&mut app, 80, 24);
     assert!(shown.contains("rml init"), "{shown}");
+}
+
+fn paper() -> HostRow {
+    let mut my = row("my", ServerState::Stopped);
+    my.core = ServerCore::Paper;
+    my.build = Some("133".into());
+    my
+}
+
+/// After Enter on this line of the settings.
+fn on_setting(server: HostRow, key: &str) -> (App, Vec<Effect>) {
+    let mut app = hosting(vec![server], &[]);
+    press(&mut app, KeyCode::Char('l'));
+    press(&mut app, KeyCode::Char('l'));
+    press(&mut app, KeyCode::Enter);
+    let lines = app.hosting.settings.all();
+    let at = lines.iter().position(|r| r.key == key).unwrap();
+    app.hosting.settings.select(at);
+    let effects = press(&mut app, KeyCode::Enter);
+    (app, effects)
+}
+
+/// The list of builds of a Paper server, newest first.
+fn choosing_a_build(count: usize) -> App {
+    let (mut app, effects) = on_setting(paper(), "core-version");
+    assert!(matches!(
+        host_effect(&effects),
+        HostEffect::Builds(name, ServerCore::Paper, version) if name == "my" && version == "1.21.1"
+    ));
+    let builds = (0..count).map(|i| ((133 - i).to_string(), i > 0));
+    let builds = Ok(builds.collect());
+    reply(
+        &mut app,
+        HostReply::Builds("my".into(), ServerCore::Paper, "1.21.1".into(), builds),
+    );
+    app
+}
+
+#[test]
+fn the_core_of_a_server_is_chosen_from_a_list() {
+    let mut app = hosting(vec![paper()], &[]);
+    let shown = text(&mut app, 100, 24);
+    assert!(shown.contains("Paper 133 · localhost:25565"), "{shown}");
+
+    // The present one changes nothing
+    let (mut app, _) = on_setting(paper(), "core");
+    assert!(press(&mut app, KeyCode::Enter).is_empty());
+    assert!(matches!(app.overlay, Overlay::None));
+
+    let (mut app, _) = on_setting(paper(), "core");
+    press(&mut app, KeyCode::Down);
+    press(&mut app, KeyCode::Enter);
+    let shown = text(&mut app, 80, 24);
+    assert!(shown.contains("backed up"), "{shown}");
+    let effects = press(&mut app, KeyCode::Char('y'));
+    let change = ["server", "edit", "--core=folia", "--", "my"];
+    assert_eq!(words(&effects), change);
+
+    // The newest stable one, then one of the list
+    let mut app = choosing_a_build(2);
+    let shown = text(&mut app, 80, 24);
+    assert!(shown.contains("132  stable"), "{shown}");
+    press(&mut app, KeyCode::Enter);
+    let effects = press(&mut app, KeyCode::Char('y'));
+    let change = ["server", "edit", "--update-core", "--", "my"];
+    assert_eq!(words(&effects), change);
+    let mut app = choosing_a_build(2);
+    press(&mut app, KeyCode::Down);
+    press(&mut app, KeyCode::Enter);
+    let effects = press(&mut app, KeyCode::Char('y'));
+    let change = ["server", "edit", "--core-version=133", "--", "my"];
+    assert_eq!(words(&effects), change);
+}
+
+#[test]
+fn a_running_server_and_vanilla_offer_no_list() {
+    let mut my = paper();
+    my.state = ServerState::Running;
+    let (mut app, effects) = on_setting(my, "core");
+    assert!(effects.is_empty());
+    assert!(matches!(app.overlay, Overlay::None));
+    let shown = text(&mut app, 80, 24);
+    assert!(shown.contains("stop it first"), "{shown}");
+
+    let (mut app, effects) = on_setting(row("my", ServerState::Stopped), "core-version");
+    assert!(effects.is_empty());
+    let shown = text(&mut app, 80, 24);
+    assert!(shown.contains("choose a core first"), "{shown}");
 }

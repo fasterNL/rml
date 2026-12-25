@@ -1,7 +1,7 @@
 use clap::Args;
 use clap_complete::engine::ArgValueCompleter;
 use musutils::types::Status;
-use rmlib::extra::server::{Properties, ServerConfig, ServerError};
+use rmlib::extra::server::{CoreChoice, Properties, ServerConfig, ServerCore, ServerError};
 
 #[derive(Args, Debug)]
 pub struct CreateArgs {
@@ -15,6 +15,23 @@ pub struct CreateArgs {
         add = ArgValueCompleter::new(crate::cli::completion::installed_versions)
     )]
     pub version_id: String,
+
+    #[arg(
+        long,
+        value_enum,
+        value_name = "CORE",
+        default_value_t,
+        help = "What runs the server: vanilla, or a core for mods or plugins"
+    )]
+    pub core: super::Core,
+
+    #[arg(
+        long,
+        value_name = "BUILD",
+        requires = "core",
+        help = "A build of the core (default: the newest stable one)"
+    )]
+    pub core_version: Option<String>,
 
     #[arg(
         long,
@@ -50,10 +67,14 @@ pub async fn handle(mut args: CreateArgs) {
     if servers.get(&args.name).is_ok() {
         super::fail(ServerError::AlreadyExists(args.name));
     }
+    let core = CoreChoice::new(args.core.into(), args.core_version.as_deref());
+    if core.core == ServerCore::Vanilla && core.build.is_some() {
+        crate::cli::fail("--core-version needs a --core other than vanilla");
+    }
     super::ask_eula(args.accept_eula);
 
     let server = servers
-        .create(&args.name, &config, &properties)
+        .create_with_core(&args.name, &config, &properties, &core)
         .unwrap_or_else(|e| super::fail(e));
     let installed = match server.accept_eula() {
         Ok(()) => super::launch::install(&servers, &server.name).await,
@@ -68,13 +89,23 @@ pub async fn handle(mut args: CreateArgs) {
         let _ = servers.delete(&server.name);
         super::fail(e);
     }
+    let installed = servers.installed_core(&server.name).ok().flatten();
+    let build = installed.and_then(|i| i.build);
+    let with = match core.core {
+        ServerCore::Vanilla => String::new(),
+        core => format!(
+            ", {}",
+            super::core_text(core, build.as_ref().map(|b| b.id.as_str()))
+        ),
+    };
     println!(
-        "{}: created '{}' (Minecraft {}) in {}; start it with `rml server start {}`",
+        "{}: created '{}' (Minecraft {}{with}) in {}; start it with `rml server start {}`",
         Status::Ok.as_colored_str(),
         server.name,
         server.config.version_id,
         server.dir.display(),
         super::word(&server.name),
     );
+    super::warn_if_folia(core.core);
     super::warn_if_open(&server);
 }

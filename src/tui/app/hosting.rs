@@ -3,7 +3,7 @@
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use rmlib::extra::server::{
-    DEFAULT_RAM, EULA_URL, PlayerAction, PlayerList, ServerState, is_secret_property,
+    DEFAULT_RAM, EULA_URL, PlayerAction, PlayerList, ServerCore, ServerState, is_secret_property,
 };
 
 use super::super::images::Source;
@@ -49,11 +49,26 @@ pub struct HostRow {
     pub icon: Option<String>,
     /// What is shown for it.
     pub picture: Option<Source>,
+    pub core: ServerCore,
+    /// The installed build of the core.
+    pub build: Option<String>,
+    /// The build that was chosen, not the newest stable one.
+    pub chosen: Option<String>,
 }
 
 impl HostRow {
     pub fn active(&self) -> bool {
         self.state.is_active()
+    }
+
+    /// The core and its build, unless it is vanilla.
+    pub fn runs(&self) -> Option<String> {
+        let core = self.core.title();
+        match (self.core, &self.build) {
+            (ServerCore::Vanilla, _) => None,
+            (_, Some(build)) => Some(format!("{core} {build}")),
+            (_, None) => Some(core.into()),
+        }
     }
 
     /// What is typed in the game to join it from this computer.
@@ -180,6 +195,18 @@ fn settings_of(row: &HostRow) -> Vec<PropRow> {
         ("server-port", "port", "Port", property("server-port"), ""),
         ("ram", "ram", "Memory", text(&row.ram), DEFAULT_RAM),
         ("version", "version", "Version", row.version.clone(), ""),
+        ("core", "core", "Core", row.core.as_str().to_string(), ""),
+        (
+            "core-version",
+            "core-version",
+            "Core build",
+            text(&row.build.clone().or(row.chosen.clone())),
+            if row.core == ServerCore::Vanilla {
+                "none"
+            } else {
+                "newest stable"
+            },
+        ),
         (
             "backup-before-start",
             "backup-before-start",
@@ -332,6 +359,10 @@ pub enum HostMenu {
     Name(PlayerAction),
     /// Give this server the icon, or none.
     Icon(String, Option<String>),
+    /// Give this server the core.
+    Core(String, ServerCore),
+    /// This build of its core, or the newest stable one.
+    Build(String, Option<String>),
 }
 
 #[derive(Debug, Clone)]
@@ -351,6 +382,8 @@ pub enum HostEffect {
     World(String),
     /// The names of the icons, to choose one for this server.
     Icons(String),
+    /// The builds of the core for the version of this server.
+    Builds(String, ServerCore, String),
     /// Whether this version is a step back for the server.
     CheckVersion(String, String),
     /// Enable or disable a data pack; `None` deletes it.
@@ -375,6 +408,8 @@ pub enum HostReply {
     World(String, Outcome<Vec<WorldRow>>),
     Version(String, String, Outcome<bool>),
     Icons(String, Outcome<Vec<String>>),
+    /// For this version, with whether each is stable.
+    Builds(String, ServerCore, String, Outcome<Vec<(String, bool)>>),
 }
 
 #[derive(Debug, Default)]
@@ -640,6 +675,34 @@ impl App {
                 };
                 self.exec(Invocation::new(["server", "edit", &change, "--", &name]))
             }
+            HostMenu::Core(server, core) => {
+                if server == name && self.server().is_some_and(|r| r.core != core) {
+                    let change = format!("--core={core}");
+                    let question = format!("Change '{name}' to {}?", core.title());
+                    self.ask_core("Another core", &name, question, &change);
+                }
+                Vec::new()
+            }
+            HostMenu::Build(server, build) => {
+                let Some(row) = self.server().filter(|r| r.name == server) else {
+                    return Vec::new();
+                };
+                let core = row.core.title();
+                match build {
+                    Some(build) if row.chosen.as_ref() == Some(&build) => {}
+                    Some(build) => {
+                        let question = format!("Change '{name}' to {core} build {build}?");
+                        let change = format!("--core-version={build}");
+                        self.ask_core("Another build", &name, question, &change);
+                    }
+                    None => {
+                        let question =
+                            format!("Move '{name}' to the newest stable build of {core}?");
+                        self.ask_core("Another build", &name, question, "--update-core");
+                    }
+                }
+                Vec::new()
+            }
             HostMenu::Log => vec![Effect::Host(HostEffect::Log(name))],
             HostMenu::Backup => self.back_up(&name),
             HostMenu::Player(action, who) => self.player_action(name, action, who),
@@ -896,6 +959,9 @@ impl App {
         if row.option == Some("icon") {
             return vec![Effect::Host(HostEffect::Icons(name))];
         }
+        if matches!(row.option, Some("core" | "core-version")) {
+            return self.edit_core(row.option == Some("core"));
+        }
         let value = if row.secret {
             String::new()
         } else {
@@ -906,6 +972,86 @@ impl App {
             kind: Prompt::Server(name, row),
         };
         Vec::new()
+    }
+
+    /// The list of cores, or the builds of the present one once they are read.
+    fn edit_core(&mut self, core: bool) -> Vec<Effect> {
+        let Some(row) = self.server() else {
+            return Vec::new();
+        };
+        let (name, version) = (row.name.clone(), row.version.clone());
+        let present = row.core;
+        if row.active() {
+            self.error(format!("{name} is running: stop it first"));
+        } else if core {
+            let item = |core: ServerCore| MenuItem {
+                label: core.title().into(),
+                act: Act::Host(HostMenu::Core(name.clone(), core)),
+            };
+            let mut list = List::of(ServerCore::ALL.into_iter().map(item).collect());
+            list.select(
+                ServerCore::ALL
+                    .iter()
+                    .position(|c| *c == present)
+                    .unwrap_or(0),
+            );
+            let title = format!("Core of {name}");
+            self.overlay = Overlay::Menu { title, list };
+        } else if present == ServerCore::Vanilla {
+            self.info("vanilla has no builds: choose a core first");
+        } else {
+            self.info(format!("looking up the builds of {}…", present.title()));
+            return vec![Effect::Host(HostEffect::Builds(name, present, version))];
+        }
+        Vec::new()
+    }
+
+    /// The list to choose a build from, if it is still wanted.
+    fn choose_build(
+        &mut self,
+        server: String,
+        core: ServerCore,
+        version: &str,
+        builds: Vec<(String, bool)>,
+    ) {
+        let wanted = matches!(self.overlay, Overlay::None)
+            && self.screen == Screen::Hosting
+            && self.hosting.tab == HostTab::Settings;
+        let found = self.server().filter(|r| wanted && r.name == server);
+        let Some(row) = found.filter(|r| r.core == core && r.version == version) else {
+            return;
+        };
+        let title = if builds.is_empty() {
+            format!(
+                "{} has no build for Minecraft {}",
+                core.title(),
+                row.version
+            )
+        } else {
+            format!("{} build of {server}", core.title())
+        };
+        // After the entry for the newest one
+        let at = (row.chosen.as_ref())
+            .and_then(|chosen| builds.iter().position(|b| b.0 == *chosen))
+            .map_or(0, |at| at + 1);
+        let item = |label: String, build: Option<String>| MenuItem {
+            label,
+            act: Act::Host(HostMenu::Build(server.clone(), build)),
+        };
+        let newest = item("newest stable".into(), None);
+        let items = builds.into_iter().map(|(id, stable)| {
+            let mark = if stable { "  stable" } else { "" };
+            item(format!("{}{mark}", sanitize(&id)), Some(id))
+        });
+        let mut list = List::of(std::iter::once(newest).chain(items).collect());
+        list.select(at);
+        self.overlay = Overlay::Menu { title, list };
+    }
+
+    fn ask_core(&mut self, title: &str, name: &str, question: String, change: &str) {
+        let command = Invocation::new(["server", "edit", change, "--", name]);
+        let lines = vec![question, "The world is backed up first.".into()];
+        self.confirm(title, lines, Effect::Exec(command));
     }
 
     /// The list to choose an icon from, if it is still wanted.
@@ -1171,6 +1317,10 @@ impl App {
             }
             HostReply::Icons(server, result) => match result {
                 Ok(names) => self.choose_icon(server, names),
+                Err(e) => self.error(e),
+            },
+            HostReply::Builds(server, core, version, result) => match result {
+                Ok(builds) => self.choose_build(server, core, &version, builds),
                 Err(e) => self.error(e),
             },
             HostReply::Log(name, result) => match result {

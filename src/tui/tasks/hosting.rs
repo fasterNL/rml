@@ -108,6 +108,17 @@ impl Tasks {
                     move || world(&servers()?, &of),
                 );
             }
+            HostEffect::Builds(name, core, version) => {
+                let replies = self.replies.clone();
+                tokio::spawn(async move {
+                    let found = rmlib::extra::server::core_builds(core, &version).await;
+                    let found = found
+                        .map_err(error)
+                        .map(|builds| builds.into_iter().map(|b| (b.id, b.stable)).collect());
+                    let reply = HostReply::Builds(name, core, version, found);
+                    let _ = replies.send(Reply::Host(reply));
+                });
+            }
             HostEffect::CheckVersion(name, version) => {
                 let (servers, replies) = (self.servers(), self.replies.clone());
                 tokio::spawn(async move {
@@ -244,6 +255,9 @@ fn row(servers: &Servers, name: &str) -> Result<HostRow, ServerError> {
         // An unreadable choice counts as none
         icon: servers.icon(name).ok().flatten(),
         picture: servers.icon_path(name).ok().flatten().map(Source::File),
+        core: status.core,
+        build: status.build.as_deref().map(sanitize),
+        chosen: server.core()?.build,
     })
 }
 

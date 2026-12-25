@@ -1,6 +1,6 @@
 use clap::Args;
 use clap_complete::engine::ArgValueCompleter;
-use rmlib::extra::server::{Server, ServerError, ServerState, ServerStatus, Servers};
+use rmlib::extra::server::{Server, ServerCore, ServerError, ServerState, ServerStatus, Servers};
 
 #[derive(Args, Debug)]
 pub struct ListArgs {
@@ -25,8 +25,12 @@ fn look(servers: &Servers, name: &str) -> Result<(Server, ServerStatus), ServerE
 
 pub fn handle(args: ListArgs) {
     all(args.json, |_, name, _, status| {
+        let core = match status.core {
+            ServerCore::Vanilla => String::new(),
+            core => format!(" ({})", super::core_text(core, status.build.as_deref())),
+        };
         let mut line = format!(
-            "{name}\tMinecraft {}\t{}\t{}",
+            "{name}\tMinecraft {}{core}\t{}\t{}",
             status.version,
             super::place(status),
             status.state
@@ -81,6 +85,10 @@ pub fn status(args: StatusArgs) {
 fn describe(servers: &Servers, server: &Server, status: &ServerStatus) {
     println!("{}: {}", server.name, super::state_text(status));
     println!("  Minecraft {}", status.version);
+    if status.core != ServerCore::Vanilla {
+        let core = super::core_text(status.core, status.build.as_deref());
+        println!("  core: {core}");
+    }
     println!("  address: {}", super::place(status));
     if let Ok(Some(icon)) = servers.icon(&server.name) {
         println!("  icon: {}", super::shown(&icon));

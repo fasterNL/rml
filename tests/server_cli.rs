@@ -27,6 +27,7 @@ const TESTS: &[(&str, fn())] = &[
     ),
     ("the_version_is_changed", the_version_is_changed),
     ("server_icons_are_chosen", icons_are_chosen),
+    ("server_cores_are_chosen", cores_are_chosen),
 ];
 
 fn main() {
@@ -613,4 +614,68 @@ fn icons_are_chosen() {
     let edited = home.run(&["edit", "my", "--icon", "chest"], 0);
     assert!(text(&edited.stderr).contains("your own file"), "{edited:?}");
     assert_eq!(std::fs::read(&picture).unwrap(), b"mine");
+}
+
+/// No core is downloaded: what needs none, and what is refused before.
+fn cores_are_chosen() {
+    let home = Home::new();
+    let create = ["create", "my", "--version", "1.20.4", "--accept-eula"];
+    let refused = home.run(&[&create[..], &["--core-version", "1"]].concat(), 2);
+    assert!(text(&refused.stderr).contains("--core"), "{refused:?}");
+    home.run(&[&create[..], &["--core", "forge"]].concat(), 2);
+    let args = ["--core", "vanilla", "--core-version", "1"];
+    let refused = home.run(&[&create[..], &args].concat(), 1);
+    assert!(text(&refused.stderr).contains("other than vanilla"));
+    assert!(!home.path("own servers").exists());
+
+    home.create();
+    let plain = |args: &[&str]| text(&home.run(args, 0).stdout);
+    assert!(plain(&["list"]).starts_with("my\tMinecraft 1.20.4\tlocalhost"));
+    assert!(!plain(&["status", "my"]).contains("core:"));
+    let status = home.json(&["status", "my", "--json"]);
+    assert_eq!(status["status"]["core"], "vanilla");
+    assert!(status["status"]["build"].is_null());
+
+    assert_eq!(
+        plain(&["edit", "my", "--core", "vanilla"]).lines().count(),
+        1
+    );
+    let refused = home.run(&["edit", "my", "--update-core"], 1);
+    assert!(text(&refused.stderr).contains("is vanilla"), "{refused:?}");
+    home.run(&["edit", "my", "--update-core", "--core", "paper"], 2);
+    let refused = home.run(&["edit", "my", "--core-version", "1", "--ram", "2"], 1);
+    assert!(
+        text(&refused.stderr).contains("no builds to choose"),
+        "{refused:?}"
+    );
+    assert!(home.json(&["status", "my", "--json"])["config"]["ram"].is_null());
+
+    // As one that was changed to a core
+    let file = home.path("own servers/my/rml-server.json");
+    let mut config: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    config["core"] = "paper".into();
+    config["core_version"] = "133".into();
+    std::fs::write(&file, config.to_string()).unwrap();
+    assert!(plain(&["list"]).contains("Minecraft 1.20.4 (Paper"));
+    assert!(plain(&["status", "my"]).contains("core: Paper"));
+    assert_eq!(home.json(&["list", "--json"])[0]["status"]["core"], "paper");
+    // The present choice again
+    for same in [&["--core", "paper"][..], &["--core-version", "133"]] {
+        let edited = plain(&[&["edit", "my"][..], same].concat());
+        assert_eq!(edited.lines().count(), 1, "{edited}");
+    }
+    let edited = plain(&["edit", "my", "--core", "vanilla", "--ram", "2"]);
+    assert!(
+        edited.contains("is now Minecraft 1.20.4, vanilla"),
+        "{edited}"
+    );
+    let status = home.json(&["status", "my", "--json"]);
+    assert_eq!(status["status"]["core"], "vanilla");
+    assert_eq!(status["config"]["ram"], "2");
+    let stored: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    assert!(stored["core"].is_null() && stored["core_version"].is_null());
+
+    home.run(&["start", "my"], 0);
+    let refused = home.run(&["edit", "my", "--core", "paper"], 1);
+    assert!(text(&refused.stderr).contains("already running"));
 }
