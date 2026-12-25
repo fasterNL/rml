@@ -1,7 +1,8 @@
 //! Read and write directory and appearance settings.
 
 use rmlib::core::config::{
-    DEFAULT_PATHS_CONFIG, PATH_KEYS, Paths, configured_instances_path, path_overrides, set_path,
+    DEFAULT_PATHS_CONFIG, PATH_KEYS, Paths, configured_instances_path, configured_servers_path,
+    path_overrides, set_path,
 };
 
 use super::super::app::{Outcome, SettingRow};
@@ -13,6 +14,7 @@ use super::library::short;
 pub fn rows() -> Outcome<Vec<SettingRow>> {
     let stored = Paths::configured().map_err(error)?;
     let instances = configured_instances_path().map_err(error)?;
+    let servers = configured_servers_path().map_err(error)?;
     let over = path_overrides();
     let mut rows: Vec<SettingRow> = PATH_KEYS
         .into_iter()
@@ -23,6 +25,7 @@ pub fn rows() -> Outcome<Vec<SettingRow>> {
                 "libs_path" => (&stored.libs, &over.libs, "Libraries of the game"),
                 "auth_path" => (&stored.auth, &over.auth, "Saved accounts"),
                 "runtime_path" => (&stored.runtime, &over.runtime, "Java runtimes"),
+                "servers_path" => (&servers, &over.servers, "Your own servers"),
                 _ => (&instances, &over.instances, "Instances"),
             };
             let path = given

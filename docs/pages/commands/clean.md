@@ -4,7 +4,7 @@
 rml clean [--dry-run] [--yes] [--versions] [-j]
 ```
 
-Frees space in the shared directories of `paths.json`: asset objects and indexes, libraries, natives, loader profiles whose game version is gone, unfinished downloads older than an hour, and Java runtimes installed by `rml` that no installed version or instance uses.
+Frees space in the shared directories of `paths.json`: asset objects and indexes, libraries, natives, loader profiles whose game version is gone, unfinished downloads older than an hour, and Java runtimes installed by `rml` that no installed version, instance or [server](server.md) uses.
 
 | Option | Description |
 | --- | --- |
@@ -13,7 +13,7 @@ Frees space in the shared directories of `paths.json`: asset objects and indexes
 | `--versions` | Also remove the versions and loader profiles that no instance uses. `rml run` may use them, so they stay unless asked for. |
 | `-j, --json` | `dry_run`, `total_bytes`, `items`, `refused`, `failed`. |
 
-What cannot be proven unused is kept. If an instance, a version description or an asset index cannot be read, the categories that depend on it are left alone and the reason is printed. The same happens when no installed version is found. Versions that cannot be downloaded again (Forge, OptiFine and other custom ones) are never removed.
+What cannot be proven unused is kept. If an instance, a version description or an asset index cannot be read, the categories that depend on it are left alone and the reason is printed; a server that cannot be read keeps only Java. The same happens when no installed version is found. Versions that cannot be downloaded again (Forge, OptiFine and other custom ones) are never removed.
 
 Only what has the shape and place of the launcher's own files is removed:
 
@@ -33,7 +33,7 @@ Nothing records which jars `rml` downloaded for versions that are gone, so a jar
 
 A shared directory that another launcher may use is left alone, with the reason: one in a `.minecraft` directory, or one with `launcher_profiles.json`, `launcher_accounts.json`, `prismlauncher.cfg` or `multimc.cfg` in it or above it, also through a link. No option overrides this.
 
-Instances, worlds, accounts, snapshots and `~/.minecraft` are never touched, and links are not followed. `clean --yes` does not run while something is being installed.
+Instances, servers, worlds, accounts, snapshots and `~/.minecraft` are never touched, and links are not followed. `clean --yes` does not run while something is being installed.
 
 `clean` knows about the instances and versions of this configuration. If you use the shared directories in other ways, such as `rml run --versions` with another directory and the shared libraries, look at the preview first. A Java runtime that only `rml run --java` uses counts as unused.
 

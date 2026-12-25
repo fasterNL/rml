@@ -1,6 +1,6 @@
 # `rml resman servers`
 
-List, add and remove the multiplayer servers of the game.
+List, add and remove the multiplayer servers of the game. To run a server yourself use [`rml server`](../server.md).
 
 *Available when `rml` is built with the `resman-servers` feature (enabled by default).*
 

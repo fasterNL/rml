@@ -49,7 +49,7 @@ pub enum ResmanCommands {
     /// List, open and delete screenshots
     Screenshots(screenshots::ScreenshotsArgs),
     #[cfg(feature = "resman-servers")]
-    /// List, add and remove multiplayer servers
+    /// The multiplayer list of the game: list, add and remove servers (your own are `rml server`)
     Servers(servers::ServersArgs),
 }
 

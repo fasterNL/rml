@@ -1,0 +1,182 @@
+pub mod console;
+pub mod create;
+pub mod delete;
+pub mod edit;
+mod launch;
+pub mod list;
+mod settings;
+pub mod start;
+pub mod stop;
+
+use std::path::PathBuf;
+
+use clap::{Args, Subcommand};
+use clap_complete::engine::ArgValueCompleter;
+use musutils::types::Status;
+use rmlib::extra::server::{Server, ServerError, ServerState, ServerStatus, Servers};
+
+#[allow(clippy::large_enum_variant)]
+#[derive(Subcommand)]
+pub enum ServerCommands {
+    /// Create a server and install its files
+    Create(create::CreateArgs),
+    /// List your servers and what they do
+    List(list::ListArgs),
+    /// Start a server in the background
+    Start(start::StartArgs),
+    /// Save the world and stop a server
+    Stop(stop::StopArgs),
+    /// Stop a server, if it runs, and start it again
+    Restart(start::RestartArgs),
+    /// Show the state, the address and the players of a server
+    Status(list::StatusArgs),
+    /// Run a command in the console of a server
+    Send(console::SendArgs),
+    /// Follow the console of a server and type commands
+    Console(console::ConsoleArgs),
+    /// Change the settings of a server
+    Edit(edit::EditArgs),
+    /// Delete a server with its worlds
+    Delete(delete::DeleteArgs),
+    /// The background process of a server; `start` runs it
+    #[command(hide = true)]
+    Host(NameArgs),
+}
+
+#[derive(Args, Debug)]
+pub struct NameArgs {
+    #[arg(help = "Name of the server",
+        add = ArgValueCompleter::new(crate::cli::completion::own_servers)
+    )]
+    pub name: String,
+}
+
+pub async fn handle(command: ServerCommands) {
+    match command {
+        ServerCommands::Create(args) => create::handle(args).await,
+        ServerCommands::List(args) => list::handle(args),
+        ServerCommands::Start(args) => start::handle(args).await,
+        ServerCommands::Stop(args) => stop::handle(args),
+        ServerCommands::Restart(args) => start::restart(args).await,
+        ServerCommands::Status(args) => list::status(args),
+        ServerCommands::Send(args) => console::send(args),
+        ServerCommands::Console(args) => console::handle(args),
+        ServerCommands::Edit(args) => edit::handle(args),
+        ServerCommands::Delete(args) => delete::handle(args),
+        // It writes to the log of the server: nobody reads its output
+        ServerCommands::Host(args) => {
+            if let Err(e) = rmlib::extra::server::host(&servers(), &args.name).await {
+                crate::cli::fail(e);
+            }
+        }
+    }
+}
+
+fn servers() -> Servers {
+    Servers::load().unwrap_or_else(|e| crate::cli::fail(e))
+}
+
+/// Ends with the error and what to do about it.
+fn fail(error: ServerError) -> ! {
+    let hint = match &error {
+        ServerError::Orphaned {
+            name,
+            verified: true,
+            ..
+        } => format!("run `rml server stop {} --force`", word(name)),
+        ServerError::EulaNotAccepted(name) => {
+            format!("run `rml server start {} --accept-eula`", word(name))
+        }
+        ServerError::NoAnswer(name) => {
+            format!("run `rml server stop {} --force`", word(name))
+        }
+        _ => crate::cli::fail(error),
+    };
+    crate::cli::fail(format!("{error}\n{hint}"))
+}
+
+/// A name as it is typed in a shell.
+fn word(name: &str) -> String {
+    let plain = |c: char| c.is_alphanumeric() || "-_.".contains(c);
+    if name.chars().all(plain) {
+        name.to_string()
+    } else {
+        format!("'{}'", name.replace('\'', r"'\''"))
+    }
+}
+
+/// `localhost:25565`, as it is typed in the game.
+fn place(status: &ServerStatus) -> String {
+    let address = &status.address;
+    if address.contains(':') {
+        format!("[{address}]:{}", status.port)
+    } else {
+        format!("{address}:{}", status.port)
+    }
+}
+
+fn json(server: &Server, status: &ServerStatus) -> serde_json::Value {
+    serde_json::json!({
+        "name": server.name,
+        "path": server.dir,
+        "config": server.config,
+        "status": status,
+    })
+}
+
+/// Text of the server without what a terminal would act on.
+fn shown(line: &str) -> String {
+    crate::cli::text::sanitize(line)
+}
+
+/// Before the EULA is accepted for somebody: they have to say so.
+fn ask_eula(accepted: bool) {
+    use std::io::{IsTerminal, Write};
+    if accepted {
+        return;
+    }
+    let link = rmlib::extra::server::EULA_URL;
+    if !std::io::stdin().is_terminal() {
+        crate::cli::fail(format!(
+            "a server needs the Minecraft EULA to be accepted: read {link} and pass --accept-eula"
+        ));
+    }
+    eprint!("Do you accept the Minecraft EULA ({link})? [y/N] ");
+    let _ = std::io::stderr().flush();
+    let mut answer = String::new();
+    if std::io::stdin().read_line(&mut answer).is_err()
+        || !matches!(answer.trim(), "y" | "Y" | "yes")
+    {
+        crate::cli::fail("the EULA was not accepted");
+    }
+}
+
+fn warn(text: impl std::fmt::Display) {
+    eprintln!("{}: {text}", Status::Warn.for_stderr());
+}
+
+/// Said when a server lets in anybody from other computers under any name.
+fn warn_if_open(server: &Server) {
+    if server.properties().is_ok_and(|p| p.open_to_anyone()) {
+        warn(
+            "with online-mode off and an address other than localhost anyone who reaches the server can join under any name, also that of an operator",
+        );
+    }
+}
+
+/// A name or a command stays as written; a relative path would depend on where
+/// the server is started from.
+fn java_setting(java: PathBuf) -> PathBuf {
+    super::instance::java_setting(java)
+}
+
+fn is_running(servers: &Servers, name: &str) -> bool {
+    servers.status(name).is_ok_and(|s| s.state.is_active())
+}
+
+fn state_text(status: &ServerStatus) -> String {
+    match (&status.state, &status.exit) {
+        (ServerState::Crashed, Some(exit)) => format!("crashed ({})", shown(exit)),
+        (state, _) => state.to_string(),
+    }
+}

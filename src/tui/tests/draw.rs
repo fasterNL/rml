@@ -179,6 +179,7 @@ fn settings() -> App {
         let rows = vec![
             row("versions_path", "Minecraft versions", false),
             row("instances_path", "Instances", true),
+            row("servers_path", "Your own servers", false),
             row("background_effect", "Background effect", false),
         ];
         Some(Reply::Settings(*n, Ok(rows)))

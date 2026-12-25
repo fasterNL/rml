@@ -55,6 +55,7 @@ nav:
       - Export and import: pages/commands/modpacks.md
       - Shortcuts and playtime: pages/commands/shortcuts.md
       - Snapshots and rollback: pages/commands/snapshots.md
+      - server: pages/commands/server.md
       - tui: pages/commands/tui.md
       - crash: pages/commands/crash.md
       - clean: pages/commands/clean.md

@@ -128,6 +128,8 @@ pub async fn handle_cli() -> bool {
             }
             #[cfg(feature = "instances")]
             Commands::Instance { command } => commands::instance::handle(command).await,
+            #[cfg(feature = "server")]
+            Commands::Server { command } => commands::server::handle(command).await,
             #[cfg(feature = "tui")]
             Commands::Tui(args) => crate::tui::run(args).await,
             #[cfg(feature = "instances")]

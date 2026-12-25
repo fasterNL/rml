@@ -1,0 +1,108 @@
+use clap::Args;
+use clap_complete::engine::ArgValueCompleter;
+use rmlib::extra::server::{Server, ServerError, ServerState, ServerStatus, Servers};
+
+#[derive(Args, Debug)]
+pub struct ListArgs {
+    #[arg(short, long, help = "Print machine-readable JSON output")]
+    pub json: bool,
+}
+
+#[derive(Args, Debug)]
+pub struct StatusArgs {
+    #[arg(help = "Name of the server (default: all of them)",
+        add = ArgValueCompleter::new(crate::cli::completion::own_servers)
+    )]
+    pub name: Option<String>,
+
+    #[arg(short, long, help = "Print machine-readable JSON output")]
+    pub json: bool,
+}
+
+fn look(servers: &Servers, name: &str) -> Result<(Server, ServerStatus), ServerError> {
+    Ok((servers.get(name)?, servers.status(name)?))
+}
+
+pub fn handle(args: ListArgs) {
+    all(args.json, |name, _, status| {
+        let mut line = format!(
+            "{name}\tMinecraft {}\t{}\t{}",
+            status.version,
+            super::place(status),
+            status.state
+        );
+        if !status.players.is_empty() {
+            line += &format!("\t{} online", status.players.len());
+        }
+        println!("{line}");
+    });
+}
+
+fn all(json: bool, print: impl Fn(&str, &Server, &ServerStatus)) {
+    let servers = super::servers();
+    let names = servers.names().unwrap_or_else(|e| super::fail(e));
+    let found = names.iter().map(|name| (name, look(&servers, name)));
+    if json {
+        let out: Vec<_> = found
+            .map(|(name, found)| match found {
+                Ok((server, status)) => super::json(&server, &status),
+                Err(e) => serde_json::json!({"name": name, "error": e.to_string()}),
+            })
+            .collect();
+        println!("{}", serde_json::Value::from(out));
+        return;
+    }
+    if names.is_empty() {
+        eprintln!("no servers in {}", servers.root().display());
+    }
+    for (name, found) in found {
+        match found {
+            Ok((server, status)) => print(name, &server, &status),
+            Err(e) => println!("{name}\tbroken: {e}"),
+        }
+    }
+}
+
+pub fn status(args: StatusArgs) {
+    let Some(name) = args.name else {
+        return all(args.json, |_, server, status| describe(server, status));
+    };
+    let (server, status) = look(&super::servers(), &name).unwrap_or_else(|e| super::fail(e));
+    if args.json {
+        println!("{}", super::json(&server, &status));
+    } else {
+        describe(&server, &status);
+    }
+}
+
+fn describe(server: &Server, status: &ServerStatus) {
+    println!("{}: {}", server.name, super::state_text(status));
+    println!("  Minecraft {}", status.version);
+    println!("  address: {}", super::place(status));
+    if let Some(pid) = status.pid {
+        println!("  process: {pid}");
+    }
+    if let Some(started) = status.started {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(started, |now| now.as_secs());
+        let seconds = now.saturating_sub(started);
+        println!(
+            "  up for: {}",
+            crate::cli::commands::instance::playtime::duration(seconds)
+        );
+    }
+    if status.restarts > 0 {
+        println!("  started again after a crash: {} times", status.restarts);
+    }
+    if status.state == ServerState::Running {
+        let names: Vec<String> = status.players.iter().map(|p| super::shown(p)).collect();
+        println!("  players: {} {}", names.len(), names.join(", "));
+    }
+    if status.state == ServerState::Orphaned {
+        println!(
+            "  its background process is gone; end it with `rml server stop {} --force`",
+            super::word(&server.name)
+        );
+    }
+}

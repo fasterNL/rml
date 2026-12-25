@@ -27,6 +27,8 @@ pub mod profiles;
 ))]
 pub mod resman;
 pub mod run;
+#[cfg(feature = "server")]
+pub mod server;
 pub mod verify;
 pub mod versions;
 
@@ -89,6 +91,12 @@ pub enum Commands {
     Instance {
         #[command(subcommand)]
         command: instance::InstanceCommands,
+    },
+    #[cfg(feature = "server")]
+    /// Create and run your own Minecraft servers (the game's multiplayer list is `resman servers`)
+    Server {
+        #[command(subcommand)]
+        command: server::ServerCommands,
     },
     #[cfg(feature = "instances")]
     /// Find out why the game crashed

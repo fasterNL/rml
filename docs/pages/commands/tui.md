@@ -18,7 +18,7 @@ A full-screen interface for everything `rml` does. It needs a terminal on standa
 | `--query TEXT` | Search for this on the screen, by default on Modrinth |
 | `--offline` | Do not use the network, also when playing |
 | `--no-images` | No icons and other images |
-| `--instances`, `--versions`, `--assets`, `--libs`, `--runtime`, `--auth-path` | Directories for this run only; commands and games started from the interface use them too |
+| `--instances`, `--versions`, `--assets`, `--libs`, `--runtime`, `--auth-path`, `--servers` | Directories for this run only; commands and games started from the interface use them too |
 
 A missing `--instances` directory is created after a `y`.
 
@@ -95,6 +95,8 @@ The library lists your instances first, those started most often lately on top, 
 `i` in the library shows everything about the selection: account, time played, number of mods, packs, shaders, screenshots and crashes, worlds, size and settings.
 
 `n` makes an instance, with every option of [`rml instance create`](instance.md#create).
+
+[Your own servers](server.md) have forms here too: `server create` and `server console` open in a terminal. A server goes on when the interface is closed.
 
 Beside the arguments is what the active one means and what it can be: Minecraft and loader versions, saved accounts, Java, memory, worlds, files and directories, tags of ely.by and whatever else the shell would complete. Typing narrows the list; `Tab` and `Shift+Tab` choose from it, and after the last one comes what was typed. Choosing an Ely.by account also turns `--ely` on.
 
