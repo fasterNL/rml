@@ -19,7 +19,8 @@ pub struct UpgradeArgs {
 
     #[arg(
         value_name = "ARCHIVE",
-        help = "Path to the .mrpack file of the other version"
+        help = "Path to the .mrpack file of the other version",
+        add = ArgValueCompleter::new(crate::cli::completion::mrpack_files)
     )]
     pub archive: PathBuf,
 
@@ -54,7 +55,8 @@ pub struct RepairArgs {
     #[arg(
         long,
         value_name = "ARCHIVE",
-        help = "The .mrpack file of the instance, for files that were inside it"
+        help = "The .mrpack file of the instance, for files that were inside it",
+        add = ArgValueCompleter::new(crate::cli::completion::mrpack_files)
     )]
     pub pack: Option<PathBuf>,
 
@@ -65,7 +67,21 @@ pub struct RepairArgs {
     pub yes: bool,
 }
 
-fn lines(plan: &PackPlan) -> Vec<String> {
+/// What is lost by replacing a file, as far as the plan tells: a repair replaces only
+/// what differs from the pack, and `taken` paths were kept for a reason. Whether an
+/// update replaces a changed file otherwise is not in the plan.
+fn lost(repair: bool, taken: &[String], new_file: &str) -> Option<&'static str> {
+    let path = new_file.strip_suffix(".disabled").unwrap_or(new_file);
+    if repair {
+        Some("yours differs from the pack")
+    } else if taken.iter().any(|taken| taken == new_file || taken == path) {
+        Some("yours is replaced, by --take")
+    } else {
+        None
+    }
+}
+
+fn lines(plan: &PackPlan, repair: bool, taken: &[String]) -> Vec<String> {
     let mut out = Vec::new();
     if plan.from != plan.to {
         out.push(format!(
@@ -80,11 +96,14 @@ fn lines(plan: &PackPlan) -> Vec<String> {
         out.push(format!("Mod loader {} -> {}", step.from, step.to));
     }
     for update in &plan.updated {
-        if update.file == update.new_file {
-            out.push(format!("  replace  {}", update.file));
-        } else {
-            out.push(format!("  replace  {} -> {}", update.file, update.new_file));
+        let mut line = format!("  replace  {}", update.file);
+        if update.file != update.new_file {
+            line = format!("{line} -> {}", update.new_file);
         }
+        if let Some(lost) = lost(repair, taken, &update.new_file) {
+            line = format!("{line} ({lost})");
+        }
+        out.push(line);
     }
     out.extend(plan.added.iter().map(|path| format!("  add      {path}")));
     out.extend(plan.removed.iter().map(|path| format!("  remove   {path}")));
@@ -110,8 +129,8 @@ fn recover(instances: &Instances, name: &str) {
         .unwrap_or_else(|e| crate::cli::fail(e));
 }
 
-async fn apply(instances: &Instances, plan: &PackPlan, check: bool, yes: bool) {
-    println!("{}", lines(plan).join("\n"));
+async fn apply(instances: &Instances, plan: &PackPlan, lines: Vec<String>, check: bool, yes: bool) {
+    println!("{}", lines.join("\n"));
     if check {
         return;
     }
@@ -153,20 +172,21 @@ pub async fn upgrade(args: UpgradeArgs) {
         recover(&instances, &args.name);
     }
     let mut options = PackUpdateOptions::default();
-    options.take = args.take;
+    options.take = args.take.clone();
     options.backup_worlds = !args.no_world_backup;
     let plan = instances
         .plan_pack_update(&args.name, &musutils::fs::expand(&args.archive), &options)
         .await
         .unwrap_or_else(|e| crate::cli::fail(e));
     if plan.is_empty() {
-        for line in lines(&plan) {
+        for line in lines(&plan, false, &args.take) {
             println!("{line}");
         }
         println!("'{}' has this version already", args.name);
         return;
     }
-    apply(&instances, &plan, args.check, args.yes).await;
+    let lines = lines(&plan, false, &args.take);
+    apply(&instances, &plan, lines, args.check, args.yes).await;
 }
 
 pub async fn repair(args: RepairArgs) {
@@ -182,7 +202,7 @@ pub async fn repair(args: RepairArgs) {
         .await
         .unwrap_or_else(|e| crate::cli::fail(e));
     if plan.is_empty() {
-        for line in lines(&plan) {
+        for line in lines(&plan, true, &[]) {
             println!("{line}");
         }
         let lost = |kept: &KeptFile| kept.reason == KeptReason::NeedsArchive;
@@ -192,5 +212,20 @@ pub async fn repair(args: RepairArgs) {
         println!("nothing to bring back in '{}'", args.name);
         return;
     }
-    apply(&instances, &plan, args.check, args.yes).await;
+    let lines = lines(&plan, true, &[]);
+    apply(&instances, &plan, lines, args.check, args.yes).await;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::lost;
+
+    #[test]
+    fn pack_plan_says_what_of_yours_goes() {
+        let taken = ["config/a.toml".to_string(), "mods/b.jar".to_string()];
+        assert!(lost(true, &[], "mods/c.jar").is_some());
+        assert!(lost(false, &taken, "config/a.toml").is_some());
+        assert!(lost(false, &taken, "mods/b.jar.disabled").is_some());
+        assert!(lost(false, &taken, "mods/c.jar").is_none());
+    }
 }
