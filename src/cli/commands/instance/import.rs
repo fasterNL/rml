@@ -14,9 +14,21 @@ pub struct ImportArgs {
 
     #[arg(long, help = "Instance name (default: the name in the source)")]
     pub name: Option<String>,
+
+    #[arg(long, help = "Only show what would be made")]
+    pub check: bool,
+
+    #[arg(short, long, requires = "check", help = "With --check: print JSON")]
+    pub json: bool,
 }
 
 pub fn handle(args: ImportArgs) {
+    if args.check {
+        let preview = super::instances()
+            .preview_prism(&args.source)
+            .unwrap_or_else(|e| crate::cli::fail(format_args!("import failed: {e}")));
+        return super::preview::print(&preview, args.name.as_deref(), args.json);
+    }
     match super::instances().import_prism(&args.source, args.name.as_deref()) {
         Ok(done) => {
             for skipped in &done.skipped {

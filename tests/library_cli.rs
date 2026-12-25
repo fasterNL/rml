@@ -115,3 +115,34 @@ fn add_copies_files_and_shaders_remove_deletes_one() {
     );
     assert!(!shader.exists());
 }
+
+#[cfg(feature = "modrinth")]
+#[test]
+fn check_upgrades_shows_the_error_beside_the_name() {
+    let home = Home::new();
+    home.run(&["instance", "create", "plain", "--version", "1.21"], 0);
+    let checked = home.out(&["instance", "check-upgrades", "-j"], 0);
+    let checked: serde_json::Value = serde_json::from_str(&checked).unwrap();
+    assert_eq!(checked[0]["instance"], "plain", "{checked}");
+    assert!(checked[0]["error"].is_string(), "{checked}");
+    let listed = home.out(&["instance", "check-upgrades"], 0);
+    assert!(listed.starts_with("plain: error: "), "{listed}");
+}
+
+#[test]
+fn preview_of_an_import_writes_nothing() {
+    let home = Home::new();
+    home.write("prism/instance.cfg", "InstanceType=OneSix\nname=Old\n");
+    home.write(
+        "prism/mmc-pack.json",
+        r#"{"components":[{"uid":"net.minecraft","version":"1.21"}],"formatVersion":1}"#,
+    );
+    home.write("prism/.minecraft/options.txt", "a:1\n");
+    let shown = home.out(&["instance", "import", "prism", "--check", "-j"], 0);
+    let shown: serde_json::Value = serde_json::from_str(&shown).unwrap();
+    assert_eq!(shown["name"], "Old", "{shown}");
+    assert_eq!(shown["minecraft"], "1.21", "{shown}");
+    assert_eq!(shown["files"][0]["path"], "options.txt", "{shown}");
+    home.run(&["instance", "import", "prism", "-j"], 2);
+    assert_eq!(home.out(&["instance", "list", "-j"], 0).trim(), "[]");
+}

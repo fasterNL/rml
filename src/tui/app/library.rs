@@ -116,6 +116,10 @@ impl App {
         if kind == Some(TargetKind::Version) {
             items.push(("Verify files", form("verify")));
         }
+        items.push((
+            "Check upgrades of all instances",
+            form("instance check-upgrades"),
+        ));
         items.extend([
             ("Find out why it crashed", form("crash")),
             ("Install a .mrpack file", form("instance install")),
