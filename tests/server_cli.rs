@@ -6,6 +6,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
+use std::sync::atomic::{AtomicU16, Ordering};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
@@ -98,8 +99,7 @@ struct Home {
 impl Home {
     fn new() -> Self {
         let root = TempDir::new().unwrap();
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = listener.local_addr().unwrap().port();
+        let port = free_port();
         let home = Self { root, port };
         let json = serde_json::json!({
             "id": "1.20.4",
@@ -177,6 +177,19 @@ impl Home {
 impl Drop for Home {
     fn drop(&mut self) {
         let _ = self.command(&["stop", "my", "--force"]).output();
+    }
+}
+
+/// A free port below those that systems give out by themselves (from 32768 on):
+/// another test may get such a one at any time.
+fn free_port() -> u16 {
+    static NEXT: AtomicU16 = AtomicU16::new(0);
+    let first = std::process::id() as u16 % 10_000;
+    loop {
+        let port = 20_000 + (first + NEXT.fetch_add(1, Ordering::Relaxed)) % 10_000;
+        if TcpListener::bind(("127.0.0.1", port)).is_ok() {
+            return port;
+        }
     }
 }
 

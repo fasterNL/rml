@@ -12,7 +12,7 @@ use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::time::{Duration, Instant};
 use tempfile::TempDir;
 
@@ -377,6 +377,19 @@ fn a_closed_terminal_ends_it() {
         let mut tui = Tui::start(&home, controlling);
         tui.close();
         assert_eq!(tui.exit(SOON).code(), Some(129), "{controlling}");
+    }
+}
+
+/// A free port below those that systems give out by themselves (from 32768 on):
+/// another test may get such a one at any time.
+fn free_port() -> u16 {
+    static NEXT: AtomicU16 = AtomicU16::new(0);
+    let first = std::process::id() as u16 % 10_000;
+    loop {
+        let port = 20_000 + (first + NEXT.fetch_add(1, Ordering::Relaxed)) % 10_000;
+        if TcpListener::bind(("127.0.0.1", port)).is_ok() {
+            return port;
+        }
     }
 }
 
@@ -792,11 +805,7 @@ kill $watch"#,
             "downloads":{"server":{"url":"http://127.0.0.1:9/server.jar",
                 "sha1":"a9993e364706816aba3e25717850c26c9cd0d89d","size":3}}}"#,
     );
-    let port = TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
+    let port = free_port();
     let config = serde_json::json!({"version_id": "1.20.4", "java": java});
     home.write("rml/servers/my/rml-server.json", &config.to_string());
     home.write(
