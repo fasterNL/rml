@@ -1,9 +1,9 @@
 //! What the keys do: the help and the line at the bottom.
 
+#[cfg(feature = "server")]
 use super::super::app::HostTab;
 use super::super::app::{AccountTab, App, Overlay, Page, Screen, VersionTab};
 use super::super::form::{Kind, Value};
-#[cfg(feature = "server")]
 #[cfg(feature = "server")]
 use rmlib::extra::server::ServerState;
 
