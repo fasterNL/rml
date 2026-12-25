@@ -740,3 +740,32 @@ fn content_is_managed() {
     rml(&[&install[..], &["--accept-eula"]].concat(), 1);
     assert!(!home.path("own servers/pack").exists());
 }
+
+/// Only vanilla: the builds of the other cores come from the network.
+#[test]
+fn builds_of_vanilla_are_none() {
+    let root = tempfile::TempDir::new().unwrap();
+    let builds = |extra: &[&str]| {
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_rml"))
+            .env("HOME", root.path())
+            .env("USERPROFILE", root.path())
+            .env("XDG_CONFIG_HOME", root.path().join("config"))
+            .env("APPDATA", root.path().join("config"))
+            .env("LOCALAPPDATA", root.path().join("config"))
+            .args([
+                "server",
+                "builds",
+                "--core",
+                "vanilla",
+                "--version",
+                "1.21.1",
+            ])
+            .args(extra)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).unwrap()
+    };
+    assert_eq!(builds(&["--json"]).trim(), "[]");
+    assert!(builds(&[]).contains("no builds"));
+}

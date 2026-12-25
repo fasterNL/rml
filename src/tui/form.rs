@@ -530,6 +530,12 @@ impl Form {
             ["config", ..] | ["login", ..] => {}
             ["server", "create"] => {}
             #[cfg(feature = "server")]
+            ["server", "builds"] => {
+                if let Some((version, core, _)) = &context.server_core {
+                    wanted.extend([("version_id", Some(&**version)), ("core", Some(&**core))]);
+                }
+            }
+            #[cfg(feature = "server")]
             ["server", ..] => wanted.push(("name", context.server.as_deref())),
             _ => {
                 if path.get(1) == Some(&"screenshots") {

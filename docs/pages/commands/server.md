@@ -52,6 +52,14 @@ With `--online-mode false` and an address other than `localhost`, anyone who rea
 
 Servers of 1.7 to 1.18 have a known hole in their logging (Log4Shell) that players can use through the chat. `rml` closes it as [Mojang describes](https://www.minecraft.net/en-us/article/important-message--security-vulnerability-java-edition).
 
+## builds
+
+```sh
+rml server builds --core <CORE> --version <VERSION> [--json]
+```
+
+Lists the builds of a core for a Minecraft version, newest first; they are what `--core-version` of `create` and `edit` takes. The one installed without it is marked. Vanilla has no builds. `--json` prints a list of `{"id", "stable", "default"}`. In `rml tui` the menu `m` of a server opens it for its core and version.
+
 ## cores
 
 A core is what runs the server besides Mojang's, with mods or plugins:

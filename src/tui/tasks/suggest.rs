@@ -15,7 +15,7 @@ const MOST: usize = 2000;
 fn takes_any_version(command: &str) -> bool {
     matches!(
         command,
-        "instance create" | "instance edit" | "versions install"
+        "instance create" | "instance edit" | "server builds" | "versions install"
     ) || command.starts_with("modrinth")
 }
 

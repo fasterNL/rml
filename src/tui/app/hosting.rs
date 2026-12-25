@@ -765,6 +765,7 @@ impl App {
             ("Back up the world", Act::Host(HostMenu::Backup)),
             ("Open the log", Act::Host(HostMenu::Log)),
             ("Send a command", Act::Form("server send", Vec::new())),
+            ("Builds of its core", Act::Form("server builds", Vec::new())),
         ];
         if self.hosting.tab == HostTab::Content {
             let server = vec![("server", name.clone())];

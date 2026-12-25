@@ -626,3 +626,17 @@ fn modpack_commands_take_the_instance_and_ask_below_their_plan() {
         assert!(form.confirm().is_some(), "{path}");
     }
 }
+
+#[cfg(feature = "server")]
+#[test]
+fn builds_are_asked_for_the_core_of_the_selected_server() {
+    let context = Context {
+        server: Some("my".into()),
+        server_core: Some(("1.21.1".into(), "paper".into(), None)),
+        ..Context::default()
+    };
+    let mut form = Form::of("server builds").unwrap();
+    form.prefill(&context);
+    assert_eq!(form.value("version_id").as_deref(), Some("1.21.1"));
+    assert_eq!(form.value("core").as_deref(), Some("paper"));
+}

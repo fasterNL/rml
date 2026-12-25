@@ -1,4 +1,5 @@
 pub mod backup;
+pub mod builds;
 pub mod console;
 pub mod create;
 pub mod datapack;
@@ -30,6 +31,8 @@ pub enum ServerCommands {
     #[cfg(feature = "modrinth")]
     /// Create a server from a Modrinth .mrpack file and install it
     Install(install::InstallArgs),
+    /// List the builds of a core for a Minecraft version
+    Builds(builds::BuildsArgs),
     /// List your servers and what they do
     List(list::ListArgs),
     /// Start a server in the background
@@ -128,6 +131,7 @@ pub async fn handle(command: ServerCommands) {
         ServerCommands::Create(args) => create::handle(args).await,
         #[cfg(feature = "modrinth")]
         ServerCommands::Install(args) => install::handle(args).await,
+        ServerCommands::Builds(args) => builds::handle(args).await,
         ServerCommands::List(args) => list::handle(args),
         ServerCommands::Start(args) => start::handle(args).await,
         ServerCommands::Stop(args) => stop::handle(args),
