@@ -152,6 +152,10 @@ Install only libraries and assets with custom download limits:
 
     rml versions install 26.2 --ilibs --iassets --alibs 300 --aassets 500
 
+## Progress of install
+
+On a terminal the line of a stage also shows the downloaded and total bytes; the total grows as stages are planned. In `rml tui` the output gets such a line every second.
+
 ## info
 
 ```sh

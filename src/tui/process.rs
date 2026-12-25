@@ -56,6 +56,7 @@ pub fn rml(invocation: &Invocation) -> std::io::Result<tokio::process::Command> 
     let mut command = tokio::process::Command::new(std::env::current_exe()?);
     command
         .args(&invocation.args)
+        .env(crate::cli::commands::versions::install::TUI_PROGRESS, "1")
         .envs(path_env(path_overrides()))
         .envs(invocation.env.iter().map(|(name, value)| (name, value)));
     Ok(command)

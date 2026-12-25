@@ -169,3 +169,41 @@ fn versions_remove_and_info_of_an_installed_one() {
     assert_eq!(removed["used_by"][0], "fun", "{removed}");
     assert!(!home.path("versions/old").exists());
 }
+
+#[test]
+fn versions_install_counts_the_bytes_for_the_tui() {
+    use std::io::{Read, Write};
+    let home = Home::new();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    std::thread::spawn(move || {
+        for stream in listener.incoming().map_while(Result::ok) {
+            let mut stream = stream;
+            let _ = stream.read(&mut [0; 4096]);
+            let _ = stream.write_all(
+                b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\nConnection: close\r\n\r\nclient",
+            );
+        }
+    });
+    let json = format!(
+        r#"{{"id":"local","downloads":{{"client":{{"url":"http://{address}/client","size":6,
+            "sha1":"d2a04d71301a8915217dd5faf81d12cffd6cd958"}}}}}}"#
+    );
+    home.write("local.json", &json);
+    let output = home
+        .command(&[
+            "versions",
+            "install",
+            "-j",
+            "local.json",
+            "--iclient",
+            "-d",
+            "v",
+        ])
+        .env("RML_TUI_PROGRESS", "1")
+        .output()
+        .unwrap();
+    let shown = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{output:?}");
+    assert!(shown.contains("downloaded 0.0 of 0.0 MiB"), "{shown}");
+}

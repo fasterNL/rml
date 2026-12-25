@@ -1,7 +1,14 @@
 use clap::Args;
-use rmlib::core::version::install::{InstallEvent, InstallOptions, InstallStage, install_with};
+use rmlib::core::version::install::{
+    DownloadBytes, InstallEvent, InstallOptions, InstallStage, install_with,
+};
 use std::io::IsTerminal;
 use std::path::PathBuf;
+use std::sync::Mutex;
+use std::time::Duration;
+
+/// Set by `rml tui` for the commands it runs: progress comes as whole lines.
+pub const TUI_PROGRESS: &str = "RML_TUI_PROGRESS";
 
 #[derive(Args, Debug)]
 pub struct InstallArgs {
@@ -103,8 +110,15 @@ pub async fn handle(args: InstallArgs) {
         aassets: args.aassets,
     };
     let json_output = args.json;
-    let show_progress = !json_output && std::io::stderr().is_terminal();
-    let last_stage = std::sync::Mutex::new(None);
+    let report = match json_output {
+        true => Report::Silent,
+        false if std::io::stderr().is_terminal() => Report::Line,
+        // `rml tui` shows whole lines only
+        false if std::env::var_os(TUI_PROGRESS).is_some() => Report::Lines,
+        false => Report::Silent,
+    };
+    let screen = Mutex::new(Screen::default());
+    let bytes = DownloadBytes::default();
     let paths = rmlib::core::version::install::resolve_installation_paths(
         opts.versions_path.clone(),
         opts.libs_path.clone(),
@@ -115,18 +129,19 @@ pub async fn handle(args: InstallArgs) {
             .ok()
             .map(|p| p.runtime_pathbuf())
     });
-    if let Err(e) = install_with(&opts, |event| {
-        if !show_progress {
+    let install = bytes.track(install_with(&opts, |event| {
+        if report == Report::Silent {
             return;
         }
+        let mut screen = screen.lock().expect("progress lock poisoned");
         match event {
             InstallEvent::Stage { stage } => {
-                let mut previous = last_stage.lock().expect("stage lock poisoned");
-                if *previous == Some(stage) {
+                if screen.stage == Some(stage) {
                     return;
                 }
-                *previous = Some(stage);
-                drop(previous);
+                screen.stage = Some(stage);
+                screen.counts = None;
+                screen.end_line();
                 let destination = paths
                     .as_ref()
                     .ok()
@@ -168,36 +183,115 @@ pub async fn handle(args: InstallArgs) {
                 total,
                 errors,
             } => {
-                eprint!(
-                    "\r{}: {}: {done}/{total} downloads",
-                    musutils::types::Status::Inf.as_colored_str(),
-                    stage_name(stage)
-                );
-                if errors > 0 {
-                    eprint!(" ({errors} failed)");
-                }
-                if done >= total {
-                    if errors == 0 {
-                        eprintln!(
-                            "\r{}: {}: {done}/{total} downloads",
-                            musutils::types::Status::Ok.as_colored_str(),
-                            stage_name(stage)
-                        );
-                    } else {
-                        eprintln!();
-                    }
+                screen.counts = Some((done, total, errors));
+                if report == Report::Line {
+                    screen.draw(stage, &bytes);
                 }
             }
         }
-    })
-    .await
-    {
+    }));
+    let mut install = std::pin::pin!(install);
+    // A single large file makes no event of its own for a long time
+    let mut tick = tokio::time::interval(Duration::from_millis(match report {
+        Report::Lines => 1000,
+        _ => 200,
+    }));
+    let done = loop {
+        tokio::select! {
+            done = &mut install => break done,
+            _ = tick.tick(), if report != Report::Silent => {
+                let mut screen = screen.lock().expect("progress lock poisoned");
+                let downloaded = bytes.downloaded();
+                if downloaded == screen.downloaded {
+                    continue;
+                }
+                match (report, screen.stage) {
+                    (Report::Line, Some(stage)) => screen.draw(stage, &bytes),
+                    (Report::Lines, _) => {
+                        screen.downloaded = downloaded;
+                        eprintln!("Downloading: {}", amount(downloaded, bytes.total()));
+                    }
+                    _ => {}
+                }
+            }
+        }
+    };
+    screen.lock().expect("progress lock poisoned").end_line();
+    if let Err(e) = done {
         eprintln!("{}: {}", musutils::types::Status::Err.as_colored_str(), e);
         std::process::exit(1);
+    }
+    if report != Report::Silent && bytes.downloaded() > 0 {
+        eprintln!(
+            "{}: downloaded {}",
+            musutils::types::Status::Ok.as_colored_str(),
+            amount(bytes.downloaded(), bytes.total())
+        );
     }
     if json_output {
         println!("{{\"ok\":true}}");
     }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Report {
+    Silent,
+    /// Written over itself, on a terminal.
+    Line,
+    Lines,
+}
+
+/// What the progress on a terminal shows.
+#[derive(Default)]
+struct Screen {
+    stage: Option<InstallStage>,
+    /// Done, all and failed downloads of the stage.
+    counts: Option<(usize, usize, usize)>,
+    downloaded: u64,
+    /// Length of a line that is still written over, else 0.
+    open: usize,
+}
+
+impl Screen {
+    fn draw(&mut self, stage: InstallStage, bytes: &DownloadBytes) {
+        self.downloaded = bytes.downloaded();
+        let mut text = stage_name(stage).to_string();
+        let mut finished = false;
+        if let Some((done, total, errors)) = self.counts {
+            text.push_str(&format!(": {done}/{total} downloads"));
+            if errors > 0 {
+                text.push_str(&format!(" ({errors} failed)"));
+            }
+            finished = done >= total;
+        }
+        text.push_str(&format!(", {}", amount(self.downloaded, bytes.total())));
+        let status = if finished && self.counts.is_some_and(|c| c.2 == 0) {
+            musutils::types::Status::Ok
+        } else {
+            musutils::types::Status::Inf
+        };
+        // Spaces cover what a longer line left
+        eprint!(
+            "\r{}: {text:<width$}",
+            status.as_colored_str(),
+            width = self.open
+        );
+        self.open = text.chars().count();
+        if finished {
+            self.end_line();
+        }
+    }
+
+    fn end_line(&mut self) {
+        if std::mem::take(&mut self.open) > 0 {
+            eprintln!();
+        }
+    }
+}
+
+fn amount(downloaded: u64, total: u64) -> String {
+    let mib = |bytes: u64| bytes as f64 / 1_048_576.0;
+    format!("{:.1} of {:.1} MiB", mib(downloaded), mib(total))
 }
 
 fn stage_name(stage: InstallStage) -> &'static str {
