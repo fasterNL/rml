@@ -3,7 +3,9 @@ use std::path::{Path, PathBuf};
 
 use clap::{Subcommand, ValueEnum};
 use musutils::types::Status;
+use rmlib::core::cancellation::CancellationToken;
 use rmlib::core::config::{Paths, get_instances_path, get_servers_path, set_path};
+use rmlib::core::dir_size::{DataDir, data_dirs, dir_size};
 use rmlib::core::java::{JavaInstall, JavaKind, available_java};
 
 #[derive(Subcommand)]
@@ -11,7 +13,10 @@ pub enum ConfigCommand {
     /// Print the location of paths.json
     Path,
     /// Show effective directories
-    Show,
+    Show {
+        #[arg(long, help = "Also count how much each data directory takes")]
+        sizes: bool,
+    },
     /// Store a directory in paths.json; files are not moved
     Set {
         #[arg(value_enum, help = "Which directory")]
@@ -87,13 +92,11 @@ pub fn handle(command: ConfigCommand) {
             "{}",
             musutils::fs::config::config_path("rml", "paths.json").display()
         ),
-        ConfigCommand::Show => {
+        ConfigCommand::Show { sizes } => {
             let p = Paths::load().unwrap_or_else(|e| fail(e));
             let instances = get_instances_path().unwrap_or_else(|e| fail(e));
             let servers = get_servers_path().unwrap_or_else(|e| fail(e));
-            println!(
-                "{}",
-                serde_json::json!({
+            let mut shown = serde_json::json!({
                     "versions": p.versions_pathbuf(),
                     "assets": p.assets_pathbuf(),
                     "libs": p.libs_pathbuf(),
@@ -101,13 +104,45 @@ pub fn handle(command: ConfigCommand) {
                     "runtime": p.runtime_pathbuf(),
                     "instances": musutils::fs::expand(instances),
                     "servers": musutils::fs::expand(servers),
-                })
-            )
+            });
+            if sizes {
+                shown["sizes"] = data_sizes();
+            }
+            println!("{shown}")
         }
         ConfigCommand::Set { key, path } => write(key, Some(stored(path))),
         ConfigCommand::Unset { key } => write(key, None),
     }
 }
+/// What each data directory takes, by the names of `config show`.
+fn data_sizes() -> serde_json::Value {
+    // Ctrl+C ends the process, so nothing has to cancel this
+    let cancel = CancellationToken::new();
+    let sizes = data_dirs()
+        .unwrap_or_else(|e| fail(e))
+        .into_iter()
+        .filter_map(|(kind, dir)| {
+            let size = dir_size(&dir, &cancel)?;
+            let value = serde_json::json!({
+                "bytes": size.bytes, "files": size.files, "unreadable": size.unreadable,
+            });
+            Some((dir_name(kind)?.to_string(), value))
+        });
+    serde_json::Value::Object(sizes.collect())
+}
+
+fn dir_name(kind: DataDir) -> Option<&'static str> {
+    Some(match kind {
+        DataDir::Versions => "versions",
+        DataDir::Assets => "assets",
+        DataDir::Libraries => "libs",
+        DataDir::Runtimes => "runtime",
+        DataDir::Instances => "instances",
+        DataDir::Servers => "servers",
+        _ => return None,
+    })
+}
+
 /// The first directory that exists, from the path up, takes new files.
 fn writable(path: &Path) -> bool {
     path.ancestors()

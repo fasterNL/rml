@@ -11,6 +11,7 @@ use super::super::app::{
 };
 use super::super::form::Kind;
 use super::super::images::Source;
+use super::super::tasks::size;
 use super::super::text::clean;
 use super::theme::{Theme, Tone};
 use super::widgets::{Card, count, cut, split_top, width, wrap};
@@ -832,7 +833,12 @@ impl Ui<'_> {
                 title: row.about.into(),
                 right,
                 sub: choice.map_or_else(
-                    || row.effective.clone(),
+                    || match self.app.sizes.iter().find(|s| s.0 == row.key) {
+                        Some((_, taken)) => {
+                            format!("{} · {}", size(taken.bytes), row.effective)
+                        }
+                        None => row.effective.clone(),
+                    },
                     |name| format!("{name} · Enter to choose"),
                 ),
                 ..Card::default()
@@ -899,6 +905,18 @@ impl Ui<'_> {
         }
         facts.push(("Default", row.default.clone()));
         facts.push(("State", state.into()));
+        let taken = self.app.sizes.iter().find(|s| s.0 == row.key);
+        if let Some((_, taken)) = taken {
+            facts.push((
+                "Size",
+                format!("{} in {} files", size(taken.bytes), taken.files),
+            ));
+            if taken.unreadable > 0 {
+                facts.push(("Unreadable", format!("{}, not counted", taken.unreadable)));
+            }
+        } else if self.app.counting && row.key != "auth_path" {
+            facts.push(("Size", "counting…".into()));
+        }
         let mut body = self.facts(&facts, self.room(inner));
         let text = if row.overridden {
             "Given by a flag or a variable for this session only. w writes it to the file."

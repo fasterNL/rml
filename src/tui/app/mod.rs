@@ -50,6 +50,7 @@ struct Requests {
     site: u64,
     skins: u64,
     settings: u64,
+    sizes: u64,
     fetch: u64,
     log: u64,
     crash: u64,
@@ -103,6 +104,10 @@ pub struct App {
     pub accounts: Accounts,
     pub logs: Logs,
     pub settings: List<SettingRow>,
+    /// What the data directories take, by the key of their setting.
+    pub sizes: Vec<(&'static str, rmlib::core::dir_size::DirSize)>,
+    /// Sizes are still being counted.
+    pub counting: bool,
     pub commands: List<Spec>,
     #[cfg(feature = "server")]
     pub hosting: Hosting,
@@ -143,6 +148,8 @@ impl Default for App {
             accounts: Accounts::default(),
             logs: Logs::default(),
             settings: List::default(),
+            sizes: Vec::new(),
+            counting: false,
             commands: List::default(),
             #[cfg(feature = "server")]
             hosting: Hosting::default(),
@@ -537,6 +544,17 @@ impl App {
     }
 
     pub fn on_key(&mut self, key: KeyEvent) -> Vec<Effect> {
+        let mut effects = self.press(key);
+        // Nobody waits for the sizes on another screen
+        if self.screen != Screen::Settings && self.counting {
+            self.counting = false;
+            self.requests.sizes = self.next();
+            effects.push(Effect::CancelSizes);
+        }
+        effects
+    }
+
+    fn press(&mut self, key: KeyEvent) -> Vec<Effect> {
         if matches!(self.overlay, Overlay::Terminal) {
             return self.terminal_key(key);
         }

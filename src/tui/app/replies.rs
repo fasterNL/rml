@@ -134,6 +134,19 @@ impl App {
                 }
                 Err(e) => self.accounts.skins.fail(e),
             },
+            Reply::Size(request, result) if request == self.requests.sizes => {
+                match result {
+                    Ok(size) => self.sizes.push(size),
+                    Err(e) => {
+                        self.counting = false;
+                        self.error(e);
+                    }
+                }
+                // One for every directory of `DataDir`
+                if self.sizes.len() == 6 {
+                    self.counting = false;
+                }
+            }
             Reply::Settings(request, result) if request == self.requests.settings => match result {
                 Ok(rows) => {
                     let rows = self.settings_rows(rows);

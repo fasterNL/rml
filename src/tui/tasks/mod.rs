@@ -15,6 +15,7 @@ mod versions;
 
 use std::path::{Path, PathBuf};
 
+use rmlib::core::cancellation::CancellationToken;
 use rmlib::extra::instances::Instances;
 use tokio::sync::mpsc::UnboundedSender;
 use tokio::sync::watch;
@@ -33,6 +34,14 @@ pub use modrinth::{own_builds_first, plain};
 #[cfg(test)]
 pub use versions::remove_in;
 
+struct Counting(CancellationToken);
+
+impl Drop for Counting {
+    fn drop(&mut self) {
+        self.0.cancel();
+    }
+}
+
 pub struct Tasks {
     /// Instead of those of the configuration, in tests.
     fixed: Option<Instances>,
@@ -45,6 +54,9 @@ pub struct Tasks {
     job: Option<JoinHandle<()>>,
     /// Tells the running command to end.
     stop: Option<watch::Sender<bool>>,
+    /// Ends the counting of sizes; also when this is dropped, or leaving would
+    /// wait for it.
+    sizes: Option<Counting>,
     #[cfg(unix)]
     interactive: Option<command::Interactive>,
 }
@@ -94,6 +106,7 @@ impl Tasks {
             suggest: None,
             job: None,
             stop: None,
+            sizes: None,
             #[cfg(unix)]
             interactive: None,
         }
@@ -414,6 +427,17 @@ impl Tasks {
                 self.online(move |r| Reply::Site(n, r), accounts::site(offline));
             }
             Effect::LoadSettings(n) => self.read(move |r| Reply::Settings(n, r), settings::rows),
+            Effect::LoadSizes(n) => {
+                let cancel = CancellationToken::new();
+                self.sizes = Some(Counting(cancel.clone()));
+                let replies = self.replies.clone();
+                tokio::task::spawn_blocking(move || {
+                    settings::sizes(&cancel, |size| {
+                        let _ = replies.send(Reply::Size(n, size));
+                    })
+                });
+            }
+            Effect::CancelSizes => self.sizes = None,
             Effect::SetPath(key, value) => self.job(move || settings::set(key, value.as_deref())),
             Effect::SaveTheme(name) => self.job(move || settings::save_theme(&name)),
             Effect::SaveSwitch(key, on) => self.job(move || settings::save_switch(key, on)),

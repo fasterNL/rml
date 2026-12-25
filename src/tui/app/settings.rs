@@ -107,7 +107,13 @@ impl App {
     pub(super) fn load_settings(&mut self) -> Vec<Effect> {
         self.requests.settings = self.next();
         self.settings.loading = true;
-        vec![Effect::LoadSettings(self.requests.settings)]
+        self.requests.sizes = self.next();
+        self.sizes.clear();
+        self.counting = true;
+        vec![
+            Effect::LoadSettings(self.requests.settings),
+            Effect::LoadSizes(self.requests.sizes),
+        ]
     }
 
     /// Asks before `paths.json` is written; `None` puts the default back.

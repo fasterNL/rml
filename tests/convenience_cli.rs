@@ -634,3 +634,14 @@ fn the_default_account_plays_when_no_name_is_given() {
     home.run(&["profiles", "add-offline", "Guest_7"], 0);
     home.run(&["profiles", "clear-default"], 0);
 }
+
+#[test]
+fn config_show_counts_sizes_only_when_asked() {
+    let home = Home::new();
+    home.write("rml/libs/a/lib.jar", "12345");
+    assert!(home.json(&["config", "show"], 0).get("sizes").is_none());
+    let shown = home.json(&["config", "show", "--sizes"], 0);
+    assert_eq!(shown["sizes"]["libs"]["bytes"], 5);
+    assert_eq!(shown["sizes"]["libs"]["files"], 1);
+    assert_eq!(shown["sizes"]["versions"]["bytes"], 0);
+}

@@ -487,7 +487,7 @@ fn rollback_is_chosen_compared_and_confirmed() {
 fn settings_are_saved_after_a_yes() {
     let mut app = app();
     let effects = press(&mut app, KeyCode::Char('7'));
-    let [Effect::LoadSettings(n)] = effects[..] else {
+    let [Effect::LoadSettings(n), Effect::LoadSizes(_)] = effects[..] else {
         panic!("{effects:?}");
     };
     let row = SettingRow {
@@ -968,7 +968,7 @@ fn modpack_entries_are_in_the_menu_of_instances_that_have_one() {
 fn offline_and_images_are_switched_on_the_settings_screen() {
     let mut app = app();
     let effects = press(&mut app, KeyCode::Char('7'));
-    let [Effect::LoadSettings(n)] = effects[..] else {
+    let [Effect::LoadSettings(n), Effect::LoadSizes(_)] = effects[..] else {
         panic!("{effects:?}");
     };
     let row = |key, value: &str| SettingRow {
@@ -1086,4 +1086,25 @@ fn accounts_are_made_default_added_and_removed() {
         args(&effects),
         ["profiles", "remove-offline", "--", "Guest"]
     );
+}
+
+#[test]
+fn sizes_are_counted_until_the_settings_are_left() {
+    let mut app = app();
+    let effects = press(&mut app, KeyCode::Char('7'));
+    let [Effect::LoadSettings(_), Effect::LoadSizes(n)] = effects[..] else {
+        panic!("{effects:?}");
+    };
+    assert!(app.counting);
+    let size = rmlib::core::dir_size::DirSize::default();
+    app.on_reply(Reply::Size(n, Ok(("assets_path", size))));
+    assert_eq!(app.sizes.len(), 1);
+    let effects = press(&mut app, KeyCode::Char('1'));
+    assert!(
+        effects.iter().any(|e| matches!(e, Effect::CancelSizes)),
+        "{effects:?}"
+    );
+    // What comes late is not shown
+    app.on_reply(Reply::Size(n, Ok(("libs_path", size))));
+    assert_eq!(app.sizes.len(), 1);
 }

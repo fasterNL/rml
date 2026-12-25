@@ -32,7 +32,7 @@ A missing `--instances` directory is created after a `y`.
 | Versions (`4`) | Minecraft versions, mod loaders (Fabric, Quilt, NeoForge) and Java: install, verify, remove |
 | Accounts (`5`) | **Game accounts**: Microsoft and Ely.by, to play with, and offline names; `s` makes the selected one the default of launches that name none, `S` clears the default, `o` adds an offline name, `u` uses the account for the instance, `d` removes it. **Skin site login**: the separate login of the website ely.by, used only for **Skins**; it shows the skin you wear, as does `w` on **Skins**. There `f` searches by tag, kind, colour, model or uploader and lists what it finds, `Esc` ends the search, and `v` shows the skin with or without its outer layer |
 | Logs (`6`) | `rml-latest.log`, `latest.log`, the newest crash report and the [crash analysis](crash.md) |
-| Settings (`7`) | The directories of `paths.json`, offline mode, images, launcher themes and background effects |
+| Settings (`7`) | The directories of `paths.json`, offline mode, images, launcher themes and background effects; what each data directory takes is counted in the background and stops when the screen is left |
 | Commands (`8`) | A form for every command of `rml`, with all its arguments |
 | Hosting (`9`) | [Your own servers](server.md#in-rml-tui): create, start and stop, console, players, settings, mods or plugins, backups, data packs, join |
 

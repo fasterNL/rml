@@ -781,6 +781,9 @@ pub enum Effect {
     /// With the page, and the words of the command that searches, if any.
     LoadSkins(u64, SkinSource, u32, Vec<std::ffi::OsString>),
     LoadSettings(u64),
+    /// Count what the data directories take.
+    LoadSizes(u64),
+    CancelSizes,
     SetPath(&'static str, Option<String>),
     SaveTheme(String),
     /// The `offline` or `images` row, on or off.
@@ -835,6 +838,8 @@ pub enum Reply {
     /// The skins and how many pages there are.
     Skins(u64, Outcome<(Vec<SkinRow>, u32)>),
     Settings(u64, Outcome<Vec<SettingRow>>),
+    /// What one directory takes, by the key of its setting.
+    Size(u64, Outcome<(&'static str, rmlib::core::dir_size::DirSize)>),
     Log(u64, Outcome<Option<(Vec<String>, Option<Stamp>)>>),
     Crash(u64, Vec<String>),
     Output(Vec<Output>),
