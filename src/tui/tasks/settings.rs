@@ -11,7 +11,8 @@ use super::super::app::{Outcome, SettingRow, Switches};
 use super::super::background::BackgroundEffect;
 use super::super::text::sanitize;
 use super::error;
-use super::library::short;
+use crate::shared::config;
+use crate::shared::library::short;
 
 pub fn rows() -> Outcome<Vec<SettingRow>> {
     let stored = Paths::configured().map_err(error)?;
@@ -141,11 +142,7 @@ pub fn switches_of(config: &serde_json::Value) -> Switches {
 }
 
 pub fn stored_switches() -> Switches {
-    let path = musutils::fs::config::config_path("rml", "tui.json");
-    let config = std::fs::read(path)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok());
-    switches_of(&config.unwrap_or_default())
+    switches_of(&config::read("tui.json"))
 }
 
 pub fn save_switch(key: &str, on: bool) -> Outcome<String> {
@@ -153,13 +150,15 @@ pub fn save_switch(key: &str, on: bool) -> Outcome<String> {
         "images" => ("no_images", !on),
         _ => ("offline", on),
     };
-    update_tui_config(|config| config[stored] = serde_json::json!(value))?;
+    config::update("tui.json", |config| {
+        config[stored] = serde_json::json!(value)
+    })?;
     let state = if on { "on" } else { "off" };
     Ok(format!("{key} saved: {state}"))
 }
 
 pub fn save_theme(name: &str) -> Outcome<String> {
-    update_tui_config(|value| {
+    config::update("tui.json", |value| {
         value["theme"] = serde_json::json!(name);
         if let Some(object) = value.as_object_mut() {
             object.remove("palette");
@@ -169,24 +168,9 @@ pub fn save_theme(name: &str) -> Outcome<String> {
 }
 
 pub fn save_background(effect: BackgroundEffect) -> Outcome<String> {
-    update_tui_config(|value| {
+    config::update("tui.json", |value| {
         value["background_effect"] = serde_json::json!(effect.id());
         value["background_effects"] = serde_json::json!(effect != BackgroundEffect::Off);
     })?;
     Ok(format!("background effect saved: {}", effect.name()))
-}
-
-fn update_tui_config(update: impl FnOnce(&mut serde_json::Value)) -> Outcome<()> {
-    let path = musutils::fs::config::config_path("rml", "tui.json");
-    let mut value: serde_json::Value = std::fs::read(&path)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .filter(serde_json::Value::is_object)
-        .unwrap_or_else(|| serde_json::json!({}));
-    update(&mut value);
-    let text = serde_json::to_vec_pretty(&value).map_err(error)?;
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(error)?;
-    }
-    musutils::fs::write_atomic(path, text).map_err(error)
 }

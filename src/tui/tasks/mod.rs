@@ -6,14 +6,13 @@ mod content;
 #[cfg(feature = "server")]
 mod hosting;
 mod instances;
-mod library;
 mod logs;
 mod modrinth;
 pub mod settings;
 pub mod suggest;
 mod versions;
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use rmlib::core::cancellation::CancellationToken;
 use rmlib::extra::instances::Instances;
@@ -23,9 +22,11 @@ use tokio::task::{AbortHandle, JoinHandle};
 
 use super::app::{Effect, Outcome, Reply};
 use super::process::Running;
-use super::text::clean;
+use crate::shared::library;
+pub use crate::shared::library::short;
+pub use crate::shared::size;
+use crate::shared::{date, date_of, error, file_name};
 
-pub use library::short;
 #[cfg(test)]
 pub use logs::read_tail;
 pub use modrinth::is_rule;
@@ -59,40 +60,6 @@ pub struct Tasks {
     sizes: Option<Counting>,
     #[cfg(unix)]
     interactive: Option<command::Interactive>,
-}
-
-fn error(e: impl std::fmt::Display) -> String {
-    clean(&e.to_string())
-}
-
-fn file_name(path: &Path) -> String {
-    clean(&path.file_name().unwrap_or_default().to_string_lossy())
-}
-
-/// `seconds` since the epoch as `YYYY-MM-DD HH:MM` in UTC.
-fn date(seconds: u64) -> String {
-    crate::cli::commands::instance::snapshot::date(seconds)
-}
-
-fn date_of(time: std::time::SystemTime) -> String {
-    let since = time.duration_since(std::time::UNIX_EPOCH);
-    since.map_or_else(|_| "?".into(), |d| date(d.as_secs()))
-}
-
-/// Bytes for people.
-pub fn size(bytes: u64) -> String {
-    const UNITS: [&str; 4] = ["KiB", "MiB", "GiB", "TiB"];
-    if bytes < 1024 {
-        return format!("{bytes} B");
-    }
-    let mut value = bytes as f64 / 1024.0;
-    let mut unit = 0;
-    while value >= 1024.0 && unit + 1 < UNITS.len() {
-        value /= 1024.0;
-        unit += 1;
-    }
-    let digits = usize::from(value < 10.0);
-    format!("{value:.digits$} {}", UNITS[unit])
 }
 
 impl Tasks {

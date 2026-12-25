@@ -3,6 +3,8 @@
 
 mod cli;
 mod icons;
+#[cfg(any(feature = "tui", feature = "gui"))]
+mod shared;
 mod themes;
 #[cfg(feature = "tui")]
 mod tui;

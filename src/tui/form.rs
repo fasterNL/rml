@@ -13,6 +13,8 @@ use rmlib::extra::modrinth::compatible_loaders;
 use super::input::Input;
 use super::suggest::{Completer, Suggest};
 
+pub use crate::shared::command::{Invocation, quoted};
+
 pub const HIDDEN: &str = "••••";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -297,54 +299,6 @@ pub struct Form {
     pub server: Option<(String, String)>,
     pub at: usize,
     pub error: Option<String>,
-}
-
-/// A command ready to run as a child `rml`.
-#[derive(Clone, Default, PartialEq, Eq)]
-pub struct Invocation {
-    pub args: Vec<OsString>,
-    /// The command line with secrets hidden.
-    pub shown: String,
-    pub env: Vec<(&'static str, String)>,
-    /// A line for the standard input.
-    pub stdin: Option<String>,
-    /// It asks questions or draws on the terminal, so it gets the whole screen.
-    pub terminal: bool,
-}
-
-/// Without what may be secret.
-impl std::fmt::Debug for Invocation {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "Invocation({})", self.shown)
-    }
-}
-
-pub fn quoted(word: &str) -> String {
-    let plain = |c: char| c.is_alphanumeric() || "-_=./:,@+%~•".contains(c);
-    if !word.is_empty() && word.chars().all(plain) {
-        word.to_string()
-    } else {
-        format!("'{}'", word.replace('\'', r"'\''"))
-    }
-}
-
-impl Invocation {
-    /// A command without secrets, written by the interface itself.
-    pub fn new<S: Into<OsString>>(args: impl IntoIterator<Item = S>) -> Self {
-        let args: Vec<OsString> = args.into_iter().map(Into::into).collect();
-        let words: Vec<String> = args.iter().map(|a| quoted(&a.to_string_lossy())).collect();
-        let shown = format!("rml {}", words.join(" "));
-        Self {
-            shown: super::text::sanitize(&shown),
-            args,
-            ..Self::default()
-        }
-    }
-
-    pub fn on_terminal(mut self) -> Self {
-        self.terminal = true;
-        self
-    }
 }
 
 /// What clap has to say about the arguments, in a few words.

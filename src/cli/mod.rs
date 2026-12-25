@@ -5,7 +5,7 @@ pub mod completion;
 #[cfg(any(feature = "instances", feature = "resman-screenshots"))]
 pub(crate) mod date;
 mod handler;
-#[cfg(any(feature = "ely", feature = "resman-screenshots"))]
+#[cfg(any(feature = "ely", feature = "gui", feature = "resman-screenshots"))]
 pub(crate) mod opener;
 pub mod pipe;
 mod preflight;
@@ -42,7 +42,7 @@ pub fn apply_path_environment() {
 }
 
 /// The variables that give a child `rml` the same directories.
-#[cfg(any(feature = "tui", feature = "server"))]
+#[cfg(any(feature = "tui", feature = "gui", feature = "server"))]
 pub fn path_env(
     over: rmlib::core::config::PathOverrides,
 ) -> Vec<(&'static str, std::path::PathBuf)> {

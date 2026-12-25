@@ -14,6 +14,8 @@ use super::super::text::Output;
 #[cfg(feature = "server")]
 use super::hosting::{HostEffect, HostMenu, HostReply, PropRow};
 use super::list::{List, Row, moved};
+pub use crate::shared::Outcome;
+pub use crate::shared::library::{LibraryRow, Target, TargetKind};
 use ratatui::crossterm::event::KeyCode;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -64,45 +66,6 @@ impl Screen {
     pub fn index(self) -> usize {
         Self::ALL.iter().position(|s| *s == self).unwrap_or(0)
     }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub enum TargetKind {
-    #[default]
-    Instance,
-    Version,
-    Directory,
-}
-
-/// What the other screens work on.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Target {
-    pub kind: TargetKind,
-    /// Name of the instance, version, or the directory as shown.
-    pub name: String,
-    /// The game directory.
-    pub dir: PathBuf,
-    pub version: Option<String>,
-    /// `fabric`, `quilt` or `neoforge`.
-    pub loader: Option<&'static str>,
-    /// The directory has its launch settings in `rml.json`.
-    pub saved: bool,
-}
-
-#[derive(Debug, Clone, Default)]
-pub struct LibraryRow {
-    pub target: Target,
-    pub pack: String,
-    /// The settings cannot be read.
-    pub broken: bool,
-    /// Time played, for the row.
-    pub played: String,
-    pub details: Vec<(&'static str, String)>,
-    /// How often it was started lately: the higher, the earlier in the list.
-    pub recent: u64,
-    /// What the form of `instance edit` starts with.
-    pub settings: Vec<(&'static str, String)>,
-    pub icon: Option<Source>,
 }
 
 impl Row for LibraryRow {
@@ -805,8 +768,6 @@ pub enum Effect {
     #[cfg(feature = "server")]
     Host(HostEffect),
 }
-
-pub type Outcome<T> = Result<T, String>;
 
 #[derive(Debug)]
 pub enum Reply {

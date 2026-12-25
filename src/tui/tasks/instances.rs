@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use rmlib::extra::instances::{
-    Change, Instance, Instances, SnapshotEvent, SnapshotKind, UpgradeEvent, UpgradeKind,
-    UpgradeOptions, UpgradePlan,
+    Change, Instances, SnapshotEvent, SnapshotKind, UpgradeEvent, UpgradeKind, UpgradeOptions,
+    UpgradePlan,
 };
 use rmlib::extra::modrinth::VersionType;
 use tokio::sync::mpsc::UnboundedSender;
@@ -12,10 +12,6 @@ use tokio::sync::mpsc::UnboundedSender;
 use super::super::app::{Outcome, Page, PlanView, Reply, SnapshotRow};
 use super::super::text::clean;
 use super::{date, error};
-
-pub fn loader_id(instance: &Instance) -> Option<&'static str> {
-    instance.loader().map(|(loader, _)| loader.id())
-}
 
 pub fn snapshot(instances: &Instances, name: &str, message: &str) -> Outcome<String> {
     let message = Some(message).filter(|m| !m.is_empty());

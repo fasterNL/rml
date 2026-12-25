@@ -7,24 +7,59 @@ use rmlib::extra::instances::{Instance, Instances};
 use rmlib::extra::profiles::{default_account_at, instance_default_path, load_instance};
 use serde_json::{Value, json};
 
-use super::super::app::{LibraryRow, Outcome, Target, TargetKind};
-use super::super::form::quoted;
-use super::super::images::Source;
-use super::super::text::clean;
-use super::instances::loader_id;
-use super::{date, date_of, error, size, versions};
+use super::command::quoted;
+use super::images::Source;
+use super::text::clean;
+use super::{Outcome, config, date, date_of, error, size, versions};
 use crate::cli::commands::instance::playtime::duration;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum TargetKind {
+    #[default]
+    Instance,
+    Version,
+    Directory,
+}
+
+/// What the other screens work on.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Target {
+    pub kind: TargetKind,
+    /// Name of the instance, version, or the directory as shown.
+    pub name: String,
+    /// The game directory.
+    pub dir: PathBuf,
+    pub version: Option<String>,
+    /// `fabric`, `quilt` or `neoforge`.
+    pub loader: Option<&'static str>,
+    /// The directory has its launch settings in `rml.json`.
+    pub saved: bool,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct LibraryRow {
+    pub target: Target,
+    pub pack: String,
+    /// The settings cannot be read.
+    pub broken: bool,
+    /// Time played, for the row.
+    pub played: String,
+    pub details: Vec<(&'static str, String)>,
+    /// How often it was started lately: the higher, the earlier in the list.
+    pub recent: u64,
+    /// Seconds played, and when it was last started, in seconds since 1970.
+    pub seconds: u64,
+    pub last_played: Option<u64>,
+    /// What the form of `instance edit` starts with.
+    pub settings: Vec<(&'static str, String)>,
+    pub icon: Option<Source>,
+}
 
 /// The directories the user added, and the usual one if it was taken out.
 const FILE: &str = "tui.json";
 
 fn stored() -> Value {
-    let path = musutils::fs::config::config_path("rml", FILE);
-    std::fs::read(path)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .filter(Value::is_object)
-        .unwrap_or_else(|| json!({}))
+    config::read(FILE)
 }
 
 fn listed(value: &Value, key: &str) -> Vec<PathBuf> {
@@ -33,15 +68,10 @@ fn listed(value: &Value, key: &str) -> Vec<PathBuf> {
 }
 
 fn store(added: &[PathBuf], hidden: &[PathBuf]) -> Outcome<()> {
-    let mut value = stored();
-    value["directories"] = json!(added);
-    value["hidden"] = json!(hidden);
-    let path = musutils::fs::config::config_path("rml", FILE);
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).map_err(error)?;
-    }
-    let text = serde_json::to_vec_pretty(&value).map_err(error)?;
-    musutils::fs::write_atomic(path, text).map_err(error)
+    config::update(FILE, |value| {
+        value["directories"] = json!(added);
+        value["hidden"] = json!(hidden);
+    })
 }
 
 pub fn add(dir: &Path) -> Outcome<String> {
@@ -72,7 +102,8 @@ pub fn forget(dir: &Path) -> Outcome<String> {
     )))
 }
 
-fn usual() -> PathBuf {
+/// Where Minecraft plays without an instance.
+pub fn usual() -> PathBuf {
     musutils::fs::expand("~/.minecraft")
 }
 
@@ -227,6 +258,10 @@ fn edit_settings(instances: &Instances, instance: &Instance) -> Vec<(&'static st
     .collect()
 }
 
+fn loader_id(instance: &Instance) -> Option<&'static str> {
+    instance.loader().map(|(loader, _)| loader.id())
+}
+
 fn instance_row(instances: &Instances, instance: &Instance, only: bool) -> LibraryRow {
     let config = &instance.config;
     let version = config.version_id.clone();
@@ -270,10 +305,12 @@ fn instance_row(instances: &Instances, instance: &Instance, only: bool) -> Libra
         details.push(("Ely.by", "on".into()));
     }
     let (mut played, mut recent) = (String::new(), 0);
+    let (mut seconds, mut last_played) = (0, None);
     match instances.playtime(&instance.name) {
         Ok(time) if time.launches > 0 => {
             played = duration(time.total_seconds);
             recent = time.recent;
+            (seconds, last_played) = (time.total_seconds, time.last_played);
             details.push(("Playtime", format!("{played} ({} launches)", time.launches)));
             details.push(("Last", duration(time.last_session_seconds)));
             if let Some(at) = time.last_played {
@@ -341,6 +378,8 @@ fn instance_row(instances: &Instances, instance: &Instance, only: bool) -> Libra
         broken: false,
         played,
         recent,
+        seconds,
+        last_played,
         settings: edit_settings(instances, instance),
         details: cleaned(details),
         icon: instances
