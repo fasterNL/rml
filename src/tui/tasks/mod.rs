@@ -25,7 +25,7 @@ use super::process::Running;
 use crate::shared::library;
 pub use crate::shared::library::short;
 pub use crate::shared::size;
-use crate::shared::{date, date_of, error, file_name};
+use crate::shared::{date, error, file_name};
 
 #[cfg(test)]
 pub use logs::read_tail;
