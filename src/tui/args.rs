@@ -7,6 +7,7 @@ use clap_complete::engine::ArgValueCompleter;
 use rmlib::core::config::{PathOverrides, path_overrides, set_path_overrides};
 
 use super::app::Screen;
+#[cfg(test)]
 pub use crate::cli::path_env;
 
 #[derive(Args, Debug, Clone, Default)]
@@ -147,7 +148,7 @@ impl TuiArgs {
         }
     }
 
-    /// Applies the flags to this process; children get them from [`path_env`].
+    /// Applies the flags to this process; children get them from `path_env`.
     pub fn apply(&self) {
         set_path_overrides(self.overrides(path_overrides()));
     }

@@ -1,46 +1,18 @@
 //! Making text that came from files or the network safe to draw.
 
 use ratatui::style::{Color, Modifier, Style};
-use rmlib::extra::instances::crash::mask;
 
-pub use crate::cli::text::sanitize;
+pub use crate::shared::text::{Masker, clean, clean_lines, sanitize};
 
-/// [`sanitize`] with tokens and user names hidden.
-pub fn clean(text: &str) -> String {
-    mask(&sanitize(text))
-}
-
-/// [`clean`] for text of several lines.
-pub fn clean_lines(text: &str) -> Vec<String> {
-    let safe: Vec<String> = text.lines().map(sanitize).collect();
-    // Masked as one text: a secret may be on the line after its name
-    mask(&safe.join("\n"))
-        .split('\n')
-        .map(str::to_string)
-        .collect()
-}
-
-/// [`clean_lines`] for text that comes in pieces.
+/// [`Masker`] that keeps the colours.
 #[derive(Default)]
-pub struct Cleaner {
-    /// The line before: a secret may follow its name after it.
-    last: String,
-}
+pub struct Cleaner(Masker);
 
 impl Cleaner {
     pub fn clean(&mut self, lines: &[String]) -> Vec<Output> {
-        let mut text = std::mem::take(&mut self.last);
-        for line in lines {
-            text.push('\n');
-            text.push_str(&sanitize(line));
-        }
-        self.last = text.rsplit('\n').next().unwrap_or("").to_string();
-        let out = mask(&text);
-        let texts = out.split('\n').skip(1);
-        texts
-            .zip(lines)
-            .map(|(text, raw)| Output::new(text, raw))
-            .collect()
+        let texts = self.0.clean(lines);
+        let pairs = texts.iter().zip(lines);
+        pairs.map(|(text, raw)| Output::new(text, raw)).collect()
     }
 }
 

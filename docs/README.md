@@ -11,7 +11,7 @@ At its core, <strong>rml</strong> is a user-facing interface built on top of the
 Development is ongoing, with a focus on expanding its functionality, providing more detailed configuration options, and ultimately turning <strong>rml</strong> into a versatile, universal toolkit for Minecraft.</p>
 <br>
 
-<p><small>Optional features (<code>ely</code>, <code>fabric</code>, <code>quilt</code>, <code>neoforge</code>) are enabled by default. Build with <code>--no-default-features</code> for a vanilla-only launcher without <code>login</code> and <code>modloaders</code> commands. The <code>tui</code> feature (on by default) provides <a href="pages/commands/tui/"><code>rml tui</code></a>.</small></p>
+<p><small>Optional features (<code>ely</code>, <code>fabric</code>, <code>quilt</code>, <code>neoforge</code>) are enabled by default. Build with <code>--no-default-features</code> for a vanilla-only launcher without <code>login</code> and <code>modloaders</code> commands. The <code>tui</code> feature (on by default) provides <a href="pages/commands/tui/"><code>rml tui</code></a>; <code>gui</code> (off by default) provides <a href="pages/commands/gui/"><code>rml gui</code></a>.</small></p>
 <br>
 
 <a href="https://musdev13.github.io/rml/"><strong style="font-size:24px">get started -></strong></a><br>

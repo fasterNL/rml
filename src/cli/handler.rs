@@ -135,6 +135,13 @@ pub async fn handle_cli() -> bool {
             Commands::Server { command } => commands::server::handle(command).await,
             #[cfg(feature = "tui")]
             Commands::Tui(args) => crate::tui::run(args).await,
+            #[cfg(feature = "gui")]
+            // The window needs the main thread, which this is
+            Commands::Gui(args) => {
+                if let Err(e) = tokio::task::block_in_place(|| crate::gui::run(&args)) {
+                    super::fail(e);
+                }
+            }
             #[cfg(feature = "instances")]
             Commands::Crash(args) => commands::crash::handle(args),
             #[cfg(feature = "instances")]

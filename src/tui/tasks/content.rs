@@ -168,7 +168,7 @@ fn worlds(game: &Path) -> Outcome<Vec<ContentRow>> {
         .map_err(error)?
         .into_iter()
         .map(|w| {
-            let modified = w.modified.map(super::date_of).unwrap_or_default();
+            let modified = w.modified.map(crate::shared::date_of).unwrap_or_default();
             let mut badges = vec![size(w.size)];
             if w.in_use {
                 badges.push("open".into());
@@ -274,7 +274,7 @@ pub fn backups(dir: PathBuf, world: String) -> Outcome<(PathBuf, String, Vec<Bac
             label: clean(&format!(
                 "{}  {} UTC  {:>9}  {}",
                 b.id,
-                super::date_of(b.created),
+                crate::shared::date_of(b.created),
                 size(b.size),
                 b.reason.as_str()
             )),
@@ -309,7 +309,10 @@ fn screenshots(game: &Path) -> Outcome<Vec<ContentRow>> {
     Ok(list
         .into_iter()
         .map(|shot| {
-            let taken = shot.modified.map(super::date_of).unwrap_or_default();
+            let taken = shot
+                .modified
+                .map(crate::shared::date_of)
+                .unwrap_or_default();
             ContentRow {
                 // The real name is for the files, the clean one is shown
                 name: clean(&shot.name),
@@ -329,34 +332,8 @@ fn screenshots(game: &Path) -> Outcome<Vec<ContentRow>> {
         .collect())
 }
 
-/// Hands the picture to the system's viewer.
 #[cfg(feature = "resman-screenshots")]
-pub fn open(path: &Path) -> Outcome<()> {
-    use std::process::Stdio;
-    use std::time::{Duration, Instant};
-
-    let failed = || clean(&format!("no viewer could open {}", path.display()));
-    let mut command = crate::cli::opener::command(path);
-    command
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-    // The viewer outlives the interface and gets none of its signals
-    #[cfg(unix)]
-    std::os::unix::process::CommandExt::process_group(&mut command, 0);
-    let mut child = command.spawn().map_err(|_| failed())?;
-    // A failure shows at once; some openers stay as long as the viewer does
-    let until = Instant::now() + Duration::from_secs(2);
-    while Instant::now() < until {
-        match child.try_wait() {
-            Ok(Some(status)) if status.success() => return Ok(()),
-            Ok(None) => std::thread::sleep(Duration::from_millis(50)),
-            _ => return Err(failed()),
-        }
-    }
-    std::thread::spawn(move || child.wait());
-    Ok(())
-}
+pub use crate::shared::open;
 
 #[cfg(feature = "resman-screenshots")]
 pub fn delete(dir: &Path, name: &str) -> Outcome<String> {

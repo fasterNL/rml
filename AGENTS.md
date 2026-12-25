@@ -1,6 +1,6 @@
 # Agent instructions
 
-- `rml` is the CLI layer over `../rmlib`; command definitions and handlers live under `src/cli/`, the full-screen interface under `src/tui/`.
+- `rml` is the CLI layer over `../rmlib`; command definitions and handlers live under `src/cli/`, the full-screen interface under `src/tui/`, the window (feature `gui`, not in `default`) under `src/gui/` with its own `AGENTS.md`. What both interfaces need and draws nothing is in `src/shared/`.
 - Feature flags mostly forward to `rmlib`; inspect `Cargo.toml` before changing command availability or behavior.
 - For a task, start with the relevant command module and nearby tests. Use `rg` for symbol searches; skip `target/`, `dist/`, and generated docs.
 - Keep command names, arguments, defaults, and output stable unless the task requires a change. Consider both local path dependencies (`../rmlib`, `../musutils`).
