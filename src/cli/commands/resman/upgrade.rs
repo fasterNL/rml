@@ -3,13 +3,34 @@
 use clap::{Args, ValueEnum};
 #[cfg(feature = "instances")]
 use clap_complete::engine::ArgValueCompleter;
-#[cfg(feature = "instances")]
+#[cfg(all(
+    feature = "instances",
+    any(
+        feature = "resman-mods",
+        feature = "resman-resourcepacks",
+        feature = "resman-shaders"
+    )
+))]
 use rmlib::extra::instances::{UpgradeKind, UpgradeOptions};
 use rmlib::extra::modrinth::VersionType;
 
-#[cfg(feature = "instances")]
+#[cfg(all(
+    feature = "instances",
+    any(
+        feature = "resman-mods",
+        feature = "resman-resourcepacks",
+        feature = "resman-shaders"
+    )
+))]
 use crate::cli::commands::instance::snapshot::report;
-#[cfg(feature = "instances")]
+#[cfg(all(
+    feature = "instances",
+    any(
+        feature = "resman-mods",
+        feature = "resman-resourcepacks",
+        feature = "resman-shaders"
+    )
+))]
 use crate::cli::commands::plan::{Answers, apply_to_instance};
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
@@ -180,7 +201,14 @@ async fn server_upgrade(name: &str, kind: &str, files: Vec<String>, flags: Upgra
     plan::apply_to_server(&servers, plan, answers).await;
 }
 
-#[cfg(feature = "instances")]
+#[cfg(all(
+    feature = "instances",
+    any(
+        feature = "resman-mods",
+        feature = "resman-resourcepacks",
+        feature = "resman-shaders"
+    )
+))]
 pub async fn handle(args: UpgradeArgs, kind: UpgradeKind) {
     let (instance, files, args) = (args.instance, args.files, args.flags);
     let instances = crate::cli::commands::instance::instances();
