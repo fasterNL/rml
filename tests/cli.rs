@@ -1040,3 +1040,40 @@ fn instance_icons() {
         "{out}"
     );
 }
+
+#[test]
+fn doctor_json_finds_java_in_the_runtime_directory() {
+    let root = TempDir::new().unwrap();
+    let runtime = root.path().join("runtimes");
+    run(
+        &root,
+        &["config", "set", "runtime", runtime.to_str().unwrap()],
+        0,
+    );
+    let java = runtime.join("java-runtime-test");
+    std::fs::create_dir_all(java.join("bin")).unwrap();
+    std::fs::write(java.join(".version"), "21.0.1").unwrap();
+    let binary = if cfg!(windows) { "java.exe" } else { "java" };
+    std::fs::write(java.join("bin").join(binary), "").unwrap();
+
+    // Without a `java` on PATH the managed one is enough
+    let output = Command::new(env!("CARGO_BIN_EXE_rml"))
+        .current_dir(root.path())
+        .env("HOME", root.path())
+        .env("USERPROFILE", root.path())
+        .env("XDG_CONFIG_HOME", root.path().join("config"))
+        .env("APPDATA", root.path().join("config"))
+        .env("LOCALAPPDATA", root.path().join("config"))
+        .env("PATH", root.path())
+        .args(["doctor", "--json"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["ok"], true);
+    let checks = report["checks"].as_array().unwrap();
+    let java = checks.iter().find(|c| c["check"] == "java").unwrap();
+    assert!(java["on_path"].is_null());
+    assert_eq!(java["runtimes"][0]["name"], "java-runtime-test");
+    assert_eq!(java["runtimes"][0]["version"], "21.0.1");
+}

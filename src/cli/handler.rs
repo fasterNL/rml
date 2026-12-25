@@ -81,7 +81,7 @@ pub async fn handle_cli() -> bool {
             },
             Commands::Config { command } => commands::config::handle(command),
             Commands::Java(args) => commands::java::handle(args).await,
-            Commands::Doctor { network } => commands::config::doctor(network).await,
+            Commands::Doctor { network, json } => commands::config::doctor(network, json).await,
             #[cfg(feature = "profiles")]
             Commands::Profiles(args) => commands::profiles::handle(args),
             Commands::Init { force } => {

@@ -1,9 +1,10 @@
 use crate::cli::fail;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use clap::{Subcommand, ValueEnum};
 use musutils::types::Status;
 use rmlib::core::config::{Paths, get_instances_path, get_servers_path, set_path};
+use rmlib::core::java::{JavaInstall, JavaKind, available_java};
 
 #[derive(Subcommand)]
 pub enum ConfigCommand {
@@ -107,58 +108,113 @@ pub fn handle(command: ConfigCommand) {
         ConfigCommand::Unset { key } => write(key, None),
     }
 }
-pub async fn doctor(network: bool) {
-    println!("  /\\_/\\");
-    println!(" ( o.o )");
-    println!("  > ^ <");
-    println!("  meow~");
+/// The first directory that exists, from the path up, takes new files.
+fn writable(path: &Path) -> bool {
+    path.ancestors()
+        .find(|dir| dir.exists())
+        .is_some_and(|dir| dir.is_dir() && tempfile::tempfile_in(dir).is_ok())
+}
+
+/// The runtimes in the runtime directory whose `java` is there.
+fn managed_java(runtime_path: &Path) -> Vec<JavaInstall> {
+    let mut found = available_java(runtime_path);
+    found.retain(|java| java.kind == JavaKind::Managed && java.executable.is_file());
+    found
+}
+
+pub async fn doctor(network: bool, json: bool) {
+    if !json {
+        println!("  /\\_/\\");
+        println!(" ( o.o )");
+        println!("  > ^ <");
+        println!("  meow~");
+    }
     let p = Paths::load().unwrap_or_else(|e| fail(e));
     let mut ok = true;
-    for path in [
-        p.versions_pathbuf(),
-        p.assets_pathbuf(),
-        p.libs_pathbuf(),
-        p.auth_pathbuf(),
+    let mut checks = Vec::new();
+    for (name, path) in [
+        ("versions", p.versions_pathbuf()),
+        ("assets", p.assets_pathbuf()),
+        ("libs", p.libs_pathbuf()),
+        ("auth", p.auth_pathbuf()),
     ] {
-        let writable = path
-            .ancestors()
-            .find(|dir| dir.exists())
-            .is_some_and(|dir| dir.is_dir() && tempfile::tempfile_in(dir).is_ok());
-        println!(
-            "{}  {}",
-            if writable {
-                Status::Ok.as_colored_str()
-            } else {
-                Status::Warn.as_colored_str()
-            },
-            path.display()
-        );
+        let writable = writable(&path);
+        if !json {
+            println!(
+                "{}  {}",
+                if writable {
+                    Status::Ok.as_colored_str()
+                } else {
+                    Status::Warn.as_colored_str()
+                },
+                path.display()
+            );
+        }
+        checks.push(serde_json::json!({
+            "check": "directory", "name": name, "path": path, "ok": writable,
+        }));
         ok &= writable;
     }
-    match std::process::Command::new("java").arg("-version").output() {
+
+    let on_path = match std::process::Command::new("java").arg("-version").output() {
         Ok(out) if out.status.success() => {
-            println!(
-                "{}: {}",
-                Status::Ok.as_colored_str(),
-                String::from_utf8_lossy(&out.stderr).trim()
-            )
+            Some(String::from_utf8_lossy(&out.stderr).trim().to_string())
         }
-        _ => {
-            ok = false;
-            eprintln!(
-                "{}: Java unavailable on PATH",
-                Status::Warn.as_colored_str()
+        _ => None,
+    };
+    let managed = managed_java(&p.runtime_pathbuf());
+    match &on_path {
+        Some(version) if !json => println!("{}: {version}", Status::Ok.as_colored_str()),
+        None if !json => eprintln!(
+            "{}: Java unavailable on PATH",
+            Status::Warn.as_colored_str()
+        ),
+        _ => {}
+    }
+    if !json {
+        for java in &managed {
+            println!(
+                "{}: Java {} in the runtime directory ({})",
+                Status::Ok.as_colored_str(),
+                java.version.trim(),
+                java.name
             );
         }
     }
+    // Either is enough to run the game
+    let java = on_path.is_some() || !managed.is_empty();
+    let runtimes: Vec<_> = managed
+        .iter()
+        .map(|java| {
+            serde_json::json!({
+                "name": java.name,
+                "version": java.version.trim(),
+                "executable": java.executable,
+            })
+        })
+        .collect();
+    checks.push(serde_json::json!({
+        "check": "java", "ok": java, "on_path": on_path, "runtimes": runtimes,
+    }));
+    ok &= java;
+
     if network {
-        match rmlib::core::version::fetch_list().await {
-            Ok(_) => println!(
+        let error = rmlib::core::version::fetch_list().await.err();
+        match &error {
+            None if !json => println!(
                 "{}: Minecraft manifest reachable",
                 Status::Ok.as_colored_str()
             ),
-            Err(e) => fail(e),
+            Some(e) if !json => fail(e),
+            _ => {}
         }
+        checks.push(serde_json::json!({
+            "check": "manifest", "ok": error.is_none(), "error": error.as_ref().map(|e| e.to_string()),
+        }));
+        ok &= error.is_none();
+    }
+    if json {
+        println!("{}", serde_json::json!({"ok": ok, "checks": checks}));
     }
     if !ok {
         std::process::exit(1)

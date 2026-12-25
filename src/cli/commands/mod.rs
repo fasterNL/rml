@@ -76,6 +76,8 @@ pub enum Commands {
     Doctor {
         #[arg(long, help = "Also check access to the Minecraft manifest")]
         network: bool,
+        #[arg(short = 'j', long, help = "Print machine-readable JSON")]
+        json: bool,
     },
     /// Inspect and change launcher configuration
     Config {
