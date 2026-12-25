@@ -1008,6 +1008,10 @@ impl Form {
             ["login", ..] => true,
             // They print their plan and ask about it
             ["instance", "upgrade" | "repair"] => !self.flag("yes") && !self.flag("check"),
+            // It prints the plan and asks about it
+            ["modrinth", "install" | "install-version"] => {
+                self.value("instance").is_some() && !self.flag("yes")
+            }
             // It asks and names the instances that use the version
             ["versions", "remove"] => !self.flag("yes"),
             ["ely", "session", "set" | "import"] => true,
@@ -1021,7 +1025,9 @@ impl Form {
     pub fn confirm(&mut self) -> Option<Vec<String>> {
         // `modrinth install` asks only about a server
         let yes = self.position("yes").filter(|_| {
-            self.spec.path.first().is_none_or(|p| p != "modrinth") || self.value("server").is_some()
+            self.spec.path.first().is_none_or(|p| p != "modrinth")
+                || self.value("server").is_some()
+                || self.value("instance").is_some()
         });
         let asks = yes.filter(|&at| asks_itself(&self.spec.fields[at]));
         let last = self.spec.path.last().map(String::as_str).unwrap_or("");
@@ -1030,7 +1036,9 @@ impl Form {
         // The question comes in the terminal, below the plan
         let shows_plan = (matches!(last, "upgrade" | "repair")
             && self.spec.path.first().is_some_and(|p| p == "instance")
-            || self.spec.path == ["versions", "remove"])
+            || self.spec.path == ["versions", "remove"]
+            || self.spec.path.first().is_some_and(|p| p == "modrinth")
+                && self.value("instance").is_some())
             && !self.flag("yes");
         if preview || harmless || shows_plan {
             return None;

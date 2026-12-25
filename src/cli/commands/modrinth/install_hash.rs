@@ -14,6 +14,10 @@ pub struct InstallHashArgs {
 }
 
 pub async fn handler(args: InstallHashArgs, json: bool) {
+    #[cfg(feature = "instances")]
+    if args.flags.instance.is_some() {
+        crate::cli::fail("--instance is for `install` and `install-version` only");
+    }
     let game_path = args.flags.game_path.clone().map(musutils::fs::expand);
     let params = match args.flags.to_params(game_path) {
         Ok(p) => p,

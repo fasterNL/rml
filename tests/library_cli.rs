@@ -207,3 +207,27 @@ fn versions_install_counts_the_bytes_for_the_tui() {
     assert!(output.status.success(), "{output:?}");
     assert!(shown.contains("downloaded 0.0 of 0.0 MiB"), "{shown}");
 }
+
+#[cfg(feature = "modrinth")]
+#[test]
+fn modrinth_install_into_an_instance_is_planned() {
+    let home = Home::new();
+    home.run(&["instance", "create", "fun", "--version", "1.21"], 0);
+    // Its own place, so no other one can be named
+    home.run(
+        &[
+            "modrinth",
+            "install",
+            "x",
+            "--instance",
+            "fun",
+            "--game-path",
+            "g",
+        ],
+        2,
+    );
+    home.run(&["modrinth", "install", "x", "--yes"], 2);
+    let refused = home.run(&["modrinth", "install-hash", "x", "--instance", "fun"], 1);
+    let refused = String::from_utf8_lossy(&refused.stderr).into_owned();
+    assert!(refused.contains("--instance is for"), "{refused}");
+}

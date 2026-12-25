@@ -286,24 +286,27 @@ impl App {
 
     fn modrinth_menu(&mut self) {
         let form = |path| Act::Form(path, Vec::new());
-        self.open_menu(
-            "Modrinth",
-            vec![
-                ("Install with options", form("modrinth install")),
-                ("Versions of this project", form("modrinth versions")),
-                ("Dependencies of this project", form("modrinth deps")),
-                ("Team of this project", form("modrinth members")),
-                ("Install one version", form("modrinth install-version")),
-                ("Install a datapack", form("modrinth install-datapack")),
-                (
-                    "Install a .mrpack file into a directory",
-                    form("modrinth install-mrpack"),
-                ),
-                ("Install by file hash", form("modrinth install-hash")),
-                ("Projects of a user", form("modrinth user-projects")),
-                ("Categories, loaders, versions", form("modrinth tags")),
-            ],
-        );
+        let mut items = Vec::new();
+        if let Some(name) = self.instance() {
+            let into = Act::Form("modrinth install", vec![("instance", name)]);
+            items.push(("Install into the instance, with a plan", into));
+        }
+        items.extend([
+            ("Install with options", form("modrinth install")),
+            ("Versions of this project", form("modrinth versions")),
+            ("Dependencies of this project", form("modrinth deps")),
+            ("Team of this project", form("modrinth members")),
+            ("Install one version", form("modrinth install-version")),
+            ("Install a datapack", form("modrinth install-datapack")),
+            (
+                "Install a .mrpack file into a directory",
+                form("modrinth install-mrpack"),
+            ),
+            ("Install by file hash", form("modrinth install-hash")),
+            ("Projects of a user", form("modrinth user-projects")),
+            ("Categories, loaders, versions", form("modrinth tags")),
+        ]);
+        self.open_menu("Modrinth", items);
     }
 
     /// Asks for the versions that fit the target, to choose one.

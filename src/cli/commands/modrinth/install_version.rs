@@ -14,6 +14,11 @@ pub struct InstallVersionArgs {
 }
 
 pub async fn handler(args: InstallVersionArgs, json: bool) {
+    #[cfg(feature = "instances")]
+    if let Some(instance) = &args.flags.instance {
+        let wanted = super::Wanted::Version(&args.version_id);
+        return super::into_instance(&args.flags, instance, wanted, json).await;
+    }
     #[cfg(feature = "server")]
     if let Some(server) = &args.flags.server {
         let wanted = super::Wanted::Version(&args.version_id);
