@@ -1,5 +1,7 @@
 //! Minecraft versions, mod loaders and Java runtimes.
 
+use std::collections::HashMap;
+
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
 use super::super::form::Invocation;
@@ -97,6 +99,8 @@ pub struct Versions {
     /// The Minecraft version and loader the list is for.
     pub loaders_of: Option<(&'static str, String)>,
     pub java: List<JavaRow>,
+    /// The Java of the versions it was asked for; nothing while it is read.
+    pub needed: HashMap<String, Option<Outcome<u32>>>,
     /// Why only the installed versions are listed.
     pub note: Option<String>,
 }
@@ -210,7 +214,7 @@ impl App {
     /// Runs something that downloads.
     fn online(&mut self, args: &[&str]) -> Vec<Effect> {
         if self.offline {
-            self.error("this is an offline session (--offline)");
+            self.error("offline mode is on (--offline or Settings)");
             return Vec::new();
         }
         self.exec(Invocation::new(args.iter().copied()))
@@ -290,6 +294,14 @@ impl App {
             KeyCode::Char('d') => {
                 self.confirm_version_removal(&row.id);
                 Vec::new()
+            }
+            KeyCode::Char('J') => {
+                if self.offline && !row.installed {
+                    self.error("offline mode is on (--offline or Settings)");
+                    return Vec::new();
+                }
+                self.versions.needed.insert(row.id.clone(), None);
+                vec![Effect::LoadJavaNeeded(row.id)]
             }
             code => self.other_key(code),
         }

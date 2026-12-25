@@ -753,3 +753,42 @@ fn the_plugins_of_a_server_are_changed_and_searched_for() {
     assert_eq!(app.search.server, None);
     assert_eq!(app.search.filters.loader, "fabric");
 }
+
+#[test]
+fn w_says_why_a_crashed_server_crashed() {
+    let mut app = hosting(vec![row("my", ServerState::Crashed)], &[]);
+    let effects = press(&mut app, KeyCode::Char('w'));
+    assert_eq!(words(&effects), ["crash", "--server=my"]);
+    let mut app = running();
+    assert!(press(&mut app, KeyCode::Char('w')).is_empty());
+}
+
+#[test]
+fn the_public_ip_is_asked_by_a_key_and_never_offline() {
+    let mut app = running();
+    let effects = press(&mut app, KeyCode::Char('i'));
+    assert_eq!(
+        words(&effects),
+        ["server", "status", "--public-ip", "--", "my"]
+    );
+    let mut app = running();
+    app.offline = true;
+    assert!(press(&mut app, KeyCode::Char('i')).is_empty());
+    assert!(app.status.error);
+}
+
+#[test]
+fn the_settings_say_what_waits_for_a_restart() {
+    let drawn = |waiting: Option<Vec<String>>| {
+        let mut my = row("my", ServerState::Running);
+        my.waiting = waiting;
+        let mut app = hosting(vec![my], &[]);
+        press(&mut app, KeyCode::Right);
+        press(&mut app, KeyCode::Right);
+        super::draw::text(&mut app, 120, 40)
+    };
+    let changed = drawn(Some(vec!["ram".into(), "motd".into()]));
+    assert!(changed.contains("Waits for a restart (r): ram, motd."));
+    assert!(drawn(None).contains("A change needs a restart"));
+    assert!(!drawn(Some(Vec::new())).contains("restart (r)"));
+}

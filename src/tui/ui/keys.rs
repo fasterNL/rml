@@ -4,6 +4,8 @@
 use super::super::app::HostTab;
 use super::super::app::{AccountTab, App, Overlay, Page, Screen, VersionTab};
 use super::super::form::{Kind, Value};
+#[cfg(feature = "server")]
+use rmlib::extra::server::ServerState;
 
 type Keys = &'static [(&'static str, &'static str)];
 
@@ -42,6 +44,7 @@ fn screen_keys(screen: Screen) -> Keys {
         Screen::Content => &[
             ("h/l, [ ]", "mods, packs, worlds, servers and more"),
             ("Space, Enter", "enable or disable"),
+            ("a", "add a mod, pack or shader file from disk"),
             ("d", "remove, keeping a backup"),
             ("u", "check mods, packs or shaders for upgrades"),
             ("i", "find more on Modrinth"),
@@ -74,6 +77,7 @@ fn screen_keys(screen: Screen) -> Keys {
             ("i, Enter", "install"),
             ("n", "new instance of the version"),
             ("v / V", "verify / verify and repair"),
+            ("J", "the Java a Minecraft version needs"),
             ("d", "remove"),
             ("R", "reload"),
         ],
@@ -82,6 +86,9 @@ fn screen_keys(screen: Screen) -> Keys {
             ("n", "game: sign in with Microsoft"),
             ("e / b", "game: sign in to Ely.by here / in a browser"),
             ("u, Enter", "game: play the selected instance with it"),
+            ("r", "game: renew the Microsoft session of the account"),
+            ("s / S", "game: make it the default / have no default"),
+            ("o", "game: add an offline name"),
             ("b", "skin site: take the login from a browser"),
             ("k", "skin site: enter a key"),
             ("d", "delete the account, login or skin"),
@@ -104,7 +111,7 @@ fn screen_keys(screen: Screen) -> Keys {
             ("R", "reload"),
         ],
         Screen::Settings => &[
-            ("Enter", "choose theme or effect / change directory"),
+            ("Enter", "choose theme or effect, switch, change directory"),
             ("u", "back to the default"),
             ("w", "keep a directory given for this session"),
             ("R", "reload"),
@@ -118,6 +125,8 @@ fn screen_keys(screen: Screen) -> Keys {
             ("r", "restart"),
             ("p", "play the selection and join"),
             ("d", "delete a stopped server"),
+            ("w", "why a crashed server crashed"),
+            ("i", "public IP: asks api.ipify.org"),
             ("m", "edit, backup, log, send, force"),
             ("a", "players: add; world: add data pack"),
             ("b", "world: back up"),
@@ -334,6 +343,7 @@ pub fn hints(app: &App) -> Keys {
                 ("Space", "on/off"),
                 ("u", "upgrades"),
                 ("i", "install"),
+                ("a", "add file"),
                 ("d", "remove"),
                 ("←/→", "kind"),
                 ("m", "more"),
@@ -394,6 +404,9 @@ pub fn hints(app: &App) -> Keys {
                 #[cfg(feature = "ely")]
                 ("e", "Ely.by"),
                 ("u", "use"),
+                ("s", "default"),
+                ("o", "offline name"),
+                ("r", "renew"),
                 ("d", "delete"),
                 #[cfg(feature = "ely")]
                 ("←/→", "skin site"),
@@ -490,6 +503,20 @@ pub fn hints(app: &App) -> Keys {
                 ("?", "help"),
             ],
             #[cfg(feature = "server")]
+            Screen::Hosting
+                if app
+                    .server()
+                    .is_some_and(|row| row.state == ServerState::Crashed) =>
+            {
+                &[
+                    ("w", "why it crashed"),
+                    ("s", "start"),
+                    ("m", "more"),
+                    ("?", "help"),
+                    ("←/→", "tab"),
+                ]
+            }
+            #[cfg(feature = "server")]
             Screen::Hosting => &[
                 ("s", "start/stop"),
                 ("r", "restart"),
@@ -500,6 +527,7 @@ pub fn hints(app: &App) -> Keys {
                 ("?", "help"),
                 ("←/→", "tab"),
                 ("Enter", "type/edit"),
+                ("i", "public IP (api.ipify.org)"),
             ],
             Screen::Commands => &[
                 ("Enter", "open"),

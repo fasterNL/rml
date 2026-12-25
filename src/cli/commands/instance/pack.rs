@@ -19,7 +19,8 @@ pub struct UpgradeArgs {
 
     #[arg(
         value_name = "ARCHIVE",
-        help = "Path to the .mrpack file of the other version"
+        help = "Path to the .mrpack file of the other version",
+        add = ArgValueCompleter::new(crate::cli::completion::mrpack_files)
     )]
     pub archive: PathBuf,
 
@@ -54,7 +55,8 @@ pub struct RepairArgs {
     #[arg(
         long,
         value_name = "ARCHIVE",
-        help = "The .mrpack file of the instance, for files that were inside it"
+        help = "The .mrpack file of the instance, for files that were inside it",
+        add = ArgValueCompleter::new(crate::cli::completion::mrpack_files)
     )]
     pub pack: Option<PathBuf>,
 
@@ -79,15 +81,27 @@ fn lines(plan: &PackPlan) -> Vec<String> {
     if let Some(step) = &plan.loader {
         out.push(format!("Mod loader {} -> {}", step.from, step.to));
     }
+    // What of the user's goes, said beside the change that takes it
+    let mut replaced = plan.replaced.clone();
+    let mut yours = |path: &str| match replaced.iter().position(|file| file.path == path) {
+        Some(at) => format!(" (yours: {})", replaced.remove(at).reason.as_str()),
+        None => String::new(),
+    };
     for update in &plan.updated {
-        if update.file == update.new_file {
-            out.push(format!("  replace  {}", update.file));
-        } else {
-            out.push(format!("  replace  {} -> {}", update.file, update.new_file));
+        let mut line = format!("  replace  {}", update.file);
+        if update.file != update.new_file {
+            line = format!("{line} -> {}", update.new_file);
         }
+        out.push(line + &yours(&update.file));
     }
     out.extend(plan.added.iter().map(|path| format!("  add      {path}")));
-    out.extend(plan.removed.iter().map(|path| format!("  remove   {path}")));
+    let removed = plan.removed.iter();
+    out.extend(removed.map(|path| format!("  remove   {path}{}", yours(path))));
+    // Further copies of one file, which the new one takes the place of too
+    out.extend(replaced.iter().map(|file| {
+        let reason = file.reason.as_str();
+        format!("  remove   {} (yours: {reason})", file.path)
+    }));
     for kept in &plan.kept {
         out.push(format!(
             "  kept     {}: {}",
@@ -110,8 +124,8 @@ fn recover(instances: &Instances, name: &str) {
         .unwrap_or_else(|e| crate::cli::fail(e));
 }
 
-async fn apply(instances: &Instances, plan: &PackPlan, check: bool, yes: bool) {
-    println!("{}", lines(plan).join("\n"));
+async fn apply(instances: &Instances, plan: &PackPlan, lines: Vec<String>, check: bool, yes: bool) {
+    println!("{}", lines.join("\n"));
     if check {
         return;
     }
@@ -153,7 +167,7 @@ pub async fn upgrade(args: UpgradeArgs) {
         recover(&instances, &args.name);
     }
     let mut options = PackUpdateOptions::default();
-    options.take = args.take;
+    options.take = args.take.clone();
     options.backup_worlds = !args.no_world_backup;
     let plan = instances
         .plan_pack_update(&args.name, &musutils::fs::expand(&args.archive), &options)
@@ -166,7 +180,8 @@ pub async fn upgrade(args: UpgradeArgs) {
         println!("'{}' has this version already", args.name);
         return;
     }
-    apply(&instances, &plan, args.check, args.yes).await;
+    let lines = lines(&plan);
+    apply(&instances, &plan, lines, args.check, args.yes).await;
 }
 
 pub async fn repair(args: RepairArgs) {
@@ -192,5 +207,6 @@ pub async fn repair(args: RepairArgs) {
         println!("nothing to bring back in '{}'", args.name);
         return;
     }
-    apply(&instances, &plan, args.check, args.yes).await;
+    let lines = lines(&plan);
+    apply(&instances, &plan, lines, args.check, args.yes).await;
 }

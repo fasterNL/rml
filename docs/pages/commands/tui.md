@@ -26,13 +26,13 @@ A missing `--instances` directory is created after a `y`.
 
 | Screen | What it does |
 | --- | --- |
-| Library (`1`) | Instances, installed versions and game directories. The selected one is what the other screens work on |
-| Content (`2`) | Its mods, resource packs, shaders, worlds, [servers](resman/servers.md#in-rml-tui) and [screenshots](resman/screenshots.md#in-rml-tui): switch on and off, remove, upgrade (`u`; the plan is shown first) [mods](resman/mods.md#upgrade), [resource packs](resman/resourcepacks.md#upgrade) and [shaders](resman/shaders.md#upgrade) of an instance, back up and restore, join, view |
+| Library (`1`) | Instances, installed versions and game directories. The selected one is what the other screens work on. For an instance, `m` also renames it. For an instance made from a modpack, `m` upgrades it to another version or repairs it (see [instances](instance.md)): the plan is printed in the terminal inside the interface, which asks there |
+| Content (`2`) | Its mods, resource packs, shaders, worlds, [servers](resman/servers.md#in-rml-tui) and [screenshots](resman/screenshots.md#in-rml-tui): switch on and off, remove, add from disk (`a`), upgrade (`u`; the plan is shown first) [mods](resman/mods.md#upgrade), [resource packs](resman/resourcepacks.md#upgrade) and [shaders](resman/shaders.md#upgrade) of an instance, back up and restore, join, view |
 | Modrinth (`3`) | Search all project types with filters (`f`; `x` drops them all, and once more fits them to the selection; a Quilt instance gets `quilt` and `fabric`), see details and pictures, install; a modpack becomes a new instance. Opened from a server on Hosting, it searches and installs for that server |
 | Versions (`4`) | Minecraft versions, mod loaders (Fabric, Quilt, NeoForge) and Java: install, verify, remove |
-| Accounts (`5`) | **Game accounts**: Microsoft and Ely.by, to play with. **Skin site login**: the separate login of the website ely.by, used only for **Skins**; it shows the skin you wear, as does `w` on **Skins**. There `f` searches by tag, kind, colour, model or uploader and lists what it finds, `Esc` ends the search, and `v` shows the skin with or without its outer layer |
+| Accounts (`5`) | **Game accounts**: Microsoft and Ely.by, to play with, and offline names; `s` makes the selected one the default of launches that name none, `S` clears the default, `o` adds an offline name, `u` uses the account for the instance, `d` removes it. **Skin site login**: the separate login of the website ely.by, used only for **Skins**; it shows the skin you wear, as does `w` on **Skins**. There `f` searches by tag, kind, colour, model or uploader and lists what it finds, `Esc` ends the search, and `v` shows the skin with or without its outer layer |
 | Logs (`6`) | `rml-latest.log`, `latest.log`, the newest crash report and the [crash analysis](crash.md) |
-| Settings (`7`) | The directories of `paths.json`, launcher themes and background effects |
+| Settings (`7`) | The directories of `paths.json`, offline mode, images, launcher themes and background effects; what each data directory takes is counted in the background and stops when the screen is left |
 | Commands (`8`) | A form for every command of `rml`, with all its arguments |
 | Hosting (`9`) | [Your own servers](server.md#in-rml-tui): create, start and stop, console, players, settings, mods or plugins, backups, data packs, join |
 
@@ -45,6 +45,8 @@ Parts that this build of `rml` does not have are left out.
 Select **Background effect** in Settings to choose Stars, Ender rain, Fireflies, Snow or Off. Move through the options to preview them. Enter applies and saves the choice, and Esc closes the preview. Use `B` to toggle the background for the current session.
 
 The active theme and background effect are stored in `tui.json`.
+
+`Enter` on **Offline mode** or **Icons and images** switches it, and `tui.json` keeps it for later sessions. `--offline` and `--no-images` win for one run.
 
 ```json
 {

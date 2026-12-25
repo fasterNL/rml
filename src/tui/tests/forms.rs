@@ -600,3 +600,63 @@ fn installing_into_a_server_asks_and_takes_its_name() {
     assert!(install.confirm().is_some());
     assert!(install.build().unwrap().args.contains(&"--yes".into()));
 }
+
+#[cfg(feature = "modrinth")]
+#[test]
+fn modpack_commands_take_the_instance_and_ask_below_their_plan() {
+    let context = Context {
+        instance: Some("fun".into()),
+        ..Context::default()
+    };
+    for path in ["instance upgrade", "instance repair"] {
+        let mut form = Form::of(path).unwrap();
+        form.prefill(&context);
+        assert_eq!(form.value("name").as_deref(), Some("fun"), "{path}");
+        form.set("archive", "/packs/new.mrpack");
+        // The command shows its plan and asks by itself
+        assert!(form.build().unwrap().terminal, "{path}");
+        assert!(form.confirm().is_none(), "{path}");
+        assert!(!form.flag("yes"), "{path}");
+        form.set("check", "true");
+        assert!(!form.build().unwrap().terminal, "{path}");
+        assert!(form.confirm().is_none(), "{path}");
+        form.set("check", "false");
+        form.set("yes", "true");
+        assert!(!form.build().unwrap().terminal, "{path}");
+        assert!(form.confirm().is_some(), "{path}");
+    }
+}
+
+#[cfg(feature = "server")]
+#[test]
+fn builds_are_asked_for_the_core_of_the_selected_server() {
+    let context = Context {
+        server: Some("my".into()),
+        server_core: Some(("1.21.1".into(), "paper".into(), None)),
+        ..Context::default()
+    };
+    let mut form = Form::of("server builds").unwrap();
+    form.prefill(&context);
+    assert_eq!(form.value("version_id").as_deref(), Some("1.21.1"));
+    assert_eq!(form.value("core").as_deref(), Some("paper"));
+}
+
+#[test]
+fn an_offline_name_never_fills_in_a_saved_profile() {
+    let value = |provider, path: &str, id: &str| {
+        let context = Context {
+            account: Some((provider, "Steve".into())),
+            ..Context::default()
+        };
+        let mut form = Form::of(path).unwrap();
+        form.prefill(&context);
+        form.value(id)
+    };
+    for path in ["profiles delete", "profiles show", "profiles set-default"] {
+        assert_eq!(value("offline", path, "name"), None, "{path}");
+        assert_eq!(value("ms", path, "name").as_deref(), Some("Steve"));
+    }
+    let name = value("offline", "profiles remove-offline", "name");
+    assert_eq!(name.as_deref(), Some("Steve"));
+    assert_eq!(value("ms", "profiles remove-offline", "name"), None);
+}

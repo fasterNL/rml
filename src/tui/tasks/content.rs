@@ -230,6 +230,15 @@ pub fn toggle(kind: ContentKind, path: &Path) -> Outcome<String> {
 }
 
 pub fn remove(path: &Path) -> Outcome<String> {
+    // As `rml resman shaders remove`
+    #[cfg(feature = "resman-shaders")]
+    if path
+        .parent()
+        .is_some_and(|dir| dir.ends_with("shaderpacks"))
+    {
+        rmlib::extra::resman::shaders::remove(path).map_err(error)?;
+        return Ok(format!("removed {}", shown_name(path)));
+    }
     if path.is_symlink() || !path.is_file() {
         return Err("only a regular file can be removed here".into());
     }

@@ -44,7 +44,7 @@ rml config unset <KEY>
 `<KEY>` is one of `versions`, `assets`, `libs`, `auth`, `runtime`, `instances`, `servers`.
 
 - `path` prints the location of `paths.json`.
-- `show` prints the effective directories as JSON, environment overrides included.
+- `show` prints the effective directories as JSON, environment overrides included. `--sizes` adds `sizes`: `bytes`, `files` and `unreadable` of every data directory; links inside one are not followed.
 - `set` stores a directory in `paths.json`; a relative path is made absolute. Files are not moved.
 - `unset` puts the default back in `paths.json`.
 

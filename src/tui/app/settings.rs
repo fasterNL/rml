@@ -73,10 +73,47 @@ impl App {
         work
     }
 
+    /// Says what a flag of this run changes about the stored switches.
+    pub(super) fn settings_rows(&self, mut rows: Vec<SettingRow>) -> Vec<SettingRow> {
+        for row in &mut rows {
+            let (flag, on) = match row.key {
+                "offline" => (self.flags.offline, self.offline),
+                "images" => (self.flags.no_images, self.images_shown()),
+                _ => continue,
+            };
+            row.overridden = flag;
+            row.effective = if on { "on" } else { "off" }.into();
+        }
+        rows
+    }
+
+    /// Stores the other value of a switch and uses it at once, unless a flag says
+    /// otherwise for this run.
+    fn flip(&mut self, key: &'static str, on: bool) -> Vec<Effect> {
+        let mut work = self.start_job("saving the setting", Effect::SaveSwitch(key, on));
+        if work.is_empty() {
+            return work;
+        }
+        match key {
+            "images" => self.stored.no_images = !on,
+            _ => self.stored.offline = on,
+        }
+        self.offline = self.flags.offline || self.stored.offline;
+        // Pictures on screen have to go
+        work.push(Effect::Redraw);
+        work
+    }
+
     pub(super) fn load_settings(&mut self) -> Vec<Effect> {
         self.requests.settings = self.next();
         self.settings.loading = true;
-        vec![Effect::LoadSettings(self.requests.settings)]
+        self.requests.sizes = self.next();
+        self.sizes.clear();
+        self.counting = true;
+        vec![
+            Effect::LoadSettings(self.requests.settings),
+            Effect::LoadSizes(self.requests.sizes),
+        ]
     }
 
     /// Asks before `paths.json` is written; `None` puts the default back.
@@ -128,7 +165,12 @@ impl App {
         match (row.key, key.code) {
             ("theme", KeyCode::Enter) => self.open_theme_picker(),
             ("background_effect", KeyCode::Enter) => self.open_background_picker(),
-            ("theme" | "background_effect", code) => return self.other_key(code),
+            ("offline" | "images", KeyCode::Enter | KeyCode::Char(' ')) => {
+                return self.flip(row.key, row.configured != "on");
+            }
+            ("theme" | "background_effect" | "offline" | "images", code) => {
+                return self.other_key(code);
+            }
             _ => return self.directory_key(row, key.code),
         }
         Vec::new()

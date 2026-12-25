@@ -213,6 +213,8 @@ impl App {
             AccountTab::Profiles => self.open_menu(
                 "Accounts for the game",
                 vec![
+                    ("Default account", form("profiles default")),
+                    ("Add an offline name", form("profiles add-offline")),
                     ("Microsoft: sign in with options", form("login ms login")),
                     ("Microsoft: refresh the session", form("login ms refresh")),
                     ("Microsoft: account data", form("login ms data")),
@@ -273,6 +275,10 @@ impl App {
             KeyCode::Char('n') => {
                 return self.terminal(&["login", "ms", "login", "--save"], "Microsoft login");
             }
+            KeyCode::Char('o') => return self.open_form("profiles add-offline", &[]),
+            KeyCode::Char('S') => {
+                return self.exec(Invocation::new(["profiles", "clear-default"]));
+            }
             #[cfg(feature = "ely")]
             KeyCode::Char('e') => {
                 return self.terminal(&["login", "ely", "--ask", "--save"], "Ely.by login");
@@ -287,6 +293,23 @@ impl App {
             return self.other_key(code);
         };
         match code {
+            KeyCode::Char('s') => {
+                let provider = format!("--provider={}", row.provider);
+                let mut args = vec!["profiles", "set-default"];
+                args.push(if row.provider == "offline" {
+                    "--offline"
+                } else {
+                    &provider
+                });
+                args.extend(["--", &row.name]);
+                self.exec(Invocation::new(args))
+            }
+            KeyCode::Char('d') if row.provider == "offline" => {
+                let lines = vec![format!("Forget the offline name {}?", row.name)];
+                let command = Invocation::new(["profiles", "remove-offline", "--", &row.name]);
+                self.confirm("Remove name", lines, Effect::Exec(command));
+                Vec::new()
+            }
             KeyCode::Char('d') => {
                 let lines = vec![
                     format!("Delete the saved account {}?", row.name),
@@ -302,8 +325,10 @@ impl App {
                     self.info("select an instance in the library to use an account for it");
                     return Vec::new();
                 };
-                let profile = format!("--profile={}", row.name);
-                let mut args = vec!["instance", "edit", &profile];
+                let offline = row.provider == "offline";
+                let flag = if offline { "username" } else { "profile" };
+                let account = format!("--{flag}={}", row.name);
+                let mut args = vec!["instance", "edit", &account];
                 if row.provider == "ely" {
                     args.push("--ely");
                 } else if cfg!(feature = "ely") {
@@ -313,6 +338,18 @@ impl App {
                 let lines = vec![format!("Play '{instance}' as {}?", row.name)];
                 self.confirm("Use account", lines, Effect::Exec(Invocation::new(args)));
                 Vec::new()
+            }
+            KeyCode::Char('r') => {
+                if row.provider != "ms" {
+                    self.info("only a Microsoft session is renewed here");
+                    return Vec::new();
+                }
+                if self.offline {
+                    self.error("offline mode is on (--offline or Settings)");
+                    return Vec::new();
+                }
+                let profile = format!("--profile={}", row.name);
+                self.exec(Invocation::new(["login", "ms", "refresh", &profile]))
             }
             code => self.other_key(code),
         }

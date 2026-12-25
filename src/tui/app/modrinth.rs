@@ -188,7 +188,7 @@ impl App {
     pub(super) fn run_search(&mut self) -> Vec<Effect> {
         self.search.editing = false;
         if self.offline {
-            self.error("this is an offline session (--offline)");
+            self.error("offline mode is on (--offline or Settings)");
             return Vec::new();
         }
         self.info("searching Modrinth (Esc cancels)");
@@ -286,30 +286,33 @@ impl App {
 
     fn modrinth_menu(&mut self) {
         let form = |path| Act::Form(path, Vec::new());
-        self.open_menu(
-            "Modrinth",
-            vec![
-                ("Install with options", form("modrinth install")),
-                ("Versions of this project", form("modrinth versions")),
-                ("Dependencies of this project", form("modrinth deps")),
-                ("Team of this project", form("modrinth members")),
-                ("Install one version", form("modrinth install-version")),
-                ("Install a datapack", form("modrinth install-datapack")),
-                (
-                    "Install a .mrpack file into a directory",
-                    form("modrinth install-mrpack"),
-                ),
-                ("Install by file hash", form("modrinth install-hash")),
-                ("Projects of a user", form("modrinth user-projects")),
-                ("Categories, loaders, versions", form("modrinth tags")),
-            ],
-        );
+        let mut items = Vec::new();
+        if let Some(name) = self.instance() {
+            let into = Act::Form("modrinth install", vec![("instance", name)]);
+            items.push(("Install into the instance, with a plan", into));
+        }
+        items.extend([
+            ("Install with options", form("modrinth install")),
+            ("Versions of this project", form("modrinth versions")),
+            ("Dependencies of this project", form("modrinth deps")),
+            ("Team of this project", form("modrinth members")),
+            ("Install one version", form("modrinth install-version")),
+            ("Install a datapack", form("modrinth install-datapack")),
+            (
+                "Install a .mrpack file into a directory",
+                form("modrinth install-mrpack"),
+            ),
+            ("Install by file hash", form("modrinth install-hash")),
+            ("Projects of a user", form("modrinth user-projects")),
+            ("Categories, loaders, versions", form("modrinth tags")),
+        ]);
+        self.open_menu("Modrinth", items);
     }
 
     /// Asks for the versions that fit the target, to choose one.
     pub(super) fn install(&mut self, hit: &Hit) -> Vec<Effect> {
         if self.offline {
-            self.error("this is an offline session (--offline)");
+            self.error("offline mode is on (--offline or Settings)");
             return Vec::new();
         }
         #[cfg(feature = "server")]
@@ -351,7 +354,7 @@ impl App {
     /// Shows what a version needs, or the newest one for the target.
     pub(super) fn dependencies(&mut self, hit: &Hit, version: Option<String>) -> Vec<Effect> {
         if self.offline {
-            self.error("this is an offline session (--offline)");
+            self.error("offline mode is on (--offline or Settings)");
             return Vec::new();
         }
         let target = self.target().cloned().unwrap_or_default();

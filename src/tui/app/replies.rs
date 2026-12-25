@@ -134,8 +134,24 @@ impl App {
                 }
                 Err(e) => self.accounts.skins.fail(e),
             },
+            Reply::Size(request, result) if request == self.requests.sizes => {
+                match result {
+                    Ok(size) => self.sizes.push(size),
+                    Err(e) => {
+                        self.counting = false;
+                        self.error(e);
+                    }
+                }
+                // One for every directory of `DataDir`
+                if self.sizes.len() == 6 {
+                    self.counting = false;
+                }
+            }
             Reply::Settings(request, result) if request == self.requests.settings => match result {
-                Ok(rows) => self.settings.set(rows),
+                Ok(rows) => {
+                    let rows = self.settings_rows(rows);
+                    self.settings.set(rows);
+                }
                 Err(e) => self.settings.fail(e),
             },
             Reply::Project(request, result) => {
@@ -276,6 +292,9 @@ impl App {
                 }
                 self.console.outcome = Some(outcome);
                 return self.reload();
+            }
+            Reply::JavaNeeded(id, java) => {
+                self.versions.needed.insert(id, Some(java));
             }
             Reply::Progress(text) => {
                 if self.job.is_some() {

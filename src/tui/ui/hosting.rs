@@ -143,12 +143,15 @@ impl Ui<'_> {
                 )),
                 ServerState::Crashed => {
                     let exit = row.exit.as_deref().unwrap_or("it ended by itself");
-                    Some((format!("crashed: {exit}"), Tone::Bad))
+                    Some((format!("crashed: {exit} · w says why"), Tone::Bad))
                 }
                 ServerState::Orphaned => Some((
                     "its background process is gone; s ends it".into(),
                     Tone::Special,
                 )),
+                ServerState::Running if !row.lan.is_empty() => {
+                    Some((format!("LAN: {}", row.lan.join(", ")), Tone::Quiet))
+                }
                 _ => None,
             }
         };
@@ -330,8 +333,21 @@ impl Ui<'_> {
                 self.theme.strong(Tone::Bad),
             );
         }
-        if row.active() {
-            note("A change needs a restart (r).", self.theme.dim());
+        if !row.lan.is_empty() {
+            let lan = format!(
+                "On the local network: {}. i asks api.ipify.org for the public IP.",
+                row.lan.join(", ")
+            );
+            note(&lan, self.theme.dim());
+        }
+        match &row.waiting {
+            _ if !row.active() => {}
+            None => note("A change needs a restart (r).", self.theme.dim()),
+            Some(keys) if !keys.is_empty() => {
+                let text = format!("Waits for a restart (r): {}.", keys.join(", "));
+                note(&text, self.theme.tone(Tone::Warn));
+            }
+            Some(_) => {}
         }
         let below = u16::try_from(notes.len()).unwrap_or(0);
         let below = below.min(area.height / 2);

@@ -20,6 +20,14 @@ rml resman mods <COMMAND>
 
 Backed by `rmlib::extra::resman::mods`.
 
+## add
+
+```sh
+rml resman mods add <FILE>... [--instance-name NAME]
+```
+
+Copies `.jar` files into the instance or directory named by `--instance-name <NAME>`, `--game-path <DIR>` or `--dir <DIR>`, or `--server <NAME>`. A file that is there already, also a disabled one, is never replaced. `-j` prints what was added and what was not. In `rml tui` it is `a` on Content.
+
 ## upgrade
 
 ```sh

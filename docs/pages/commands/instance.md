@@ -1,7 +1,7 @@
 # instance
 
 ```sh
-rml instance <create|list|show|edit|clone|delete|install|import|export|shortcut|playtime|snapshot|snapshots|snapshot-delete|rollback>
+rml instance <create|list|show|edit|clone|rename|delete|check-upgrades|install|import|export|shortcut|playtime|snapshot|snapshots|snapshot-delete|rollback>
 ```
 
 Instances live in `instances_path` (default `~/rml/instances/<NAME>`). The directory is the game directory: worlds, mods and `rml.json` with the settings are inside. Versions, assets, libraries and Java are shared.
@@ -68,6 +68,14 @@ The icon shown is, in this order: the chosen icon, else `icon.png` in the instan
 
 The `.desktop` [shortcut](shortcuts.md#shortcut) of the instance gets the icon shown, or `applications-games` if there is none. An existing shortcut is refreshed when the icon changes.
 
+## rename
+
+```sh
+rml instance rename <OLD> <NEW>
+```
+
+The instance moves with its worlds, snapshots and playtime; paths of its settings that lead into it and its shortcuts follow. A running game and a taken name are refused.
+
 ## clone, delete
 
 ```sh
@@ -112,9 +120,23 @@ to download: 2.1 MiB
 - Worlds that changed are backed up first, and the two newest of these backups are kept, see [worlds](resman/worlds.md). `--no-world-backup` turns that off. Minecraft cannot open a world again in an older version, so keep the backups until you know that all is well.
 - [`rollback`](snapshots.md) undoes an upgrade, except for the worlds.
 
+In the printed plan, `(yours: …)` after a `replace` or `remove` line says that your file is lost and why: `changed in the instance`, or `another version, put back to that of the pack` for a mod you installed in another version. `rml instance rollback` brings them back.
+
 `repair` downloads the files of the pack that are missing. Files that differ from the pack are only listed: name those that should be replaced. Files that were inside the pack, such as settings and scripts, need the `.mrpack` that the instance was made from, given with `--pack`.
 
 Close the game first. Instances made by rml 0.17 or older have no list of their files: create them again from the `.mrpack`.
+
+## check-upgrades
+
+```sh
+rml instance check-upgrades [--kind mods|resourcepacks|shaders] [--channel release|beta|alpha] [-j]
+```
+
+Shows for every instance what an upgrade would change, and changes nothing. An instance that cannot be checked, such as one without a mod loader, shows its error. In `rml tui` it is in the `m` menu of the library.
+
+## import and install: --check
+
+`rml instance import <PATH> --check` and `rml instance install <ARCHIVE> --check` show the name, Minecraft, loader, files and what would be left out, and write and download nothing. `-j` with it prints JSON. In `rml tui` they are options of both forms.
 
 ## import, export, shortcut, playtime
 

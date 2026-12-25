@@ -45,6 +45,11 @@ pub async fn handler(args: InstallArgs, json: bool) {
     if targets.is_empty() {
         crate::cli::fail("expected at least one project")
     }
+    #[cfg(all(feature = "instances", feature = "resman-mods"))]
+    if let Some(instance) = &args.flags.instance {
+        let wanted = super::Wanted::Projects(&targets);
+        return super::into_instance(&args.flags, instance, wanted, json).await;
+    }
     #[cfg(feature = "server")]
     if let Some(server) = &args.flags.server {
         let wanted = super::Wanted::Projects(&targets);

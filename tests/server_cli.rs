@@ -29,6 +29,9 @@ const TESTS: &[(&str, fn())] = &[
     ("server_icons_are_chosen", icons_are_chosen),
     ("server_cores_are_chosen", cores_are_chosen),
     ("server_content_is_managed", content_is_managed),
+    ("server_crash_is_explained", crash_is_explained),
+    ("server_addresses_are_shown", addresses_are_shown),
+    ("server_waits_for_a_restart", waits_for_a_restart),
 ];
 
 fn main() {
@@ -681,6 +684,71 @@ fn cores_are_chosen() {
     assert!(text(&refused.stderr).contains("already running"));
 }
 
+/// Without `--public-ip`, which would use the network.
+fn addresses_are_shown() {
+    let home = Home::new();
+    home.create();
+    let status = home.json(&["status", "my", "--json"]);
+    assert_eq!(
+        status["lan_addresses"],
+        serde_json::json!([]),
+        "localhost only"
+    );
+    assert!(status["public_address"].is_null());
+    home.run(&["edit", "my", "--address", "192.168.7.9"], 0);
+    let status = home.json(&["status", "my", "--json"]);
+    let lan = format!("192.168.7.9:{}", home.port);
+    assert_eq!(status["lan_addresses"][0], lan.as_str());
+    let shown = text(&home.run(&["status", "my"], 0).stdout);
+    assert!(shown.contains(&lan), "{shown}");
+}
+
+fn waits_for_a_restart() {
+    let home = Home::new();
+    home.create();
+    assert!(home.json(&["status", "my", "--json"])["pending_restart"].is_null());
+    home.run(&["start", "my"], 0);
+    let status = home.json(&["status", "my", "--json"]);
+    assert_eq!(status["pending_restart"]["settings"], serde_json::json!([]));
+    home.run(&["edit", "my", "--ram", "3", "--motd", "new"], 0);
+    let status = home.json(&["status", "my", "--json"]);
+    assert_eq!(status["pending_restart"]["settings"][0], "ram", "{status}");
+    assert_eq!(status["pending_restart"]["properties"][0], "motd");
+    let shown = text(&home.run(&["status", "my"], 0).stdout);
+    assert!(shown.contains("waits for a restart: ram, motd"), "{shown}");
+}
+
+fn crash_is_explained() {
+    let home = Home::new();
+    home.create();
+    let crash = |extra: &[&str], code: i32| {
+        let mut command = home.command(&[]);
+        let envs: Vec<_> = command
+            .get_envs()
+            .filter_map(|(key, value)| Some((key.to_owned(), value?.to_owned())))
+            .collect();
+        command = Command::new(env!("CARGO_BIN_EXE_rml"));
+        command.current_dir(home.root.path()).envs(envs);
+        command.args(["crash", "--server", "my"]).args(extra);
+        let output = command.stdin(Stdio::null()).output().unwrap();
+        assert_eq!(output.status.code(), Some(code), "{extra:?} {output:?}");
+        output
+    };
+    let logs = home.path("own servers/my/logs");
+    std::fs::create_dir_all(&logs).unwrap();
+    std::fs::write(
+        logs.join("latest.log"),
+        "[12:00:00] [Server thread/WARN]: **** FAILED TO BIND TO PORT!\n",
+    )
+    .unwrap();
+    let out = crash(&["--json"], 0);
+    let found: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(found["findings"][0]["cause"], "port_in_use", "{found}");
+    assert!(text(&out.stderr).contains("did not crash"));
+    assert!(text(&crash(&[], 0).stdout).contains("FAILED TO BIND"));
+    crash(&["--file", "x"], 2);
+}
+
 /// `rml resman`, `rml modrinth` and `rml server install`, without the network.
 fn content_is_managed() {
     let home = Home::new();
@@ -739,4 +807,33 @@ fn content_is_managed() {
     assert!(rml(&install, 1).contains("--accept-eula"));
     rml(&[&install[..], &["--accept-eula"]].concat(), 1);
     assert!(!home.path("own servers/pack").exists());
+}
+
+/// Only vanilla: the builds of the other cores come from the network.
+#[test]
+fn builds_of_vanilla_are_none() {
+    let root = tempfile::TempDir::new().unwrap();
+    let builds = |extra: &[&str]| {
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_rml"))
+            .env("HOME", root.path())
+            .env("USERPROFILE", root.path())
+            .env("XDG_CONFIG_HOME", root.path().join("config"))
+            .env("APPDATA", root.path().join("config"))
+            .env("LOCALAPPDATA", root.path().join("config"))
+            .args([
+                "server",
+                "builds",
+                "--core",
+                "vanilla",
+                "--version",
+                "1.21.1",
+            ])
+            .args(extra)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).unwrap()
+    };
+    assert_eq!(builds(&["--json"]).trim(), "[]");
+    assert!(builds(&[]).contains("no builds"));
 }

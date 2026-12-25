@@ -97,3 +97,13 @@ rml run 1.21.1 --java system-java-21
 ```
 
 `--java` also accepts an executable path or command available on `PATH`.
+
+## Doctor
+
+```sh
+rml doctor [--network] [--json]
+```
+
+Checks that the versions, assets, libraries and accounts directories take new files, and that there is a Java: `java` on `PATH` or a runtime in the runtime directory. `--network` also fetches the Minecraft manifest. The exit status is `1` if a check fails.
+
+`--json` prints `{"ok": bool, "checks": [...]}`. Each check has `check` (`directory`, `java` or `manifest`) and `ok`; a directory also `name` and `path`, Java `on_path` (what `java -version` said, or `null`) and `runtimes`, the manifest `error`.

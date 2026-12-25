@@ -370,8 +370,10 @@ impl Row for JavaRow {
 
 #[derive(Debug, Clone, Default)]
 pub struct AccountRow {
-    /// `ms` or `ely`.
+    /// `ms`, `ely` or `offline`.
     pub provider: &'static str,
+    /// Used by launches that name no account.
+    pub default: bool,
     pub name: String,
     pub uuid: String,
     pub license: Option<bool>,
@@ -771,14 +773,21 @@ pub enum Effect {
     LoadLoaders(u64, &'static str, String, bool),
     LoadJava(u64),
     RemoveVersion(String),
+    /// The Java a Minecraft version needs.
+    LoadJavaNeeded(String),
     LoadAccounts(u64),
     /// With `true` the site is not asked.
     LoadSite(u64, bool),
     /// With the page, and the words of the command that searches, if any.
     LoadSkins(u64, SkinSource, u32, Vec<std::ffi::OsString>),
     LoadSettings(u64),
+    /// Count what the data directories take.
+    LoadSizes(u64),
+    CancelSizes,
     SetPath(&'static str, Option<String>),
     SaveTheme(String),
+    /// The `offline` or `images` row, on or off.
+    SaveSwitch(&'static str, bool),
     SaveBackground(BackgroundEffect),
     LoadLog(u64, PathBuf, LogSource, Option<Stamp>),
     Crash(u64, Target),
@@ -821,12 +830,16 @@ pub enum Reply {
     Versions(u64, Outcome<(Vec<VersionRow>, Option<String>)>),
     Loaders(u64, Outcome<Vec<LoaderRow>>),
     Java(u64, Outcome<Vec<JavaRow>>),
+    /// The version and its Java major.
+    JavaNeeded(String, Outcome<u32>),
     Accounts(u64, Outcome<Vec<AccountRow>>),
     /// Nothing without a login.
     Site(u64, Outcome<Option<SiteRow>>),
     /// The skins and how many pages there are.
     Skins(u64, Outcome<(Vec<SkinRow>, u32)>),
     Settings(u64, Outcome<Vec<SettingRow>>),
+    /// What one directory takes, by the key of its setting.
+    Size(u64, Outcome<(&'static str, rmlib::core::dir_size::DirSize)>),
     Log(u64, Outcome<Option<(Vec<String>, Option<Stamp>)>>),
     Crash(u64, Vec<String>),
     Output(Vec<Output>),

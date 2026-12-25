@@ -79,6 +79,11 @@ impl App {
                 return Vec::new();
             }
         };
+        if self.offline && form.spec.title() == "server status" && form.flag("public_ip") {
+            before.error = Some("offline mode is on: api.ipify.org is not asked".into());
+            self.overlay = Overlay::Form(before);
+            return Vec::new();
+        }
         #[cfg(feature = "ely")]
         if self.lists_skins(&form, &invocation) {
             return self.search_skins(before);
@@ -86,6 +91,11 @@ impl App {
         if form.spec.title() == "instance create" {
             // Selected once it is there
             let name = form.value("name").unwrap_or_default();
+            self.wanted = Some(Wanted::Named(TargetKind::Instance, name));
+        }
+        // The renamed one stays selected
+        if form.spec.title() == "instance rename" {
+            let name = form.value("new_name").unwrap_or_default();
             self.wanted = Some(Wanted::Named(TargetKind::Instance, name));
         }
         #[cfg(feature = "server")]

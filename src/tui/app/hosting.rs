@@ -34,6 +34,10 @@ pub struct HostRow {
     pub players: Vec<String>,
     pub address: String,
     pub port: u16,
+    /// Where others on the local network reach it.
+    pub lan: Vec<String>,
+    /// What a running server has not taken up yet; `None` if that is not known.
+    pub waiting: Option<Vec<String>>,
     /// How the last run ended.
     pub exit: Option<String>,
     pub eula: bool,
@@ -624,7 +628,7 @@ impl App {
 
     fn upgrade_server(&mut self, name: String) -> Vec<Effect> {
         if self.offline {
-            self.error("this is an offline session (--offline)");
+            self.error("offline mode is on (--offline or Settings)");
             return Vec::new();
         }
         self.fetch("checking for upgrades", |n| {
@@ -765,6 +769,7 @@ impl App {
             ("Back up the world", Act::Host(HostMenu::Backup)),
             ("Open the log", Act::Host(HostMenu::Log)),
             ("Send a command", Act::Form("server send", Vec::new())),
+            ("Builds of its core", Act::Form("server builds", Vec::new())),
         ];
         if self.hosting.tab == HostTab::Content {
             let server = vec![("server", name.clone())];
@@ -775,6 +780,10 @@ impl App {
                         Act::Form("resman plugins upgrade", server.clone()),
                     ),
                     (
+                        "Add plugin files",
+                        Act::Form("resman plugins add", server.clone()),
+                    ),
+                    (
                         "All facts of a plugin",
                         Act::Form("resman plugins info", server),
                     ),
@@ -783,6 +792,10 @@ impl App {
                     (
                         "Upgrade with options",
                         Act::Form("resman mods upgrade", server.clone()),
+                    ),
+                    (
+                        "Add mod files",
+                        Act::Form("resman mods add", server.clone()),
                     ),
                     ("All facts of a mod", Act::Form("resman mods info", server)),
                 ]),
@@ -1349,7 +1362,7 @@ impl App {
         if row.broken.is_some()
             && matches!(
                 code,
-                KeyCode::Char('s' | 'r' | 'p' | 'm' | 'a' | 'b' | 'u') | KeyCode::Enter
+                KeyCode::Char('s' | 'r' | 'p' | 'm' | 'a' | 'b' | 'u' | 'w' | 'i') | KeyCode::Enter
             )
         {
             self.error(format!("{} cannot be read", row.name));
@@ -1371,6 +1384,18 @@ impl App {
                 Effect::Host(HostEffect::Delete(row.name)),
             ),
             KeyCode::Char('m') => self.server_menu(),
+            KeyCode::Char('i') if self.offline => {
+                self.error("offline mode is on (--offline or Settings)");
+            }
+            KeyCode::Char('i') => {
+                let args = ["server", "status", "--public-ip", "--", &row.name];
+                return self.exec(Invocation::new(args));
+            }
+            KeyCode::Char('w') if row.state == ServerState::Crashed => {
+                let server = format!("--server={}", row.name);
+                return self.exec(Invocation::new(["crash", &server]));
+            }
+            KeyCode::Char('w') => self.info(format!("{} did not crash", row.name)),
             KeyCode::Char('a') if tab == HostTab::Players => self.add_player_menu(),
             KeyCode::Char('a') if tab == HostTab::World => {
                 return self.open_form("server datapack add", &[]);

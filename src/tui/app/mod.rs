@@ -50,6 +50,7 @@ struct Requests {
     site: u64,
     skins: u64,
     settings: u64,
+    sizes: u64,
     fetch: u64,
     log: u64,
     crash: u64,
@@ -68,6 +69,13 @@ pub enum Wanted {
     Directory(PathBuf),
 }
 
+/// What both a flag and the Settings screen can turn on.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Switches {
+    pub offline: bool,
+    pub no_images: bool,
+}
+
 /// What the command line asks for.
 #[derive(Debug, Default)]
 pub struct Start {
@@ -75,6 +83,9 @@ pub struct Start {
     pub target: Option<Wanted>,
     pub query: Option<String>,
     pub offline: bool,
+    pub no_images: bool,
+    /// What `tui.json` holds; the flags above win for this run.
+    pub stored: Switches,
     /// The instances directory that was asked for and is not there.
     pub missing: Option<PathBuf>,
 }
@@ -93,6 +104,10 @@ pub struct App {
     pub accounts: Accounts,
     pub logs: Logs,
     pub settings: List<SettingRow>,
+    /// What the data directories take, by the key of their setting.
+    pub sizes: Vec<(&'static str, rmlib::core::dir_size::DirSize)>,
+    /// Sizes are still being counted.
+    pub counting: bool,
     pub commands: List<Spec>,
     #[cfg(feature = "server")]
     pub hosting: Hosting,
@@ -110,6 +125,8 @@ pub struct App {
     pub background_effect: BackgroundEffect,
     background_override: Option<BackgroundEffect>,
     pub offline: bool,
+    flags: Switches,
+    stored: Switches,
     wanted: Option<Wanted>,
     /// The library was read once.
     started: bool,
@@ -131,6 +148,8 @@ impl Default for App {
             accounts: Accounts::default(),
             logs: Logs::default(),
             settings: List::default(),
+            sizes: Vec::new(),
+            counting: false,
             commands: List::default(),
             #[cfg(feature = "server")]
             hosting: Hosting::default(),
@@ -146,6 +165,8 @@ impl Default for App {
             background_effect: BackgroundEffect::default(),
             background_override: None,
             offline: false,
+            flags: Switches::default(),
+            stored: Switches::default(),
             wanted: None,
             started: false,
             query: None,
@@ -156,7 +177,12 @@ impl Default for App {
 
 impl App {
     pub fn start(&mut self, start: Start) -> Vec<Effect> {
-        self.offline = start.offline;
+        self.flags = Switches {
+            offline: start.offline,
+            no_images: start.no_images,
+        };
+        self.stored = start.stored;
+        self.offline = self.flags.offline || self.stored.offline;
         self.wanted = start.target;
         self.screen = match (start.screen, &start.query) {
             (Some(screen), _) => screen,
@@ -174,6 +200,10 @@ impl App {
             self.confirm("Create directory", lines, Effect::MakeDirectory(dir));
         }
         vec![self.load_library()]
+    }
+
+    pub fn images_shown(&self) -> bool {
+        !(self.flags.no_images || self.stored.no_images)
     }
 
     pub fn selected(&self) -> Option<&LibraryRow> {
@@ -514,6 +544,17 @@ impl App {
     }
 
     pub fn on_key(&mut self, key: KeyEvent) -> Vec<Effect> {
+        let mut effects = self.press(key);
+        // Nobody waits for the sizes on another screen
+        if self.screen != Screen::Settings && self.counting {
+            self.counting = false;
+            self.requests.sizes = self.next();
+            effects.push(Effect::CancelSizes);
+        }
+        effects
+    }
+
+    fn press(&mut self, key: KeyEvent) -> Vec<Effect> {
         if matches!(self.overlay, Overlay::Terminal) {
             return self.terminal_key(key);
         }

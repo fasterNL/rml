@@ -80,6 +80,8 @@ enum Slot {
 /// Works out pictures and remembers them; the drawing only looks here.
 pub struct Images {
     picker: Option<Picker>,
+    /// Switched off on the Settings screen.
+    hidden: bool,
     offline: bool,
     slots: HashMap<Key, (u64, Slot)>,
     clock: u64,
@@ -101,6 +103,7 @@ impl Images {
     pub fn none() -> Self {
         Self {
             picker: None,
+            hidden: false,
             offline: true,
             slots: HashMap::new(),
             clock: 0,
@@ -120,6 +123,16 @@ impl Images {
         }
     }
 
+    /// Follows the settings; what failed without the network is tried again.
+    pub fn switch(&mut self, shown: bool, offline: bool) {
+        self.hidden = !shown;
+        if self.offline != offline {
+            self.offline = offline;
+            self.slots
+                .retain(|_, (_, slot)| !matches!(slot, Slot::Failed));
+        }
+    }
+
     /// Whether a picture stays on screen when text is written over it.
     pub fn sticky(&self) -> bool {
         self.picker.as_ref().is_some_and(|p| {
@@ -132,14 +145,16 @@ impl Images {
 
     /// Whether a picture of a few characters can be made out.
     pub fn crisp(&self) -> bool {
-        self.picker
-            .as_ref()
-            .is_some_and(|p| p.protocol_type() == ProtocolType::Kitty)
+        !self.hidden
+            && self
+                .picker
+                .as_ref()
+                .is_some_and(|p| p.protocol_type() == ProtocolType::Kitty)
     }
 
     /// Draws the picture if it is ready, else asks for it. Whether it was drawn.
     pub fn draw(&self, frame: &mut Frame, area: Rect, source: &Source) -> bool {
-        if self.picker.is_none() || area.is_empty() {
+        if self.picker.is_none() || self.hidden || area.is_empty() {
             return false;
         }
         let key = (source.clone(), area.width, area.height);
@@ -166,7 +181,9 @@ impl Images {
     /// Whether the picture was tried and cannot be shown.
     pub fn failed(&self, source: &Source, area: Rect) -> bool {
         let key = (source.clone(), area.width, area.height);
-        self.picker.is_none() || matches!(self.slots.get(&key), Some((_, Slot::Failed)))
+        self.picker.is_none()
+            || self.hidden
+            || matches!(self.slots.get(&key), Some((_, Slot::Failed)))
     }
 
     /// To be called before a frame; what the frame before it showed.

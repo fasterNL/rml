@@ -1,3 +1,13 @@
+#[cfg(all(
+    feature = "modrinth",
+    any(
+        feature = "resman-mods",
+        feature = "resman-resourcepacks",
+        feature = "resman-shaders",
+        feature = "server"
+    )
+))]
+pub mod check_upgrades;
 pub mod clone;
 pub mod create;
 pub mod delete;
@@ -11,6 +21,8 @@ pub mod list;
 #[cfg(feature = "modrinth")]
 pub mod pack;
 pub mod playtime;
+mod preview;
+pub mod rename;
 pub mod shortcut;
 pub mod show;
 pub mod snapshot;
@@ -35,6 +47,8 @@ pub enum InstanceCommands {
     Edit(edit::EditArgs),
     /// Copy an instance with its worlds and mods
     Clone(clone::CloneArgs),
+    /// Give an instance another name
+    Rename(rename::RenameArgs),
     /// Delete an instance and everything in it
     Delete(delete::DeleteArgs),
     #[cfg(feature = "modrinth")]
@@ -46,6 +60,17 @@ pub enum InstanceCommands {
     #[cfg(feature = "modrinth")]
     /// Bring back files of the modpack that an instance lost
     Repair(pack::RepairArgs),
+    #[cfg(all(
+        feature = "modrinth",
+        any(
+            feature = "resman-mods",
+            feature = "resman-resourcepacks",
+            feature = "resman-shaders",
+            feature = "server"
+        )
+    ))]
+    /// Check every instance for newer mods or packs
+    CheckUpgrades(check_upgrades::CheckUpgradesArgs),
     /// Save the mods, settings and packs of an instance
     Snapshot(snapshot::SnapshotArgs),
     /// List the snapshots of an instance
@@ -72,6 +97,7 @@ pub async fn handle(command: InstanceCommands) {
         InstanceCommands::Show(args) => show::handle(args),
         InstanceCommands::Edit(args) => edit::handle(args),
         InstanceCommands::Clone(args) => clone::handle(args),
+        InstanceCommands::Rename(args) => rename::handle(args),
         InstanceCommands::Delete(args) => delete::handle(args),
         #[cfg(feature = "modrinth")]
         InstanceCommands::Install(args) => install::handle(args).await,
@@ -79,6 +105,16 @@ pub async fn handle(command: InstanceCommands) {
         InstanceCommands::Upgrade(args) => pack::upgrade(args).await,
         #[cfg(feature = "modrinth")]
         InstanceCommands::Repair(args) => pack::repair(args).await,
+        #[cfg(all(
+            feature = "modrinth",
+            any(
+                feature = "resman-mods",
+                feature = "resman-resourcepacks",
+                feature = "resman-shaders",
+                feature = "server"
+            )
+        ))]
+        InstanceCommands::CheckUpgrades(args) => check_upgrades::handle(args).await,
         InstanceCommands::Snapshot(args) => snapshot::create(args),
         InstanceCommands::Snapshots(args) => snapshot::list(args),
         InstanceCommands::SnapshotDelete(args) => snapshot::delete(args),

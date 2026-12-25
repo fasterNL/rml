@@ -14,7 +14,7 @@ pub fn jar_files(current: &OsStr) -> Vec<CompletionCandidate> {
     files_of("jar", current)
 }
 
-#[cfg(all(feature = "server", feature = "modrinth"))]
+#[cfg(all(feature = "modrinth", feature = "instances"))]
 pub fn mrpack_files(current: &OsStr) -> Vec<CompletionCandidate> {
     files_of("mrpack", current)
 }

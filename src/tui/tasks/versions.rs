@@ -1,9 +1,10 @@
 //! Minecraft versions, mod loaders and Java on this computer and elsewhere.
 
-use std::path::{Component, Path};
+use std::path::Path;
 
 use rmlib::core::config::Paths;
-use rmlib::core::java::{JavaKind, available_java};
+use rmlib::core::java::{JavaKind, available_java, java_major};
+use rmlib::core::version::{VersionError, remove_version};
 
 use super::super::app::{JavaRow, LoaderRow, Outcome, VersionRow};
 use super::super::text::{clean, sanitize};
@@ -179,24 +180,15 @@ pub fn remove(id: &str) -> Outcome<String> {
 }
 
 pub fn remove_in(versions: &Path, id: &str) -> Outcome<String> {
-    let mut parts = Path::new(id).components();
-    if !matches!((parts.next(), parts.next()), (Some(Component::Normal(p)), None) if p == id)
-        || id == "modloaders"
-    {
-        return Err("not the name of a version".into());
-    }
-    let dir = versions.join(id);
-    // Never through a link, and nothing that is not a version
-    let real = |dir: &Path| dir.symlink_metadata().is_ok_and(|m| m.is_dir());
-    if !real(&dir) || !dir.join(format!("{id}.json")).is_file() {
-        return Err(format!("{id} is not installed"));
-    }
-    std::fs::remove_dir_all(&dir).map_err(error)?;
-    for loader in ["fabric", "quilt", "neoforge"] {
-        let dir = versions.join("modloaders").join(loader).join(id);
-        if real(&dir) {
-            std::fs::remove_dir_all(&dir).map_err(error)?;
-        }
-    }
+    remove_version(versions, id).map_err(|e| match e {
+        VersionError::NotFound(_) => format!("{} is not installed", clean(id)),
+        e => error(e),
+    })?;
     Ok(format!("removed {id}; `rml clean` frees its libraries"))
+}
+
+/// The Java major version this version runs on.
+pub async fn java_needed(id: &str) -> Outcome<u32> {
+    let dir = Paths::load().map_err(error)?.versions_pathbuf();
+    java_major(&dir, id).await.map_err(error)
 }

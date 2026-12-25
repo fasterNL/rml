@@ -27,6 +27,16 @@ pub struct CrashArgs {
     #[arg(long, value_name = "DIR", help = "Game directory to look at")]
     pub game_path: Option<PathBuf>,
 
+    #[cfg(feature = "server")]
+    #[arg(
+        long,
+        value_name = "NAME",
+        conflicts_with_all = ["instance", "file", "game_path"],
+        help = "Say why this server of yours crashed",
+        add = ArgValueCompleter::new(crate::cli::completion::own_servers)
+    )]
+    pub server: Option<String>,
+
     #[arg(short, long, help = "Print machine-readable JSON output")]
     pub json: bool,
 }
@@ -46,7 +56,37 @@ fn shown(path: &std::path::Path) -> String {
     mask(&path.to_string_lossy())
 }
 
+#[cfg(feature = "server")]
+fn server(name: &str, json: bool) {
+    use rmlib::extra::server::{ServerState, Servers};
+    let fail = |e: rmlib::extra::server::ServerError| -> ! { crate::cli::fail(e) };
+    let servers = Servers::load().unwrap_or_else(|e| fail(e));
+    let report = servers.crash_report(name).unwrap_or_else(|e| fail(e));
+    // A server that ran well may still log errors of its plugins
+    if servers
+        .status(name)
+        .is_ok_and(|s| s.state != ServerState::Crashed)
+    {
+        eprintln!(
+            "{}: the server did not crash: this is what its last run logged",
+            Status::Warn.for_stderr()
+        );
+    }
+    if report.sources.is_empty() {
+        crate::cli::fail("the server has no log or crash report yet: start it first");
+    }
+    if json {
+        print_json(&report);
+    } else {
+        print(&report);
+    }
+}
+
 pub fn handle(args: CrashArgs) {
+    #[cfg(feature = "server")]
+    if let Some(name) = &args.server {
+        return server(name, args.json);
+    }
     let mut context = CrashContext::default();
     let instance: Option<Instance> = args.instance.as_ref().map(|name| {
         super::instance::instances()

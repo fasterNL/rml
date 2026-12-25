@@ -327,3 +327,29 @@ fn a_quilt_build_goes_before_the_fabric_build_of_its_release() {
         ["3 fabric", "2 quilt", "2 fabric", "1 quilt"]
     );
 }
+
+#[cfg(all(unix, feature = "resman-shaders"))]
+#[tokio::test]
+async fn d_removes_only_a_shader_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let packs = dir.path().join("shaderpacks");
+    std::fs::create_dir_all(&packs).unwrap();
+    std::fs::write(packs.join("a.zip.disabled"), "zip").unwrap();
+    std::fs::write(packs.join("notes.txt"), "text").unwrap();
+    std::os::unix::fs::symlink(packs.join("notes.txt"), packs.join("b.zip")).unwrap();
+    let (sender, mut replies) = tokio::sync::mpsc::unbounded_channel();
+    let mut tasks = Tasks::at(Instances::at(dir.path()), sender);
+    for (file, removed) in [
+        ("a.zip.disabled", true),
+        ("notes.txt", false),
+        ("b.zip", false),
+    ] {
+        tasks.run(Effect::Remove(packs.join(file)));
+        let reply = replies.recv().await.unwrap();
+        assert!(
+            matches!(&reply, Reply::JobDone(done) if done.is_ok() == removed),
+            "{file}: {reply:?}"
+        );
+        assert_eq!(packs.join(file).exists(), !removed, "{file}");
+    }
+}

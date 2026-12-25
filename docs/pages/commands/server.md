@@ -52,6 +52,14 @@ With `--online-mode false` and an address other than `localhost`, anyone who rea
 
 Servers of 1.7 to 1.18 have a known hole in their logging (Log4Shell) that players can use through the chat. `rml` closes it as [Mojang describes](https://www.minecraft.net/en-us/article/important-message--security-vulnerability-java-edition).
 
+## builds
+
+```sh
+rml server builds --core <CORE> --version <VERSION> [--json]
+```
+
+Lists the builds of a core for a Minecraft version, newest first; they are what `--core-version` of `create` and `edit` takes. The one installed without it is marked. Vanilla has no builds. `--json` prints a list of `{"id", "stable", "default"}`. In `rml tui` the menu `m` of a server opens it for its core and version.
+
 ## cores
 
 A core is what runs the server besides Mojang's, with mods or plugins:
@@ -105,11 +113,13 @@ If the background process of a server was killed but its Java still runs, the se
 ## status, list
 
 ```sh
-rml server status [NAME] [-j]
+rml server status [NAME] [--public-ip] [-j]
 rml server list [-j]
 ```
 
 `status` shows the state, address, process, uptime, core (if not vanilla) and who is online. States are `stopped`, `starting`, `running`, `stopping`, `crashed` and `orphaned`. `list` shows the core and its build after the Minecraft version. `-j, --json` prints `name`, `path`, `config` and `status`; `config.icon` is there when an icon is set. `status.core` and `status.build` hold the core and its build. `server list --json` shows them too.
+
+`status` also shows where others on the local network reach the server (`lan_addresses` in JSON); nothing is sent for that, and a server on `localhost` has none. A running server also says which changed settings and properties wait for a restart (`pending_restart` in JSON), by name only. `--public-ip` asks `https://api.ipify.org` for the public address, which thereby learns it (`public_address` in JSON). It is never asked without the option. The address does not tell whether others can connect: a router usually needs a forwarded port.
 
 ## console, send
 
@@ -237,7 +247,7 @@ The screen `Hosting` (`9`, or `rml tui hosting`) lists your servers with their v
 | --- | --- |
 | Console | The output of the running server and a line for commands. Of a stopped one, the end of the last log and how it ended |
 | Players | Who is online, the whitelist, operators and bans |
-| Settings | Address, port, memory, version, the `Core` and `Core build` lines, the other settings, the `Icon` line, then every other line of `server.properties`. `Enter` twice edits one; empty puts the default of the first ones back. `Enter` on `Core` lists the cores, on `Core build` the builds of the core. The `Icon` line: `Enter` opens the list of icons, and `default (none chosen)` removes the choice. Passwords are hidden, also while typed. Another version, core or build is asked about first. A running server uses a change after a restart |
+| Settings | Address, port, memory, version, the `Core` and `Core build` lines, the other settings, the `Icon` line, then every other line of `server.properties`. `Enter` twice edits one; empty puts the default of the first ones back. `Enter` on `Core` lists the cores, on `Core build` the builds of the core. The `Icon` line: `Enter` opens the list of icons, and `default (none chosen)` removes the choice. Passwords are hidden, also while typed. Another version, core or build is asked about first. A running server uses a change after a restart; what waits for one is named below the list |
 | Mods or Plugins | Those of a server whose core loads them, with version and state |
 | World | Backups of the world and data packs |
 
@@ -248,6 +258,8 @@ The screen `Hosting` (`9`, or `rml tui hosting`) lists your servers with their v
 | `r` | Restart |
 | `p` | Play the selected instance, version or directory and join. It asks first if that has another Minecraft version than the server |
 | `d` | Delete a stopped server, after a question |
+| `w` | Why a crashed server crashed |
+| `i` | Ask `api.ipify.org` for the public IP; refused in offline mode. The local addresses are on the Console and Settings tabs |
 | `m` | Form of `edit`, with the core and its build, back up, the log, `send`, end by force |
 | `a` | Players: add to the whitelist, make an operator, ban, kick. World: add a data pack |
 | `b` | World: back the world up |

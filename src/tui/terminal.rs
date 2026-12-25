@@ -31,7 +31,7 @@ use super::form::Invocation;
 use super::images::{self, Images, Prepared};
 use super::probe;
 use super::process::{self, beat, hung_up};
-use super::tasks::Tasks;
+use super::tasks::{Tasks, settings};
 use super::ui::{Colors, Theme, background_visible, draw};
 
 const POLL: Duration = Duration::from_millis(30);
@@ -338,6 +338,7 @@ async fn event_loop(
             if app.size != (size.width, size.height) {
                 effects.extend(app.resized((size.width, size.height)));
             }
+            images.switch(app.images_shown(), app.offline);
             let before = images.begin();
             terminal.draw(|frame| draw(frame, &app, *theme, images))?;
             if images.leftovers(&before) {
@@ -402,6 +403,8 @@ fn start(args: &TuiArgs) -> Start {
             .or_else(|| Some(Wanted::Directory(absolute(args.game_path.clone()?)))),
         query: args.query.clone(),
         offline: args.offline,
+        no_images: args.no_images,
+        stored: settings::stored_switches(),
         missing,
     }
 }
@@ -426,7 +429,7 @@ pub async fn run(args: TuiArgs) {
         images::picker(kind, answers.as_ref())
     });
     let (pictures, prepared) = mpsc::unbounded_channel();
-    let images = Images::new(picker, args.offline, pictures);
+    let images = Images::new(picker, start.offline || start.stored.offline, pictures);
     let signals = Signals::watch().unwrap_or_else(|e| crate::cli::fail(e));
     let (sender, replies) = mpsc::unbounded_channel();
     let directories = args.game_path.clone().map(absolute).into_iter().collect();

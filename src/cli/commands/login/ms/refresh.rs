@@ -9,9 +9,52 @@ pub struct RefreshArgs {
     pub json: bool,
     #[arg(long, help = "Print sensitive data without prompting")]
     pub no_wait: bool,
+    #[cfg(feature = "profiles")]
+    #[arg(
+        long,
+        value_name = "NAME",
+        conflicts_with = "no_wait",
+        help = "Renew only this saved profile, if it is about to expire; prints no tokens",
+        add = clap_complete::engine::ArgValueCompleter::new(crate::cli::completion::profile_names)
+    )]
+    pub profile: Option<String>,
+}
+
+#[cfg(feature = "profiles")]
+async fn renew(name: &str, dir: Option<&std::path::Path>, json: bool) {
+    use rmlib::extra::profiles::{ProfileKind, load_profile_at, refresh_ms_profile_at};
+
+    let before = load_profile_at(dir, ProfileKind::Ms, name)
+        .unwrap_or_else(|e| crate::cli::fail(e))
+        .map(|p| p.access_token);
+    let profile = refresh_ms_profile_at(dir, name)
+        .await
+        .unwrap_or_else(|e| crate::cli::fail(format_args!("failed to renew {name:?}: {e}")));
+    let renewed = before.is_some_and(|token| token != profile.access_token);
+    if json {
+        println!(
+            "{}",
+            serde_json::json!({
+                "profile": profile.username,
+                "renewed": renewed,
+                "expires_at": profile.expires_at,
+            })
+        );
+        return;
+    }
+    let what = if renewed { "renewed" } else { "still valid:" };
+    println!(
+        "{}: {what} {}",
+        Status::Ok.as_auto_colored_str(),
+        crate::cli::text::sanitize(&profile.username)
+    );
 }
 
 pub async fn handler(args: RefreshArgs, auth_path: Option<std::path::PathBuf>) {
+    #[cfg(feature = "profiles")]
+    if let Some(name) = &args.profile {
+        return renew(name, auth_path.as_deref(), args.json).await;
+    }
     let saved = match rmlib::core::auth::load_tokens_at(auth_path.as_deref()) {
         Ok(Some(t)) => t,
         Ok(None) => {

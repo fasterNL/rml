@@ -13,8 +13,8 @@ use super::{RunArgs, file_arg, warn_missing_libraries};
 
 #[cfg(feature = "profiles")]
 use rmlib::extra::profiles::{
-    Account, DEFAULT_USERNAME, InstanceConfig, ProfileKind, find_profile, instance_default_path,
-    load_instance, save_instance,
+    Account, DEFAULT_USERNAME, InstanceConfig, ProfileKind, default_account_at, find_profile,
+    instance_default_path, load_instance, save_instance,
 };
 
 #[allow(dead_code)]
@@ -268,6 +268,16 @@ async fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
         );
         std::process::exit(1);
     };
+
+    // As `Instances::prepare` does for an instance
+    if cfg.username.is_none() && args.uuid.is_none() && args.token.is_none() && args.xuid.is_none()
+    {
+        let default = default_account_at(cfg.auth_path.as_deref())
+            .unwrap_or_else(|e| crate::cli::fail(format!("default account: {e}")));
+        if let Some(account) = default {
+            cfg.apply_default_account(&account);
+        }
+    }
 
     let profile_enabled = cfg.profile.unwrap_or(false);
     let profile_ely = cfg.ely.unwrap_or(false);

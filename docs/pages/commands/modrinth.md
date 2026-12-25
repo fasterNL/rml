@@ -188,3 +188,12 @@ rml modrinth install-mrpack ./my-pack.mrpack --game-path ~/.minecraft
 ```
 
 `--game-path` defaults to `~/.minecraft`. Server-only files are skipped; downloaded files are checked against the pack's SHA-1 hashes, and archive paths that escape the game directory are rejected.
+
+## Into an instance
+
+```sh
+rml modrinth install sodium lithium --instance fun
+rml modrinth install-version <VERSION_ID> --instance fun -y
+```
+
+`--instance` plans the mods with the dependencies they need, prints the plan, asks, keeps a [snapshot](snapshots.md) and installs; `-y` does not ask, `--allow-incompatible` goes on despite problems. It takes the Minecraft version and loader of the instance. Without it nothing changes. In `rml tui`, `i` on a project does this for the selected instance, and `m` opens the form.

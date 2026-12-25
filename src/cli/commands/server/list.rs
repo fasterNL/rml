@@ -1,6 +1,9 @@
 use clap::Args;
 use clap_complete::engine::ArgValueCompleter;
-use rmlib::extra::server::{Server, ServerCore, ServerError, ServerState, ServerStatus, Servers};
+use rmlib::extra::server::{
+    PendingRestart, Server, ServerCore, ServerError, ServerState, ServerStatus, Servers, public_ip,
+};
+use std::net::{IpAddr, SocketAddr};
 
 #[derive(Args, Debug)]
 pub struct ListArgs {
@@ -15,6 +18,12 @@ pub struct StatusArgs {
     )]
     pub name: Option<String>,
 
+    #[arg(
+        long,
+        help = "Also ask api.ipify.org for the public IP, which thereby learns it"
+    )]
+    pub public_ip: bool,
+
     #[arg(short, long, help = "Print machine-readable JSON output")]
     pub json: bool,
 }
@@ -24,7 +33,10 @@ fn look(servers: &Servers, name: &str) -> Result<(Server, ServerStatus), ServerE
 }
 
 pub fn handle(args: ListArgs) {
-    all(args.json, |_, name, _, status| {
+    let listed = |servers: &Servers, _: &str, server: &Server, status: &ServerStatus| {
+        super::json(servers, server, status)
+    };
+    all(args.json, listed, |_, name, _, status| {
         let core = match status.core {
             ServerCore::Vanilla => String::new(),
             core => format!(" ({})", super::core_text(core, status.build.as_deref())),
@@ -42,14 +54,18 @@ pub fn handle(args: ListArgs) {
     });
 }
 
-fn all(json: bool, print: impl Fn(&Servers, &str, &Server, &ServerStatus)) {
+fn all(
+    json: bool,
+    value: impl Fn(&Servers, &str, &Server, &ServerStatus) -> serde_json::Value,
+    print: impl Fn(&Servers, &str, &Server, &ServerStatus),
+) {
     let servers = super::servers();
     let names = servers.names().unwrap_or_else(|e| super::fail(e));
     let found = names.iter().map(|name| (name, look(&servers, name)));
     if json {
         let out: Vec<_> = found
             .map(|(name, found)| match found {
-                Ok((server, status)) => super::json(&servers, &server, &status),
+                Ok((server, status)) => value(&servers, name, &server, &status),
                 Err(e) => serde_json::json!({"name": name, "error": e.to_string()}),
             })
             .collect();
@@ -68,21 +84,50 @@ fn all(json: bool, print: impl Fn(&Servers, &str, &Server, &ServerStatus)) {
 }
 
 pub fn status(args: StatusArgs) {
+    // Once for all servers, and only when asked for
+    let public = args.public_ip.then(public_address);
+    let public = public.as_ref();
+    let value = |servers: &Servers, server: &Server, status: &ServerStatus| {
+        let mut json = super::json(servers, server, status);
+        json["lan_addresses"] = serde_json::json!(server.lan_addresses().unwrap_or_default());
+        json["pending_restart"] = match servers.pending_restart(&server.name) {
+            Ok(PendingRestart::Changes {
+                properties,
+                settings,
+            }) => serde_json::json!({"properties": properties, "settings": settings}),
+            Ok(PendingRestart::Unknown) => "unknown".into(),
+            _ => serde_json::Value::Null,
+        };
+        if let Some(ip) = public {
+            json["public_address"] = SocketAddr::new(*ip, status.port).to_string().into();
+        }
+        json
+    };
     let Some(name) = args.name else {
-        return all(args.json, |servers, _, server, status| {
-            describe(servers, server, status)
-        });
+        return all(
+            args.json,
+            |servers, _, server, status| value(servers, server, status),
+            |servers, _, server, status| describe(servers, server, status, public),
+        );
     };
     let servers = super::servers();
     let (server, status) = look(&servers, &name).unwrap_or_else(|e| super::fail(e));
     if args.json {
-        println!("{}", super::json(&servers, &server, &status));
+        println!("{}", value(&servers, &server, &status));
     } else {
-        describe(&servers, &server, &status);
+        describe(&servers, &server, &status, public);
     }
 }
 
-fn describe(servers: &Servers, server: &Server, status: &ServerStatus) {
+fn public_address() -> IpAddr {
+    // The request blocks, so it may not run on a thread of the runtime
+    match std::thread::spawn(public_ip).join() {
+        Ok(found) => found.unwrap_or_else(|e| super::fail(e)),
+        Err(panic) => std::panic::resume_unwind(panic),
+    }
+}
+
+fn describe(servers: &Servers, server: &Server, status: &ServerStatus, public: Option<&IpAddr>) {
     println!("{}: {}", server.name, super::state_text(status));
     println!("  Minecraft {}", status.version);
     if status.core != ServerCore::Vanilla {
@@ -90,6 +135,17 @@ fn describe(servers: &Servers, server: &Server, status: &ServerStatus) {
         println!("  core: {core}");
     }
     println!("  address: {}", super::place(status));
+    let lan = server.lan_addresses().unwrap_or_default();
+    if !lan.is_empty() {
+        let lan: Vec<String> = lan.iter().map(SocketAddr::to_string).collect();
+        println!("  on the local network: {}", lan.join(", "));
+    }
+    if let Some(ip) = public {
+        println!(
+            "  public address: {} (from api.ipify.org; the router has to forward the port)",
+            SocketAddr::new(*ip, status.port)
+        );
+    }
     if let Ok(Some(icon)) = servers.icon(&server.name) {
         println!("  icon: {}", super::shown(&icon));
     }
@@ -112,6 +168,20 @@ fn describe(servers: &Servers, server: &Server, status: &ServerStatus) {
     if status.state == ServerState::Running {
         let names: Vec<String> = status.players.iter().map(|p| super::shown(p)).collect();
         println!("  players: {} {}", names.len(), names.join(", "));
+    }
+    if let Ok(PendingRestart::Changes {
+        properties,
+        settings,
+    }) = servers.pending_restart(&server.name)
+    {
+        let changed: Vec<String> = settings
+            .iter()
+            .chain(&properties)
+            .map(|key| super::shown(key))
+            .collect();
+        if !changed.is_empty() {
+            println!("  waits for a restart: {}", changed.join(", "));
+        }
     }
     if status.state == ServerState::Orphaned {
         println!(

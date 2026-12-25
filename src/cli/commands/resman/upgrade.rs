@@ -1,21 +1,37 @@
 //! `rml resman <mods|resourcepacks|shaders|plugins> upgrade`.
 
-#[cfg(feature = "instances")]
-use std::io::IsTerminal;
-
 use clap::{Args, ValueEnum};
 #[cfg(feature = "instances")]
 use clap_complete::engine::ArgValueCompleter;
-#[cfg(feature = "instances")]
-use musutils::types::Status;
-#[cfg(feature = "instances")]
-use rmlib::extra::instances::{UpgradeEvent, UpgradeKind, UpgradeOptions};
+#[cfg(all(
+    feature = "instances",
+    any(
+        feature = "resman-mods",
+        feature = "resman-resourcepacks",
+        feature = "resman-shaders"
+    )
+))]
+use rmlib::extra::instances::{UpgradeKind, UpgradeOptions};
 use rmlib::extra::modrinth::VersionType;
 
-#[cfg(feature = "instances")]
-use crate::cli::commands::instance::snapshot::{confirm, report};
-#[cfg(feature = "instances")]
-use crate::cli::commands::plan::{lines, to_json};
+#[cfg(all(
+    feature = "instances",
+    any(
+        feature = "resman-mods",
+        feature = "resman-resourcepacks",
+        feature = "resman-shaders"
+    )
+))]
+use crate::cli::commands::instance::snapshot::report;
+#[cfg(all(
+    feature = "instances",
+    any(
+        feature = "resman-mods",
+        feature = "resman-resourcepacks",
+        feature = "resman-shaders"
+    )
+))]
+use crate::cli::commands::plan::{Answers, apply_to_instance};
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
 pub enum Channel {
@@ -185,7 +201,14 @@ async fn server_upgrade(name: &str, kind: &str, files: Vec<String>, flags: Upgra
     plan::apply_to_server(&servers, plan, answers).await;
 }
 
-#[cfg(feature = "instances")]
+#[cfg(all(
+    feature = "instances",
+    any(
+        feature = "resman-mods",
+        feature = "resman-resourcepacks",
+        feature = "resman-shaders"
+    )
+))]
 pub async fn handle(args: UpgradeArgs, kind: UpgradeKind) {
     let (instance, files, args) = (args.instance, args.files, args.flags);
     let instances = crate::cli::commands::instance::instances();
@@ -204,49 +227,11 @@ pub async fn handle(args: UpgradeArgs, kind: UpgradeKind) {
         .await
         .unwrap_or_else(|e| crate::cli::fail(e));
 
-    let stops =
-        args.check || plan.is_empty() || (!plan.problems.is_empty() && !args.allow_incompatible);
-    if !args.json {
-        println!("{}", lines(&plan).join("\n"));
-    } else if stops {
-        println!("{}", to_json(&plan, false, None));
-    } else if !args.yes {
-        // Standard output is for the JSON result; the question needs the plan
-        eprintln!("{}", lines(&plan).join("\n"));
-    }
-    if args.check || plan.is_empty() {
-        return;
-    }
-    if stops {
-        crate::cli::fail("blocked by the problems above; --allow-incompatible overrides");
-    }
-    confirm("Apply these changes?", args.yes);
-
-    let show_progress = std::io::stderr().is_terminal();
-    let result = instances
-        .apply_upgrade(&plan, args.allow_incompatible, |event| match event {
-            UpgradeEvent::Downloading { file, done, total } if show_progress => {
-                eprintln!(
-                    "{}: downloading {}/{total}: {file}",
-                    Status::Task.for_stderr(),
-                    done + 1
-                )
-            }
-            UpgradeEvent::Snapshot(event) => report(event),
-            _ => {}
-        })
-        .await;
-    match result {
-        Ok(done) if args.json => println!("{}", to_json(&plan, true, done.snapshot)),
-        Ok(done) => println!(
-            "{}: upgraded {}, added {}{}",
-            Status::Ok.as_colored_str(),
-            done.upgraded,
-            done.added,
-            done.snapshot
-                .map(|id| format!("; `rml instance rollback {} {id}` undoes it", plan.instance))
-                .unwrap_or_default()
-        ),
-        Err(e) => crate::cli::fail(e),
-    }
+    let answers = Answers {
+        check: args.check,
+        yes: args.yes,
+        allow_incompatible: args.allow_incompatible,
+        json: args.json,
+    };
+    apply_to_instance(&instances, plan, answers).await;
 }

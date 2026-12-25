@@ -99,6 +99,7 @@ impl App {
         if kind == Some(TargetKind::Instance) {
             items.extend([
                 ("Edit settings", form("instance edit")),
+                ("Rename", form("instance rename")),
                 ("Upgrade mods with options", form("resman mods upgrade")),
                 ("Export as .mrpack", form("instance export")),
                 ("Menu and desktop shortcut", form("instance shortcut")),
@@ -106,9 +107,19 @@ impl App {
                 ("Playtime", form("instance playtime")),
             ]);
         }
+        if self.selected().is_some_and(|row| !row.pack.is_empty()) {
+            items.extend([
+                ("Upgrade the modpack", form("instance upgrade")),
+                ("Repair the modpack", form("instance repair")),
+            ]);
+        }
         if kind == Some(TargetKind::Version) {
             items.push(("Verify files", form("verify")));
         }
+        items.push((
+            "Check upgrades of all instances",
+            form("instance check-upgrades"),
+        ));
         items.extend([
             ("Find out why it crashed", form("crash")),
             ("Install a .mrpack file", form("instance install")),

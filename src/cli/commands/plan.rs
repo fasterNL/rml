@@ -1,7 +1,29 @@
 //! An upgrade or installation as it is shown, and applied to a server.
 
+#[cfg(any(
+    feature = "resman-mods",
+    feature = "resman-resourcepacks",
+    feature = "resman-shaders"
+))]
+use std::io::IsTerminal;
+
+use musutils::types::Status;
 use rmlib::extra::instances::UpgradePlan;
+#[cfg(any(
+    feature = "resman-mods",
+    feature = "resman-resourcepacks",
+    feature = "resman-shaders"
+))]
+use rmlib::extra::instances::{Instances, UpgradeEvent};
 use serde_json::json;
+
+use crate::cli::commands::instance::snapshot::confirm;
+#[cfg(any(
+    feature = "resman-mods",
+    feature = "resman-resourcepacks",
+    feature = "resman-shaders"
+))]
+use crate::cli::commands::instance::snapshot::report;
 
 pub fn lines(plan: &UpgradePlan) -> Vec<String> {
     let mut out = vec![plan.target()];
@@ -62,8 +84,82 @@ pub fn to_json(plan: &UpgradePlan, applied: bool, snapshot: Option<u64>) -> serd
     })
 }
 
+/// What the command line says about going on.
+pub struct Answers {
+    pub check: bool,
+    pub yes: bool,
+    pub allow_incompatible: bool,
+    pub json: bool,
+}
+
+#[cfg(any(
+    feature = "resman-mods",
+    feature = "resman-resourcepacks",
+    feature = "resman-shaders"
+))]
+/// Shows the plan of an instance, asks and applies it, keeping a snapshot.
+pub async fn apply_to_instance(instances: &Instances, plan: UpgradePlan, answers: Answers) {
+    if stop_or_ask(&plan, &answers) {
+        return;
+    }
+    let show_progress = std::io::stderr().is_terminal();
+    let result = instances
+        .apply_upgrade(&plan, answers.allow_incompatible, |event| match event {
+            UpgradeEvent::Downloading { file, done, total } if show_progress => {
+                downloading(&file, done, total)
+            }
+            UpgradeEvent::Snapshot(event) => report(event),
+            _ => {}
+        })
+        .await;
+    match result {
+        Ok(done) if answers.json => println!("{}", to_json(&plan, true, done.snapshot)),
+        Ok(done) => println!(
+            "{}: upgraded {}, added {}{}",
+            Status::Ok.as_colored_str(),
+            done.upgraded,
+            done.added,
+            done.snapshot
+                .map(|id| format!("; `rml instance rollback {} {id}` undoes it", plan.instance))
+                .unwrap_or_default()
+        ),
+        Err(e) => crate::cli::fail(e),
+    }
+}
+
+/// Prints the plan and asks about it; true if there is nothing to go on with.
+fn stop_or_ask(plan: &UpgradePlan, answers: &Answers) -> bool {
+    let stops = answers.check
+        || plan.is_empty()
+        || (!plan.problems.is_empty() && !answers.allow_incompatible);
+    if !answers.json {
+        println!("{}", lines(plan).join("\n"));
+    } else if stops {
+        println!("{}", to_json(plan, false, None));
+    } else if !answers.yes {
+        // Standard output is for the JSON result; the question needs the plan
+        eprintln!("{}", lines(plan).join("\n"));
+    }
+    if answers.check || plan.is_empty() {
+        return true;
+    }
+    if stops {
+        crate::cli::fail("blocked by the problems above; --allow-incompatible overrides");
+    }
+    confirm("Apply these changes?", answers.yes);
+    false
+}
+
+fn downloading(file: &str, done: usize, total: usize) {
+    eprintln!(
+        "{}: downloading {}/{total}: {file}",
+        Status::Task.for_stderr(),
+        done + 1
+    )
+}
+
 #[cfg(feature = "server")]
-pub use server::{Answers, apply_to_server, recover, server_fail, servers};
+pub use server::{apply_to_server, recover, server_fail, servers};
 
 #[cfg(feature = "server")]
 mod server {
@@ -73,16 +169,7 @@ mod server {
     use rmlib::extra::instances::{UpgradeEvent, UpgradePlan};
     use rmlib::extra::server::{ServerError, Servers};
 
-    use super::{lines, to_json};
-    use crate::cli::commands::instance::snapshot::confirm;
-
-    /// What the command line says about going on.
-    pub struct Answers {
-        pub check: bool,
-        pub yes: bool,
-        pub allow_incompatible: bool,
-        pub json: bool,
-    }
+    use super::{Answers, downloading, stop_or_ask, to_json};
 
     pub fn servers() -> Servers {
         Servers::load().unwrap_or_else(|e| crate::cli::fail(e))
@@ -115,24 +202,9 @@ mod server {
 
     /// Shows the plan, asks and applies it, like an upgrade of an instance.
     pub async fn apply_to_server(servers: &Servers, plan: UpgradePlan, answers: Answers) {
-        let stops = answers.check
-            || plan.is_empty()
-            || (!plan.problems.is_empty() && !answers.allow_incompatible);
-        if !answers.json {
-            println!("{}", lines(&plan).join("\n"));
-        } else if stops {
-            println!("{}", to_json(&plan, false, None));
-        } else if !answers.yes {
-            // Standard output is for the JSON result; the question needs the plan
-            eprintln!("{}", lines(&plan).join("\n"));
-        }
-        if answers.check || plan.is_empty() {
+        if stop_or_ask(&plan, &answers) {
             return;
         }
-        if stops {
-            crate::cli::fail("blocked by the problems above; --allow-incompatible overrides");
-        }
-        confirm("Apply these changes?", answers.yes);
 
         let show_progress = std::io::stderr().is_terminal();
         let result = servers
@@ -140,11 +212,7 @@ mod server {
                 if let UpgradeEvent::Downloading { file, done, total } = event
                     && show_progress
                 {
-                    eprintln!(
-                        "{}: downloading {}/{total}: {file}",
-                        Status::Task.for_stderr(),
-                        done + 1
-                    )
+                    downloading(&file, done, total)
                 }
             })
             .await;

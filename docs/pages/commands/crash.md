@@ -20,3 +20,5 @@ Recognised: wrong Java version, out of memory, a killed process, invalid JVM opt
 Each finding has a confidence: `high` when the failing program names the cause itself, `medium` when it is inferred, `low` for a hint that may be unrelated. With nothing better than `low` the command says that the cause is unknown and shows the key exception lines. It exits with 0 in that case too, and with 1 when there is nothing to read.
 
 Access tokens are hidden, the home directory is shown as `~` and other user names are masked. Still look through the output before you share it.
+
+`rml crash --server <NAME>` says why one of [your own servers](server.md) crashed, from its console log, `logs/latest.log` and its crash reports; `-j` works as above. In `rml tui` it is `w` on a crashed server of the Hosting screen.

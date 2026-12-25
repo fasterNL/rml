@@ -49,6 +49,8 @@ rml login ms login --save         # log in and save a reusable profile
 
 ## `rml login ms refresh`
 
+`rml login ms refresh --profile <NAME>` renews one saved profile if it is about to expire, and prints no tokens. In `rml tui` it is `r` on Accounts.
+
 ```sh
 rml login ms refresh
 ```
