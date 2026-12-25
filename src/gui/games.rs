@@ -279,7 +279,11 @@ fn report(progress: &Progress, event: PlayEvent) {
             // Its installer is a program that would go on without us
             progress.whole(loader == Loader::NeoForge);
         }
-        PlayEvent::InstallingJava { major } => progress.stage(strings::installing_java(major)),
+        PlayEvent::InstallingJava { major } => {
+            // Steps follow each other: the installer of the loader has ended
+            progress.whole(false);
+            progress.stage(strings::installing_java(major));
+        }
         PlayEvent::Install(event) => progress.install(event),
         _ => {}
     }

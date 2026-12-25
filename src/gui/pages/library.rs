@@ -320,7 +320,8 @@ impl Page for Library {
                     deleted.map_err(crate::shared::error)?;
                     Ok(strings::deleted(&sanitize(&name)))
                 };
-                let job = Job::files(strings::deleting(&shown), Changed::Library, work);
+                let job =
+                    Job::files(strings::deleting(&shown), Changed::Library, work).holds(key(&row));
                 return Do::Start(job).into();
             }
             Message::AskForget(row) => {

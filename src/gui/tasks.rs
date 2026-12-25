@@ -28,6 +28,8 @@ type Work = Pin<Box<dyn Future<Output = Outcome<String>> + Send>>;
 /// A change to be made. The text it ends with is shown to the user.
 pub struct Job {
     title: String,
+    /// The game that must not start while this waits or runs.
+    holds: Option<String>,
     changes: Changed,
     can_stop: bool,
     work: Box<dyn FnOnce(Progress) -> Work + Send>,
@@ -63,10 +65,17 @@ impl Job {
     ) -> Self {
         Self {
             title: title.into(),
+            holds: None,
             changes,
             can_stop: true,
             work: Box::new(move |progress| Box::pin(work(progress))),
         }
+    }
+
+    /// Keeps the game with this key from being started until the job is done.
+    pub fn holds(mut self, game: impl Into<String>) -> Self {
+        self.holds = Some(game.into());
+        self
     }
 
     /// Not to be stopped once it runs.
@@ -140,6 +149,7 @@ pub enum State {
 pub struct Entry {
     pub id: u64,
     pub title: String,
+    holds: Option<String>,
     pub state: State,
     changes: Changed,
     can_stop: bool,
@@ -226,6 +236,12 @@ impl Queue {
         self.entries.iter().filter(|e| e.active()).count()
     }
 
+    /// Whether a job that is not done yet keeps this game from being started.
+    pub fn holds(&self, game: &str) -> bool {
+        let mut active = self.entries.iter().filter(|e| e.active());
+        active.any(|e| e.holds.as_deref() == Some(game))
+    }
+
     /// Whether nothing runs, not even something that was stopped just now.
     pub fn idle(&self) -> bool {
         self.current.is_none() && self.waiting.is_empty()
@@ -237,6 +253,7 @@ impl Queue {
         self.entries.push(Entry {
             id: self.last,
             title: job.title.clone(),
+            holds: job.holds.clone(),
             state: State::Waiting,
             changes: job.changes,
             can_stop: job.can_stop,
@@ -303,9 +320,11 @@ impl Queue {
         }
     }
 
-    /// Stops what can be stopped and starts nothing more.
+    /// Stops the downloads. Changes of files that wait are still made: the user
+    /// was told that they will be.
     pub fn stop_all(&mut self) {
-        let ids: Vec<u64> = self.entries.iter().map(|e| e.id).collect();
+        let downloads = self.entries.iter().filter(|e| e.can_stop);
+        let ids: Vec<u64> = downloads.map(|e| e.id).collect();
         for id in ids {
             self.stop(id);
         }

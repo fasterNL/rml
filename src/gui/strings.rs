@@ -110,7 +110,7 @@ pub const QUITTING_TEXT: &str = "Waiting for what still runs to end.";
 
 pub fn quit_text(names: &[String]) -> String {
     format!(
-        "Still running: {}. Closing the window stops it; a change of files is finished first.",
+        "Still running: {}. Closing the window stops games and downloads; changes of files are finished first.",
         names.join(", ")
     )
 }
@@ -193,6 +193,7 @@ pub const SNAPSHOTS: &str = "Snapshots…";
 pub const DELETE: &str = "Delete…";
 pub const DELETE_INSTANCE: &str = "Delete instance";
 pub const DELETE_TEXT: &str = "Its worlds, mods, screenshots, snapshots and backups are deleted for good, and its menu entry is removed.";
+pub const PLAY_HELD: &str = "It is about to be changed or deleted. See the running tasks.";
 pub const DELETE_RUNNING: &str = "It is running. End the game before you delete it.";
 pub const IS_PACK: &str = " · modpack";
 pub const COLUMN_NAME: &str = "Name";

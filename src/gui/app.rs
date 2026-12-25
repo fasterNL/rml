@@ -330,6 +330,10 @@ impl App {
         if self.quitting {
             return Task::none();
         }
+        if self.env.tasks.holds(&key) {
+            self.toast(Toast::new(Kind::Warning, strings::PLAY_HELD));
+            return Task::none();
+        }
         if !self.env.games.is_active(&key) {
             self.env.now = Instant::now();
             if let Some(job) = preparation(&spec, self.env.instances()) {
@@ -367,6 +371,11 @@ impl App {
             return Task::none();
         };
         let (title, state) = (entry.title.clone(), entry.state.clone());
+        // The page of the game that was prepared tells it better
+        let told = {
+            let mut shown = self.env.games.active();
+            shown.any(|g| g.state == GameState::Preparing(id) && self.is_shown(&g.spec.key))
+        };
         let mut tasks = vec![];
         if !self.quitting {
             for key in self.env.games.prepared(id, &state) {
@@ -379,8 +388,7 @@ impl App {
             TaskState::Done(text) if !text.is_empty() => {
                 self.toast(Toast::new(Kind::Success, text));
             }
-            // The page of a game tells it better
-            TaskState::Failed(text) if !matches!(self.route, Route::Game(_)) => {
+            TaskState::Failed(text) if !told => {
                 self.toast(Toast::new(Kind::Error, strings::task_failed(&title, &text)));
             }
             _ => {}

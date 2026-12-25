@@ -120,6 +120,42 @@ async fn a_stopped_download_ends_and_the_next_starts() {
     assert_eq!(queue.entries().count(), 0);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn closing_stops_downloads_and_keeps_waiting_changes() {
+    let mut queue = Queue::default();
+    let forever = |_| std::future::pending();
+    let running = queue.add(Job::online("a", Changed::Library, forever));
+    let change = queue.add(Job::files("b", Changed::Library, || Ok("made".into())));
+    let download = queue.add(Job::online("c", Changed::Library, forever));
+    let mut stream = iced_runtime::task::into_stream(queue.next()).unwrap();
+    queue.stop_all();
+    let Some(iced_runtime::Action::Output(ended)) = stream.next().await else {
+        panic!("the job did not end");
+    };
+    queue.ended(ended);
+    assert_eq!(queue.get(running).unwrap().state, State::Stopped);
+    assert_eq!(queue.get(download).unwrap().state, State::Stopped);
+    assert_eq!(queue.get(change).unwrap().state, State::Waiting);
+    assert!(iced_runtime::task::into_stream(queue.next()).is_some());
+    assert_eq!(queue.get(change).unwrap().state, State::Running);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_game_is_not_started_while_its_deletion_waits() {
+    let mut bench = Bench::new("{}");
+    write_instance(&bench, "Zebra");
+    bench.page(LibraryMessage::Reload).await;
+    let row = bench.app.pages.library().row("Zebra");
+    let key = "instance Zebra".to_string();
+    let job = Job::files("delete", Changed::Library, || Ok(String::new())).holds(key.clone());
+    let id = bench.app.env.tasks.add(job);
+    bench.page(LibraryMessage::Play(row, true)).await;
+    assert!(!bench.app.env.games.is_active(&key));
+    assert_eq!(bench.app.toasts[0].toast.kind, Kind::Warning);
+    bench.app.env.tasks.stop(id);
+    assert!(!bench.app.env.tasks.holds(&key));
+}
+
 /// Drives the application until `done`, as its window would.
 #[cfg(unix)]
 async fn until(

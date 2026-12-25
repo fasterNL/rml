@@ -186,10 +186,42 @@ pub async fn terminate(child: &mut tokio::process::Child) {
     }
 }
 
+/// Ends the `rml run` that runs the game. The window of the game is closed as with
+/// its button, so that the world is saved; what does not end is killed with all it
+/// started, or Java would go on without us.
 #[cfg(not(unix))]
 pub async fn terminate(child: &mut tokio::process::Child) {
-    let _ = child.start_kill();
-    let _ = tokio::time::timeout(Duration::from_secs(1), child.wait()).await;
+    let Some(pid) = child.id() else {
+        return;
+    };
+    taskkill(pid, false).await;
+    if tokio::time::timeout(Duration::from_secs(10), child.wait())
+        .await
+        .is_err()
+    {
+        taskkill(pid, true).await;
+        let _ = child.start_kill();
+        let _ = tokio::time::timeout(Duration::from_secs(1), child.wait()).await;
+    }
+}
+
+/// Asks or kills a process and all that it started.
+#[cfg(not(unix))]
+async fn taskkill(pid: u32, force: bool) {
+    /// `CREATE_NO_WINDOW`: no console flashes up
+    const NO_WINDOW: u32 = 0x0800_0000;
+    let mut command = tokio::process::Command::new("taskkill");
+    command.args(["/T", "/PID", &pid.to_string()]);
+    if force {
+        command.arg("/F");
+    }
+    command
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    #[cfg(windows)]
+    command.creation_flags(NO_WINDOW);
+    let _ = tokio::time::timeout(Duration::from_secs(5), command.status()).await;
 }
 
 #[cfg(all(test, target_os = "linux"))]
