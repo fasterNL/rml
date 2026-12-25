@@ -151,3 +151,19 @@ Increase the maximum number of parallel library and asset downloads:
 Install only libraries and assets with custom download limits:
 
     rml versions install 26.2 --ilibs --iassets --alibs 300 --aassets 500
+
+## info
+
+```sh
+rml versions info <VERSION> [-j]
+```
+
+Says whether the version is installed and which Java major it needs, read from its JSON here, else from Mojang. In `rml tui` it is `J` on Versions.
+
+## remove
+
+```sh
+rml versions remove <VERSION> [-y] [-j]
+```
+
+Removes an installed version and the mod loaders installed for it, after a question that names the instances using it. Without a terminal pass `-y`. Libraries and assets are shared: [`rml clean`](clean.md) removes what nothing needs. In `rml tui` it is `d` on Versions.

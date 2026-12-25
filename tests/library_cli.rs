@@ -146,3 +146,26 @@ fn preview_of_an_import_writes_nothing() {
     home.run(&["instance", "import", "prism", "-j"], 2);
     assert_eq!(home.out(&["instance", "list", "-j"], 0).trim(), "[]");
 }
+
+#[test]
+fn versions_remove_and_info_of_an_installed_one() {
+    let home = Home::new();
+    home.write(
+        "versions/old/old.json",
+        r#"{"javaVersion":{"majorVersion":17}}"#,
+    );
+    home.run(&["instance", "create", "fun", "--version", "old"], 0);
+    let info = home.out(&["versions", "info", "old", "-d", "versions", "-j"], 0);
+    let info: serde_json::Value = serde_json::from_str(&info).unwrap();
+    assert_eq!(info["java"], 17, "{info}");
+    // Not a terminal: nothing can be asked
+    home.run(&["versions", "remove", "old", "-d", "versions"], 1);
+    assert!(home.path("versions/old").is_dir());
+    let removed = home.out(
+        &["versions", "remove", "old", "-d", "versions", "-y", "-j"],
+        0,
+    );
+    let removed: serde_json::Value = serde_json::from_str(&removed).unwrap();
+    assert_eq!(removed["used_by"][0], "fun", "{removed}");
+    assert!(!home.path("versions/old").exists());
+}

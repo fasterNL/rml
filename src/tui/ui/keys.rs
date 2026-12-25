@@ -75,6 +75,7 @@ fn screen_keys(screen: Screen) -> Keys {
             ("i, Enter", "install"),
             ("n", "new instance of the version"),
             ("v / V", "verify / verify and repair"),
+            ("J", "the Java a Minecraft version needs"),
             ("d", "remove"),
             ("R", "reload"),
         ],

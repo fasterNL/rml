@@ -410,6 +410,13 @@ impl Ui<'_> {
                     facts.push(("Type", v.kind.clone()));
                     facts.push(("Released", v.date.clone()));
                     facts.push(("Loaders", v.loaders.join(", ")));
+                    let java = match versions.needed.get(&v.id) {
+                        None => "J shows which".into(),
+                        Some(None) => "reading…".into(),
+                        Some(Some(Ok(major))) => major.to_string(),
+                        Some(Some(Err(e))) => e.clone(),
+                    };
+                    facts.push(("Java", java));
                     hint.push("Playing an instance installs what it needs by itself.");
                 }
             }

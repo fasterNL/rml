@@ -393,6 +393,12 @@ impl Tasks {
             }
             Effect::LoadJava(n) => self.read(move |r| Reply::Java(n, r), versions::java),
             Effect::RemoveVersion(id) => self.job(move || versions::remove(&id)),
+            Effect::LoadJavaNeeded(id) => {
+                let version = id.clone();
+                self.online(move |r| Reply::JavaNeeded(id.clone(), r), async move {
+                    versions::java_needed(&version).await
+                });
+            }
             Effect::LoadAccounts(n) => {
                 self.read(move |r| Reply::Accounts(n, r), accounts::accounts)
             }

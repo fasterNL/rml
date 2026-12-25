@@ -123,6 +123,8 @@ pub async fn handle_cli() -> bool {
                 VersionsCommands::Install(args) => {
                     commands::versions::install::handle(args).await;
                 }
+                VersionsCommands::Info(args) => commands::versions::info::handle(args).await,
+                VersionsCommands::Remove(args) => commands::versions::remove::handle(args),
             },
             Commands::Run(args) => {
                 commands::run::handler(args).await;

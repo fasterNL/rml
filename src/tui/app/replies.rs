@@ -280,6 +280,9 @@ impl App {
                 self.console.outcome = Some(outcome);
                 return self.reload();
             }
+            Reply::JavaNeeded(id, java) => {
+                self.versions.needed.insert(id, Some(java));
+            }
             Reply::Progress(text) => {
                 if self.job.is_some() {
                     self.info(text);

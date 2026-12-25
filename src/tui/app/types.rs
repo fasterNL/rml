@@ -771,6 +771,8 @@ pub enum Effect {
     LoadLoaders(u64, &'static str, String, bool),
     LoadJava(u64),
     RemoveVersion(String),
+    /// The Java a Minecraft version needs.
+    LoadJavaNeeded(String),
     LoadAccounts(u64),
     /// With `true` the site is not asked.
     LoadSite(u64, bool),
@@ -823,6 +825,8 @@ pub enum Reply {
     Versions(u64, Outcome<(Vec<VersionRow>, Option<String>)>),
     Loaders(u64, Outcome<Vec<LoaderRow>>),
     Java(u64, Outcome<Vec<JavaRow>>),
+    /// The version and its Java major.
+    JavaNeeded(String, Outcome<u32>),
     Accounts(u64, Outcome<Vec<AccountRow>>),
     /// Nothing without a login.
     Site(u64, Outcome<Option<SiteRow>>),
