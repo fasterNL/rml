@@ -546,6 +546,8 @@ pub struct PlanView {
     pub page: Page,
     pub empty: bool,
     pub blocked: bool,
+    /// It was made for a server of one's own, not for an instance.
+    pub server: bool,
     /// Absent only in tests.
     pub plan: Option<Arc<UpgradePlan>>,
 }

@@ -1,15 +1,21 @@
-//! `rml resman <mods|resourcepacks|shaders> upgrade`.
+//! `rml resman <mods|resourcepacks|shaders|plugins> upgrade`.
 
+#[cfg(feature = "instances")]
 use std::io::IsTerminal;
 
 use clap::{Args, ValueEnum};
+#[cfg(feature = "instances")]
 use clap_complete::engine::ArgValueCompleter;
+#[cfg(feature = "instances")]
 use musutils::types::Status;
-use rmlib::extra::instances::{UpgradeEvent, UpgradeKind, UpgradeOptions, UpgradePlan};
+#[cfg(feature = "instances")]
+use rmlib::extra::instances::{UpgradeEvent, UpgradeKind, UpgradeOptions};
 use rmlib::extra::modrinth::VersionType;
-use serde_json::json;
 
+#[cfg(feature = "instances")]
 use crate::cli::commands::instance::snapshot::{confirm, report};
+#[cfg(feature = "instances")]
+use crate::cli::commands::plan::{lines, to_json};
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
 pub enum Channel {
@@ -18,18 +24,18 @@ pub enum Channel {
     Alpha,
 }
 
+impl From<Channel> for VersionType {
+    fn from(channel: Channel) -> Self {
+        match channel {
+            Channel::Release => Self::Release,
+            Channel::Beta => Self::Beta,
+            Channel::Alpha => Self::Alpha,
+        }
+    }
+}
+
 #[derive(Args, Debug, Clone)]
-pub struct UpgradeArgs {
-    #[arg(add = ArgValueCompleter::new(crate::cli::completion::instance_names))]
-    pub instance: String,
-
-    #[arg(
-        value_name = "FILE",
-        required_unless_present_any = ["all", "check"],
-        help = "Names of the files to upgrade, without their folder"
-    )]
-    pub files: Vec<String>,
-
+pub struct UpgradeFlags {
     #[arg(long, conflicts_with = "files", help = "Upgrade every file")]
     pub all: bool,
 
@@ -57,81 +63,144 @@ pub struct UpgradeArgs {
     pub json: bool,
 }
 
-fn lines(plan: &UpgradePlan) -> Vec<String> {
-    let mut out = vec![plan.target()];
-    for m in &plan.upgrades {
-        out.push(format!(
-            "  upgrade  {} ({}) -> {} ({})",
-            m.file, m.from_version, m.new_file, m.to_version
-        ));
-    }
-    for m in &plan.added {
-        out.push(format!(
-            "  add      {} ({}), required by {}",
-            m.file, m.version, m.needed_by
-        ));
-    }
-    for file in &plan.unknown {
-        out.push(format!("  unknown  {file}, left alone"));
-    }
-    for m in &plan.skipped {
-        out.push(format!("  kept     {}: {}", m.file, m.reason));
-    }
-    for m in &plan.other_loaders {
-        out.push(format!("  left out {m}"));
-    }
-    for problem in &plan.problems {
-        out.push(format!("  problem  {problem}"));
-    }
-    out.push(format!("{} up to date", plan.up_to_date.len()));
-    out
+#[cfg(feature = "instances")]
+#[derive(Args, Debug, Clone)]
+pub struct UpgradeArgs {
+    #[arg(add = ArgValueCompleter::new(crate::cli::completion::instance_names))]
+    pub instance: String,
+
+    #[arg(
+        value_name = "FILE",
+        required_unless_present_any = ["all", "check"],
+        help = "Names of the files to upgrade, without their folder"
+    )]
+    pub files: Vec<String>,
+
+    #[command(flatten)]
+    pub flags: UpgradeFlags,
 }
 
-fn to_json(plan: &UpgradePlan, applied: bool, snapshot: Option<u64>) -> serde_json::Value {
-    json!({
-        "instance": plan.instance,
-        "game_version": plan.game_version,
-        "loader": plan.loader,
-        "upgrades": plan.upgrades.iter().map(|m| json!({
-            "file": m.file, "new_file": m.new_file, "enabled": m.enabled,
-            "project_id": m.project_id, "from": m.from_version, "to": m.to_version,
-        })).collect::<Vec<_>>(),
-        "added": plan.added.iter().map(|m| json!({
-            "file": m.file, "project_id": m.project_id, "version": m.version,
-            "needed_by": m.needed_by,
-        })).collect::<Vec<_>>(),
-        "unknown": plan.unknown,
-        "up_to_date": plan.up_to_date,
-        "kept": plan.skipped.iter()
-            .map(|m| json!({"file": m.file, "reason": m.reason}))
-            .collect::<Vec<_>>(),
-        "other_loaders": plan.other_loaders.iter().map(|m| json!({
-            "file": m.file, "project_id": m.project_id, "title": m.title, "loaders": m.loaders,
-        })).collect::<Vec<_>>(),
-        "problems": plan.problems.iter().map(ToString::to_string).collect::<Vec<_>>(),
-        "applied": applied,
-        "snapshot": snapshot,
-    })
+#[cfg(all(feature = "server", feature = "resman-mods"))]
+#[derive(Args, Debug, Clone)]
+pub struct ModsUpgradeArgs {
+    #[arg(
+        required_unless_present = "server",
+        help = "Name of the instance; with --server, a file to upgrade",
+        add = ArgValueCompleter::new(crate::cli::completion::instance_names)
+    )]
+    pub instance: Option<String>,
+
+    #[arg(
+        value_name = "FILE",
+        required_unless_present_any = ["all", "check", "server"],
+        help = "Names of the files to upgrade, without their folder"
+    )]
+    pub files: Vec<String>,
+
+    #[arg(
+        long,
+        value_name = "NAME",
+        help = "Upgrade the mods of a server of yours instead of an instance",
+        add = ArgValueCompleter::new(crate::cli::completion::own_servers)
+    )]
+    pub server: Option<String>,
+
+    #[command(flatten)]
+    pub flags: UpgradeFlags,
 }
 
+#[cfg(all(feature = "server", feature = "resman-plugins"))]
+#[derive(Args, Debug, Clone)]
+pub struct PluginsUpgradeArgs {
+    #[arg(
+        long,
+        value_name = "NAME",
+        required = true,
+        help = "A server of yours",
+        add = ArgValueCompleter::new(crate::cli::completion::own_servers)
+    )]
+    pub server: String,
+
+    #[arg(
+        value_name = "FILE",
+        required_unless_present_any = ["all", "check"],
+        help = "Names of the files to upgrade, without their folder"
+    )]
+    pub files: Vec<String>,
+
+    #[command(flatten)]
+    pub flags: UpgradeFlags,
+}
+
+#[cfg(all(feature = "server", feature = "resman-mods"))]
+pub async fn mods(args: ModsUpgradeArgs) {
+    let Some(server) = args.server else {
+        let Some(instance) = args.instance else {
+            crate::cli::fail("name an instance or pass --server")
+        };
+        let args = UpgradeArgs {
+            instance,
+            files: args.files,
+            flags: args.flags,
+        };
+        return handle(args, UpgradeKind::Mods).await;
+    };
+    // With a server every word names a file
+    let files: Vec<String> = args.instance.into_iter().chain(args.files).collect();
+    if args.flags.all && !files.is_empty() {
+        crate::cli::fail("--all cannot be used with file names");
+    }
+    if !args.flags.all && !args.flags.check && files.is_empty() {
+        crate::cli::fail("name the files to upgrade, or pass --all or --check");
+    }
+    server_upgrade(&server, "mods", files, args.flags).await;
+}
+
+#[cfg(all(feature = "server", feature = "resman-plugins"))]
+pub async fn plugins(args: PluginsUpgradeArgs) {
+    server_upgrade(&args.server, "plugins", args.files, args.flags).await;
+}
+
+#[cfg(all(
+    feature = "server",
+    any(feature = "resman-mods", feature = "resman-plugins")
+))]
+async fn server_upgrade(name: &str, kind: &str, files: Vec<String>, flags: UpgradeFlags) {
+    use crate::cli::commands::plan;
+    super::server_content(name, kind).unwrap_or_else(|e| crate::cli::fail(e));
+    let servers = plan::servers();
+    if !flags.check {
+        plan::recover(&servers, name);
+    }
+    let plan = servers
+        .plan_content_upgrade(name, &files, flags.channel.into())
+        .await
+        .unwrap_or_else(|e| plan::server_fail(e));
+    let answers = plan::Answers {
+        check: flags.check,
+        yes: flags.yes,
+        allow_incompatible: flags.allow_incompatible,
+        json: flags.json,
+    };
+    plan::apply_to_server(&servers, plan, answers).await;
+}
+
+#[cfg(feature = "instances")]
 pub async fn handle(args: UpgradeArgs, kind: UpgradeKind) {
+    let (instance, files, args) = (args.instance, args.files, args.flags);
     let instances = crate::cli::commands::instance::instances();
     let mut options = UpgradeOptions::default();
     options.kind = kind;
-    options.files = args.files;
-    options.channel = match args.channel {
-        Channel::Release => VersionType::Release,
-        Channel::Beta => VersionType::Beta,
-        Channel::Alpha => VersionType::Alpha,
-    };
+    options.files = files;
+    options.channel = args.channel.into();
     if !args.check {
         instances
-            .snapshots(&args.instance)
+            .snapshots(&instance)
             .and_then(|s| s.recover(report))
             .unwrap_or_else(|e| crate::cli::fail(e));
     }
     let plan = instances
-        .plan_upgrade(&args.instance, &options)
+        .plan_upgrade(&instance, &options)
         .await
         .unwrap_or_else(|e| crate::cli::fail(e));
 

@@ -14,19 +14,19 @@
 - [x] rml: ревью, живой запуск Fabric, Quilt и NeoForge через команды
 - [x] rml: `make check`
 - [x] PR rmlib вмёржен в `dev` ([#33](https://github.com/musdev13/rmlib/pull/33))
-- [ ] PR rml вмёржен в `dev`, ветки удалены
+- [x] PR rml вмёржен в `dev`, ветки удалены
 
 ## Этап Б. Моды и плагины (ветка `feat/server-content`)
-- [ ] rmlib: `resman-plugins` — список, сведения, включение, выключение, удаление
-- [ ] rmlib: установка с Modrinth под версию и ядро сервера, с зависимостями; клиентские моды отклоняются
-- [ ] rmlib: обновление модов и плагинов сервера с откатом при сбое
-- [ ] rmlib: сервер из `.mrpack`
-- [ ] rml: `--server` в `modrinth install`, `resman mods`, `resman plugins`; `server install`
+- [x] rmlib: `resman-plugins` — список, сведения, включение, выключение, удаление
+- [x] rmlib: установка с Modrinth под версию и ядро сервера, с зависимостями; клиентские моды отклоняются
+- [x] rmlib: обновление модов и плагинов сервера с откатом при сбое
+- [x] rmlib: сервер из `.mrpack`
+- [x] rml: `--server` в `modrinth install`, `resman mods`, `resman plugins`; `server install`
 - [ ] TUI: вкладка «Mods» или «Plugins» у сервера
 - [ ] TUI: сервер как цель на экране Modrinth
-- [ ] Живая проверка: один сервер с модом и один с плагином
-- [ ] Документация, ревью, `make check`
-- [ ] PR rmlib и rml вмёржены в `dev`, ветки удалены
+- [x] Живая проверка: один сервер с модом и один с плагином
+- [x] Документация, ревью, `make check`
+- [x] PR rmlib и rml вмёржены в `dev`, ветки удалены
 
 ## Известные ограничения
 - Бэкап работающей Folia невозможен: у неё нет `save-all`.

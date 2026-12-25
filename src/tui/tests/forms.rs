@@ -385,6 +385,7 @@ fn servers_ask_in_a_terminal_and_before_they_lose_something() {
             ("name", "my"),
             ("version_id", "1.21.1"),
             ("command", "list"),
+            ("archive", "a.mrpack"),
         ] {
             form.set(id, text);
         }
@@ -394,6 +395,7 @@ fn servers_ask_in_a_terminal_and_before_they_lose_something() {
     assert!(Form::of("server host").is_none());
     for (path, terminal, asks) in [
         ("server create", true, false),
+        ("server install", true, false),
         ("server console", true, false),
         ("server start", false, false),
         ("server stop", false, false),
@@ -566,4 +568,35 @@ fn a_server_form_sends_only_another_core_or_build() {
     form.set("core_version", "132");
     assert_eq!(words(&form), ["server", "edit", "--core-version=132", "my"]);
     assert!(form.confirm().is_some());
+}
+
+#[cfg(feature = "server")]
+#[test]
+fn installing_into_a_server_asks_and_takes_its_name() {
+    let context = Context {
+        content_server: Some(("my".into(), "mods")),
+        instance: Some("fun".into()),
+        game_dir: Some("/games/fun".into()),
+        version: Some("1.21.1".into()),
+        ..Context::default()
+    };
+    for path in [
+        "modrinth install",
+        "resman mods upgrade",
+        "resman mods list",
+    ] {
+        let mut form = Form::of(path).unwrap();
+        form.prefill(&context);
+        assert_eq!(form.value("server").as_deref(), Some("my"), "{path}");
+        for id in ["game_path", "minecraft_version", "instance"] {
+            assert_eq!(form.value(id), None, "{path} {id}");
+        }
+    }
+    let mut install = Form::of("modrinth install").unwrap();
+    install.set("targets", "lithium");
+    assert!(install.confirm().is_none());
+    assert!(!install.flag("yes"));
+    install.set("server", "my");
+    assert!(install.confirm().is_some());
+    assert!(install.build().unwrap().args.contains(&"--yes".into()));
 }

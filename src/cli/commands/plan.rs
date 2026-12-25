@@ -1,0 +1,166 @@
+//! An upgrade or installation as it is shown, and applied to a server.
+
+use rmlib::extra::instances::UpgradePlan;
+use serde_json::json;
+
+pub fn lines(plan: &UpgradePlan) -> Vec<String> {
+    let mut out = vec![plan.target()];
+    for m in &plan.upgrades {
+        out.push(format!(
+            "  upgrade  {} ({}) -> {} ({})",
+            m.file, m.from_version, m.new_file, m.to_version
+        ));
+    }
+    for m in &plan.added {
+        let by = if m.needed_by.is_empty() {
+            String::new()
+        } else {
+            format!(", required by {}", m.needed_by)
+        };
+        out.push(format!("  add      {} ({}){by}", m.file, m.version));
+    }
+    for file in &plan.unknown {
+        out.push(format!("  unknown  {file}, left alone"));
+    }
+    for m in &plan.skipped {
+        out.push(format!("  kept     {}: {}", m.file, m.reason));
+    }
+    for m in &plan.other_loaders {
+        out.push(format!("  left out {m}"));
+    }
+    for problem in &plan.problems {
+        out.push(format!("  problem  {problem}"));
+    }
+    out.push(format!("{} up to date", plan.up_to_date.len()));
+    out
+}
+
+pub fn to_json(plan: &UpgradePlan, applied: bool, snapshot: Option<u64>) -> serde_json::Value {
+    json!({
+        "instance": plan.instance,
+        "game_version": plan.game_version,
+        "loader": plan.loader,
+        "upgrades": plan.upgrades.iter().map(|m| json!({
+            "file": m.file, "new_file": m.new_file, "enabled": m.enabled,
+            "project_id": m.project_id, "from": m.from_version, "to": m.to_version,
+        })).collect::<Vec<_>>(),
+        "added": plan.added.iter().map(|m| json!({
+            "file": m.file, "project_id": m.project_id, "version": m.version,
+            "needed_by": m.needed_by,
+        })).collect::<Vec<_>>(),
+        "unknown": plan.unknown,
+        "up_to_date": plan.up_to_date,
+        "kept": plan.skipped.iter()
+            .map(|m| json!({"file": m.file, "reason": m.reason}))
+            .collect::<Vec<_>>(),
+        "other_loaders": plan.other_loaders.iter().map(|m| json!({
+            "file": m.file, "project_id": m.project_id, "title": m.title, "loaders": m.loaders,
+        })).collect::<Vec<_>>(),
+        "problems": plan.problems.iter().map(ToString::to_string).collect::<Vec<_>>(),
+        "applied": applied,
+        "snapshot": snapshot,
+    })
+}
+
+#[cfg(feature = "server")]
+pub use server::{Answers, apply_to_server, recover, server_fail, servers};
+
+#[cfg(feature = "server")]
+mod server {
+    use std::io::IsTerminal;
+
+    use musutils::types::Status;
+    use rmlib::extra::instances::{UpgradeEvent, UpgradePlan};
+    use rmlib::extra::server::{ServerError, Servers};
+
+    use super::{lines, to_json};
+    use crate::cli::commands::instance::snapshot::confirm;
+
+    /// What the command line says about going on.
+    pub struct Answers {
+        pub check: bool,
+        pub yes: bool,
+        pub allow_incompatible: bool,
+        pub json: bool,
+    }
+
+    pub fn servers() -> Servers {
+        Servers::load().unwrap_or_else(|e| crate::cli::fail(e))
+    }
+
+    /// Finishes a change that was interrupted.
+    pub fn recover(servers: &Servers, name: &str) {
+        servers
+            .recover_content(name)
+            .unwrap_or_else(|e| server_fail(e));
+    }
+
+    pub fn server_fail(error: ServerError) -> ! {
+        match error {
+            ServerError::AlreadyRunning(name) => crate::cli::fail(format!(
+                "server '{name}' is running: stop it first with `rml server stop {name}`"
+            )),
+            e => {
+                // It can hold what a file or the network said
+                let text = e.to_string();
+                let text: Vec<String> = text.lines().map(crate::cli::text::sanitize).collect();
+                let mut text = text.join("\n");
+                if let ServerError::NoContent(name) = &e {
+                    text = format!("{text}\nrun `rml server edit {name} --core <CORE>`");
+                }
+                crate::cli::fail(text)
+            }
+        }
+    }
+
+    /// Shows the plan, asks and applies it, like an upgrade of an instance.
+    pub async fn apply_to_server(servers: &Servers, plan: UpgradePlan, answers: Answers) {
+        let stops = answers.check
+            || plan.is_empty()
+            || (!plan.problems.is_empty() && !answers.allow_incompatible);
+        if !answers.json {
+            println!("{}", lines(&plan).join("\n"));
+        } else if stops {
+            println!("{}", to_json(&plan, false, None));
+        } else if !answers.yes {
+            // Standard output is for the JSON result; the question needs the plan
+            eprintln!("{}", lines(&plan).join("\n"));
+        }
+        if answers.check || plan.is_empty() {
+            return;
+        }
+        if stops {
+            crate::cli::fail("blocked by the problems above; --allow-incompatible overrides");
+        }
+        confirm("Apply these changes?", answers.yes);
+
+        let show_progress = std::io::stderr().is_terminal();
+        let result = servers
+            .apply_content(&plan, answers.allow_incompatible, |event| {
+                if let UpgradeEvent::Downloading { file, done, total } = event
+                    && show_progress
+                {
+                    eprintln!(
+                        "{}: downloading {}/{total}: {file}",
+                        Status::Task.for_stderr(),
+                        done + 1
+                    )
+                }
+            })
+            .await;
+        match result {
+            Ok(_) if answers.json => println!("{}", to_json(&plan, true, None)),
+            Ok(done) => println!(
+                "{}: upgraded {}, added {}; a server started before needs `rml server restart {}`{}",
+                Status::Ok.as_colored_str(),
+                done.upgraded,
+                done.added,
+                plan.instance,
+                done.replaced
+                    .map(|dir| format!("; the replaced files are in {}", dir.display()))
+                    .unwrap_or_default()
+            ),
+            Err(e) => server_fail(e),
+        }
+    }
+}

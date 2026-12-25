@@ -1,7 +1,10 @@
 //! Your own servers: the list, the console of the selected one, who is online
 //! and its settings.
 
+use std::sync::Arc;
+
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
+use rmlib::extra::instances::UpgradePlan;
 use rmlib::extra::server::{
     DEFAULT_RAM, EULA_URL, PlayerAction, PlayerList, ServerCore, ServerState, is_secret_property,
 };
@@ -10,6 +13,7 @@ use super::super::images::Source;
 use super::super::input::Input;
 use super::super::text::sanitize;
 use super::list::moved;
+use super::modrinth::ServerTarget;
 use super::*;
 
 /// How many lines of a console are kept.
@@ -24,6 +28,7 @@ const SELDOM: u8 = 15;
 #[derive(Debug, Clone, Default)]
 pub struct HostRow {
     pub name: String,
+    pub dir: PathBuf,
     pub version: String,
     pub state: ServerState,
     pub players: Vec<String>,
@@ -295,23 +300,42 @@ pub enum HostTab {
     Console,
     Players,
     Settings,
+    /// The mods or plugins, of a server whose core loads any.
+    Content,
     World,
 }
 
-impl HostTab {
-    pub const ALL: [HostTab; 4] = [Self::Console, Self::Players, Self::Settings, Self::World];
+/// `mods` or `plugins`, if the interface can show what the core loads.
+pub fn content_of_core(core: ServerCore) -> Option<&'static str> {
+    core.content_dir()
+        .filter(|dir| *dir == "mods" || cfg!(feature = "resman-plugins"))
+}
 
-    pub fn title(self) -> &'static str {
+impl HostTab {
+    pub const ALL: [HostTab; 5] = [
+        Self::Console,
+        Self::Players,
+        Self::Settings,
+        Self::Content,
+        Self::World,
+    ];
+
+    /// Those of a server with this core.
+    pub fn of(core: ServerCore) -> Vec<HostTab> {
+        let has = content_of_core(core).is_some();
+        let all = Self::ALL.into_iter();
+        all.filter(|t| *t != Self::Content || has).collect()
+    }
+
+    pub fn title(self, core: ServerCore) -> &'static str {
         match self {
+            Self::Content if content_of_core(core) == Some("plugins") => "Plugins",
+            Self::Content => "Mods",
             Self::Console => "Console",
             Self::Players => "Players",
             Self::Settings => "Settings",
             Self::World => "World",
         }
-    }
-
-    fn at(self) -> usize {
-        Self::ALL.iter().position(|t| *t == self).unwrap_or(0)
     }
 }
 
@@ -388,6 +412,16 @@ pub enum HostEffect {
     CheckVersion(String, String),
     /// Enable or disable a data pack; `None` deletes it.
     Datapack(String, String, Option<bool>),
+    /// The mods or plugins.
+    Content(String),
+    ToggleContent(String, PathBuf),
+    RemoveContent(String, PathBuf),
+    PlanUpgrade(u64, String),
+    /// Server and projects, each in its newest release.
+    PlanInstalls(u64, String, Vec<String>),
+    /// Server, project and version.
+    PlanInstall(u64, String, String, String),
+    Apply(Arc<UpgradePlan>),
 }
 
 #[derive(Debug)]
@@ -406,6 +440,7 @@ pub enum HostReply {
     Done(String, HostAction, Result<(), Vec<String>>),
     Log(String, Outcome<Vec<String>>),
     World(String, Outcome<Vec<WorldRow>>),
+    Content(String, Outcome<Vec<ContentRow>>),
     Version(String, String, Outcome<bool>),
     Icons(String, Outcome<Vec<String>>),
     /// For this version, with whether each is stable.
@@ -433,6 +468,7 @@ pub struct Hosting {
     pub settings: List<PropRow>,
     pub players: List<PlayerRow>,
     pub world: List<WorldRow>,
+    pub content: List<ContentRow>,
     /// What is being done with which server.
     pub pending: Vec<(String, HostAction)>,
     /// A server to select once it is listed.
@@ -519,7 +555,13 @@ impl App {
         let rows = self.server().map(settings_of).unwrap_or_default();
         let players = self.server().map(players_of).unwrap_or_default();
         let name = self.server().map(|r| r.name.clone()).unwrap_or_default();
+        let core = self.server().map(|r| r.core);
         let hosting = &mut self.hosting;
+        // The next server may load nothing
+        if hosting.tab == HostTab::Content && core.and_then(content_of_core).is_none() {
+            hosting.tab = HostTab::Settings;
+            hosting.focus = false;
+        }
         if hosting.console_of != name {
             hosting.console_of = name;
             hosting.console = Logs::default();
@@ -531,8 +573,10 @@ impl App {
             hosting.players = List::default();
             hosting.players.set(players);
             hosting.world = List::default();
+            hosting.content = List::default();
             let mut effects = self.read_console();
             effects.extend(self.read_world());
+            effects.extend(self.read_content());
             return effects;
         }
         hosting.settings.set(rows);
@@ -550,6 +594,76 @@ impl App {
         vec![Effect::Host(HostEffect::World(
             self.hosting.console_of.clone(),
         ))]
+    }
+
+    /// The mods or plugins, while they are looked at.
+    pub(super) fn read_content(&mut self) -> Vec<Effect> {
+        let watched = self.screen == Screen::Hosting && self.hosting.tab == HostTab::Content;
+        if !watched || self.hosting.console_of.is_empty() {
+            return Vec::new();
+        }
+        self.hosting.content.loading = self.hosting.content.total() == 0;
+        vec![Effect::Host(HostEffect::Content(
+            self.hosting.console_of.clone(),
+        ))]
+    }
+
+    /// Searches Modrinth for what this server loads.
+    fn search_for_server(&mut self) -> Vec<Effect> {
+        let Some(row) = self.server() else {
+            return Vec::new();
+        };
+        let Some(server) = ServerTarget::of(row) else {
+            return Vec::new();
+        };
+        let kind = server.kind();
+        self.search.server = Some(server);
+        self.search.set_kind(kind);
+        self.show(Screen::Modrinth)
+    }
+
+    fn upgrade_server(&mut self, name: String) -> Vec<Effect> {
+        if self.offline {
+            self.error("this is an offline session (--offline)");
+            return Vec::new();
+        }
+        self.fetch("checking for upgrades", |n| {
+            Effect::Host(HostEffect::PlanUpgrade(n, name))
+        })
+    }
+
+    /// The keys inside the mods or plugins; `None` if the key is not one of them.
+    fn server_content_key(&mut self, code: KeyCode) -> Option<Vec<Effect>> {
+        let page = self.page();
+        let rows = &mut self.hosting.content;
+        if let Some(to) = moved(code, rows.selected, page, rows.len()) {
+            rows.select(to);
+            return Some(Vec::new());
+        }
+        let row = rows.current().cloned();
+        let server = self.hosting.console_of.clone();
+        let effects = match (code, row) {
+            (KeyCode::Esc, _) => {
+                self.hosting.focus = false;
+                Vec::new()
+            }
+            (KeyCode::Char(' '), Some(row)) => {
+                let verb = if row.enabled { "disabling" } else { "enabling" };
+                let what = format!("{verb} {}", row.file);
+                let toggle = Effect::Host(HostEffect::ToggleContent(server, row.path));
+                self.start_job(what, toggle)
+            }
+            (KeyCode::Char('d'), Some(row)) => {
+                let lines = vec![format!("Delete {} from '{server}' for good?", row.file)];
+                let delete = Effect::Host(HostEffect::RemoveContent(server, row.path));
+                self.confirm("Remove file", lines, delete);
+                Vec::new()
+            }
+            // Not the restart and delete of the server while inside the list
+            (KeyCode::Char('r' | 'd' | ' ') | KeyCode::Enter, _) => Vec::new(),
+            _ => return None,
+        };
+        Some(effects)
     }
 
     /// Asks `rml server` for this, in a process that goes on without us.
@@ -645,13 +759,35 @@ impl App {
         let Some(row) = self.server() else {
             return;
         };
-        let (name, active) = (row.name.clone(), row.active());
+        let (name, active, row_core) = (row.name.clone(), row.active(), row.core);
         let mut items = vec![
             ("Edit settings", Act::Form("server edit", Vec::new())),
             ("Back up the world", Act::Host(HostMenu::Backup)),
             ("Open the log", Act::Host(HostMenu::Log)),
             ("Send a command", Act::Form("server send", Vec::new())),
         ];
+        if self.hosting.tab == HostTab::Content {
+            let server = vec![("server", name.clone())];
+            match content_of_core(row_core) {
+                Some("plugins") => items.extend([
+                    (
+                        "Upgrade with options",
+                        Act::Form("resman plugins upgrade", server.clone()),
+                    ),
+                    (
+                        "All facts of a plugin",
+                        Act::Form("resman plugins info", server),
+                    ),
+                ]),
+                _ => items.extend([
+                    (
+                        "Upgrade with options",
+                        Act::Form("resman mods upgrade", server.clone()),
+                    ),
+                    ("All facts of a mod", Act::Form("resman mods info", server)),
+                ]),
+            }
+        }
         if active {
             items.push(("End by force", Act::Host(HostMenu::Kill)));
         }
@@ -1169,6 +1305,11 @@ impl App {
                         return effects;
                     }
                 }
+                HostTab::Content => {
+                    if let Some(effects) = self.server_content_key(code) {
+                        return effects;
+                    }
+                }
             }
         }
         if tab == HostTab::Console && self.scroll_console(code) {
@@ -1179,21 +1320,25 @@ impl App {
             list.select(to);
             return self.select_server();
         }
-        let count = HostTab::ALL.len();
+        let tabs = HostTab::of(self.server().map(|r| r.core).unwrap_or_default());
+        let count = tabs.len();
         match code {
             KeyCode::Left | KeyCode::Right | KeyCode::Char('h' | 'l' | '[' | ']') => {
                 let back = matches!(code, KeyCode::Left | KeyCode::Char('h' | '['));
                 let step = if back { count - 1 } else { 1 };
-                self.hosting.tab = HostTab::ALL[(tab.at() + step) % count];
+                let at = tabs.iter().position(|t| *t == tab).unwrap_or(0);
+                self.hosting.tab = tabs[(at + step) % count];
                 self.hosting.focus = false;
                 let mut effects = self.read_console();
                 effects.extend(self.read_world());
+                effects.extend(self.read_content());
                 return effects;
             }
             KeyCode::Char('n') => return self.open_form("server create", &[]),
             KeyCode::Char('R') => {
                 let mut effects = self.list_servers();
                 effects.extend(self.read_world());
+                effects.extend(self.read_content());
                 return effects;
             }
             _ => {}
@@ -1204,7 +1349,7 @@ impl App {
         if row.broken.is_some()
             && matches!(
                 code,
-                KeyCode::Char('s' | 'r' | 'p' | 'm' | 'a' | 'b') | KeyCode::Enter
+                KeyCode::Char('s' | 'r' | 'p' | 'm' | 'a' | 'b' | 'u') | KeyCode::Enter
             )
         {
             self.error(format!("{} cannot be read", row.name));
@@ -1231,6 +1376,8 @@ impl App {
                 return self.open_form("server datapack add", &[]);
             }
             KeyCode::Char('b') if tab == HostTab::World => return self.back_up(&row.name),
+            KeyCode::Char('a') if tab == HostTab::Content => return self.search_for_server(),
+            KeyCode::Char('u') if tab == HostTab::Content => return self.upgrade_server(row.name),
             KeyCode::Char('/') if tab == HostTab::Console => {
                 self.hosting.console.editing = true;
                 self.hosting.console.query.clear();
@@ -1244,6 +1391,9 @@ impl App {
                 HostTab::Settings => self.hosting.focus = true,
                 HostTab::Players => self.hosting.focus = !self.hosting.players.is_empty(),
                 HostTab::World => self.hosting.focus = !self.hosting.world.is_empty(),
+                HostTab::Content if !self.hosting.content.is_empty() => self.hosting.focus = true,
+                HostTab::Content if self.hosting.content.loading => {}
+                HostTab::Content => return self.search_for_server(),
             },
             code => return self.other_key(code),
         }
@@ -1285,6 +1435,18 @@ impl App {
                     match result {
                         Ok(rows) => self.hosting.world.set(rows),
                         Err(e) => self.hosting.world.fail(e),
+                    }
+                }
+            }
+            HostReply::Content(name, result) => {
+                if name == self.hosting.console_of {
+                    self.hosting.content.loading = false;
+                    match result {
+                        Ok(rows) => self.hosting.content.set(rows),
+                        Err(e) => self.hosting.content.fail(e),
+                    }
+                    if self.hosting.content.is_empty() && self.hosting.tab == HostTab::Content {
+                        self.hosting.focus = false;
                     }
                 }
             }

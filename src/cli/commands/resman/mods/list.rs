@@ -133,6 +133,10 @@ pub(crate) fn resolve_dir(common: &ModsCommonArgs) -> Result<PathBuf, String> {
             .map(|p| p.to_path_buf())
             .ok_or_else(|| "file has no parent directory".to_string());
     }
+    #[cfg(feature = "server")]
+    if let Some(server) = &common.server {
+        return super::super::server_content(server, "mods");
+    }
     Ok(super::super::game_directory(common.game_path.as_deref())?.join("mods"))
 }
 

@@ -61,11 +61,32 @@ A core is what runs the server besides Mojang's, with mods or plugins:
 | `fabric`, `quilt`, `neoforge` | mods | `mods/` |
 | `paper`, `purpur`, `folia` | plugins | `plugins/` |
 
-Without `--core`, the server is `vanilla`, which has neither. `rml` does not download mods or plugins yet: put the files into the directory by hand. Quilt loads most Fabric mods.
+Without `--core`, the server is `vanilla`, which has neither. See [mods and plugins](#mods-and-plugins). Quilt loads most Fabric mods.
 
 Folia runs plugins made for it only: most plugins do not support it. It can only be backed up while the server is stopped.
 
 Without `--core-version` the newest stable build of the core is installed. If the core has no stable build for the Minecraft version, the newest build is installed, with a warning.
+
+## mods and plugins
+
+```sh
+rml modrinth install luckperms --server my
+rml resman plugins list --server my
+rml resman plugins upgrade --server my --all
+rml resman mods disable lithium --server other
+```
+
+`modrinth install --server` takes the version for the Minecraft version and core of the server, adds the dependencies it requires, shows the plan and asks (`--yes` does not). What Modrinth marks as only for clients is refused. The [plugins](resman/plugins.md) and [mods](resman/mods.md) of a server are managed with `--server <NAME>` in place of a directory.
+
+Installing and upgrading need a stopped server. If something fails, the files are put back as they were; the ones an upgrade replaced are kept in `rml-host/replaced/` until the next one. Files that you put into the directory by hand work too.
+
+## install
+
+```sh
+rml server install <FILE.mrpack> [--name NAME] [--accept-eula]
+```
+
+Creates a server from a Modrinth modpack: its Minecraft version and loader, the files that are not only for clients, and its settings. The server is named after the pack without `--name`. The address, the port and `online-mode` are those of a new server, whatever the pack says, and RCON is off. If something fails, no server is left.
 
 ## start, stop, restart
 
@@ -217,6 +238,7 @@ The screen `Hosting` (`9`, or `rml tui hosting`) lists your servers with their v
 | Console | The output of the running server and a line for commands. Of a stopped one, the end of the last log and how it ended |
 | Players | Who is online, the whitelist, operators and bans |
 | Settings | Address, port, memory, version, the `Core` and `Core build` lines, the other settings, the `Icon` line, then every other line of `server.properties`. `Enter` twice edits one; empty puts the default of the first ones back. `Enter` on `Core` lists the cores, on `Core build` the builds of the core. The `Icon` line: `Enter` opens the list of icons, and `default (none chosen)` removes the choice. Passwords are hidden, also while typed. Another version, core or build is asked about first. A running server uses a change after a restart |
+| Mods or Plugins | Those of a server whose core loads them, with version and state |
 | World | Backups of the world and data packs |
 
 | Key | Action |
@@ -234,6 +256,7 @@ The screen `Hosting` (`9`, or `rml tui hosting`) lists your servers with their v
 | `Enter` on a player | What can be done; a ban and operator rights are asked about |
 | `Enter`, `r` on a backup | Restore it, after a question. Inside the list `r` does not restart |
 | `Space`, `d` on a data pack | Enable or disable it; delete it, after a question |
+| `a`, `Space`, `d`, `u` on mods or plugins | Search Modrinth for this server; enable or disable; delete, after a question; upgrade all, with the plan shown first |
 | `Up`/`Down` | On the command line: earlier commands |
 | `PgUp`, `PgDn`, `Home`, `End` | Scroll the console |
 | `/` | Search the console: `Enter` and `Up` find older matches, `Down` newer ones |

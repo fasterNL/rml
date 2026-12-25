@@ -65,6 +65,8 @@ fn screen_keys(screen: Screen) -> Keys {
             ("Enter", "details and pictures"),
             ("i", "install into the selection: choose a version"),
             ("d", "dependencies, required and optional"),
+            #[cfg(feature = "server")]
+            ("Esc", "for a server: back to Hosting"),
         ],
         Screen::Versions => &[
             ("h/l, [ ]", "Minecraft, loaders, Java"),
@@ -110,7 +112,7 @@ fn screen_keys(screen: Screen) -> Keys {
         #[cfg(feature = "server")]
         Screen::Hosting => &[
             ("j/k, arrows", "choose a server"),
-            ("h/l, [ ]", "console, players, settings, world"),
+            ("h/l, [ ]", "console, players, settings, mods, world"),
             ("n", "new server"),
             ("s", "start or stop"),
             ("r", "restart"),
@@ -121,6 +123,10 @@ fn screen_keys(screen: Screen) -> Keys {
             ("b", "world: back up"),
             ("Enter", "players: change the list"),
             ("Enter, r", "world: restore a backup"),
+            ("a", "mods, plugins: search Modrinth for the server"),
+            ("u", "mods, plugins: upgrade all"),
+            ("Enter", "mods, plugins: into the list, or search"),
+            ("Space, d", "mods, plugins: on/off, delete"),
             ("Space, d", "data pack: on/off, delete"),
             ("Enter", "type a command / go into settings"),
             ("Up/Down", "command line: earlier commands"),
@@ -334,6 +340,16 @@ pub fn hints(app: &App) -> Keys {
                 ("/", "filter"),
                 ("?", "help"),
             ],
+            #[cfg(feature = "server")]
+            Screen::Modrinth if app.search.server.is_some() => &[
+                ("/", "search"),
+                ("Enter", "details"),
+                ("i", "install on server"),
+                ("Esc", "leave server"),
+                ("f", "filters"),
+                ("n", "next page"),
+                ("?", "help"),
+            ],
             Screen::Modrinth => &[
                 ("/", "search"),
                 ("Enter", "details"),
@@ -430,6 +446,23 @@ pub fn hints(app: &App) -> Keys {
                 ("d", "delete pack"),
                 ("b", "back up"),
                 ("Esc", "back"),
+            ],
+            #[cfg(feature = "server")]
+            Screen::Hosting if app.hosting.focus && app.hosting.tab == HostTab::Content => &[
+                ("Space", "on/off"),
+                ("d", "delete"),
+                ("u", "upgrade all"),
+                ("a", "add"),
+                ("Esc", "back"),
+            ],
+            #[cfg(feature = "server")]
+            Screen::Hosting if app.hosting.tab == HostTab::Content => &[
+                ("Enter", "choose"),
+                ("a", "add"),
+                ("u", "upgrade all"),
+                ("s", "start/stop"),
+                ("←/→", "tab"),
+                ("?", "help"),
             ],
             #[cfg(feature = "server")]
             Screen::Hosting if app.hosting.focus => &[

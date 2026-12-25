@@ -77,6 +77,31 @@ pub enum ModrinthCommands {
 
 #[derive(Args, Debug, Default)]
 pub struct InstallFlags {
+    #[cfg(feature = "server")]
+    #[arg(
+        long,
+        value_name = "NAME",
+        conflicts_with_all = ["game_path", "install_dir", "minecraft_version", "loader", "overwrite"],
+        help = "Install into the mods or plugins of a server of yours",
+        add = clap_complete::engine::ArgValueCompleter::new(crate::cli::completion::own_servers)
+    )]
+    pub server: Option<String>,
+    #[cfg(feature = "server")]
+    #[arg(
+        short,
+        long,
+        requires = "server",
+        help = "With --server: do not ask for confirmation"
+    )]
+    pub yes: bool,
+    #[cfg(feature = "server")]
+    #[arg(
+        long,
+        requires = "server",
+        help = "With --server: proceed despite incompatibilities and unmet dependencies"
+    )]
+    pub allow_incompatible: bool,
+
     #[arg(long, value_name = "DIR", help = "Game directory for installation")]
     pub game_path: Option<PathBuf>,
     #[arg(long, value_name = "DIR", help = "Explicit installation directory")]
@@ -209,4 +234,52 @@ impl From<Side> for rmlib::extra::modrinth::dto::SideSupport {
             Side::Unknown => Self::Unknown,
         }
     }
+}
+
+/// Plans adding projects, or one version of one, to a server, asks and applies it.
+#[cfg(feature = "server")]
+async fn into_server(flags: &InstallFlags, name: &str, wanted: Wanted<'_>, json: bool) {
+    use crate::cli::commands::plan;
+    use rmlib::extra::modrinth::{project, version};
+
+    let servers = plan::servers();
+    plan::recover(&servers, name);
+    let planned = match wanted {
+        Wanted::Projects(targets) => {
+            let mut ids = Vec::new();
+            for target in targets {
+                let found = project::get_project(target).await.unwrap_or_else(|e| {
+                    crate::cli::fail(format!("{:?}: {e}", crate::cli::text::sanitize(target)))
+                });
+                if !ids.contains(&found.id) {
+                    ids.push(found.id);
+                }
+            }
+            let release = rmlib::extra::modrinth::VersionType::Release;
+            let channel = flags.version_type.map_or(release, Into::into);
+            servers.plan_content_install(name, &ids, channel).await
+        }
+        Wanted::Version(id) => {
+            let found = version::get_version(id)
+                .await
+                .unwrap_or_else(|e| crate::cli::fail(e));
+            servers
+                .plan_content_version_install(name, &found.project_id, &found.id)
+                .await
+        }
+    };
+    let planned = planned.unwrap_or_else(|e| plan::server_fail(e));
+    let answers = plan::Answers {
+        check: false,
+        yes: flags.yes,
+        allow_incompatible: flags.allow_incompatible,
+        json,
+    };
+    plan::apply_to_server(&servers, planned, answers).await;
+}
+
+#[cfg(feature = "server")]
+enum Wanted<'a> {
+    Projects(&'a [String]),
+    Version(&'a str),
 }

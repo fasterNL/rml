@@ -258,7 +258,18 @@ impl Ui<'_> {
                 chips.push(Span::raw(" "));
             }
         }
-        let title = Line::styled(" Modrinth ", self.theme.strong(Tone::Accent));
+        #[allow(unused_mut)]
+        let mut title = Line::styled(" Modrinth ", self.theme.strong(Tone::Accent));
+        #[cfg(feature = "server")]
+        if let Some(server) = &search.server {
+            let text = format!(
+                " Modrinth → server {} ({}, {}) ",
+                clean(&server.name),
+                server.core.title(),
+                clean(&server.version)
+            );
+            title = Line::styled(text, self.theme.strong(Tone::Special));
+        }
         let mut block = self.block(title);
         block = block.title(Line::from(chips).alignment(Alignment::Right));
         if search.editing {

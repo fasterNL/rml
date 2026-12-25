@@ -107,6 +107,10 @@ fn resolve_target(args: &InfoArgs) -> Result<PathBuf, String> {
         .id
         .as_deref()
         .ok_or_else(|| "mod id is required when --file is not given".to_string())?;
+    #[cfg(feature = "server")]
+    if args.common.server.is_some() {
+        return super::find(&dir, id);
+    }
     let found = rm::info_by_id(&dir, id)
         .map_err(|e| e.to_string())?
         .ok_or_else(|| format!("mod not found: {id}"))?;

@@ -9,7 +9,7 @@ mod handler;
 pub(crate) mod opener;
 pub mod pipe;
 mod preflight;
-#[cfg(any(feature = "tui", feature = "server"))]
+#[cfg(any(feature = "tui", feature = "server", feature = "resman-plugins"))]
 pub(crate) mod text;
 
 pub use handler::handle_cli;

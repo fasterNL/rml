@@ -69,6 +69,7 @@ rml resman mods list [OPTIONS]
 |---|---|
 | `--game-path <DIR>` | Game directory; mods are read from `<DIR>/mods`. |
 | `--dir <DIR>` | Explicit mods directory (overrides `--game-path`). |
+| `--server <NAME>` | The mods of one of your own [servers](../server.md#mods-and-plugins). Also for `info`, `enable`, `disable`, `toggle`, `remove` and `upgrade`. |
 | `--file <PATH>` | Operate on a single mod JAR instead of a directory. |
 | `--priority <SRCS>` | Comma-separated info sources: `local`, `modrinth`, `modrinth,local`. Default `local`. |
 | `--skip` | Skip mods that no source could resolve. Conflicts with `--fallback-fields`. |

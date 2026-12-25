@@ -3,6 +3,8 @@
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
 use super::super::input::Input;
+#[cfg(feature = "server")]
+use super::hosting::HostEffect;
 use super::*;
 
 impl App {
@@ -164,6 +166,13 @@ impl App {
             }
             Overlay::Plan(mut view) => match code {
                 KeyCode::Char('y' | 'Y') if !view.empty && !view.blocked => {
+                    #[cfg(feature = "server")]
+                    if view.server
+                        && let Some(plan) = view.plan
+                    {
+                        let apply = Effect::Host(HostEffect::Apply(plan));
+                        return self.start_job("applying the changes", apply);
+                    }
                     self.start_job("applying the changes", Effect::Apply(view.plan))
                 }
                 KeyCode::Esc | KeyCode::Char('n' | 'N' | 'q') => {
