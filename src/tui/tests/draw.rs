@@ -182,6 +182,7 @@ fn settings() -> App {
             row("versions_path", "Minecraft versions", false),
             row("instances_path", "Instances", true),
             row("servers_path", "Your own servers", false),
+            row("discord", "Discord activity", false),
             row("background_effect", "Background effect", false),
         ];
         Some(Reply::Settings(*n, Ok(rows)))
@@ -362,6 +363,8 @@ fn states() -> Vec<(&'static str, App)> {
     }
     #[cfg(feature = "server")]
     all.extend(super::hosting::states());
+    #[cfg(feature = "discord")]
+    all.extend(super::discord::states());
     all
 }
 

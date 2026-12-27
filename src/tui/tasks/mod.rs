@@ -419,6 +419,16 @@ impl Tasks {
             Effect::SaveTheme(name) => self.job(move || settings::save_theme(&name)),
             Effect::SaveSwitch(key, on) => self.job(move || settings::save_switch(key, on)),
             Effect::SaveBackground(effect) => self.job(move || settings::save_background(effect)),
+            #[cfg(feature = "discord")]
+            Effect::LoadDiscord(n) => self.read(
+                move |r| Reply::Discord(n, r),
+                || Ok(Box::new(crate::shared::discord::Draft::read())),
+            ),
+            #[cfg(feature = "discord")]
+            Effect::SaveDiscord(draft) => self.job(move || {
+                draft.save()?;
+                Ok("saved the Discord activity".into())
+            }),
             Effect::LoadLog(n, dir, source, stamp) => self.read(
                 move |r| Reply::Log(n, r),
                 move || logs::load(&dir, source, stamp),

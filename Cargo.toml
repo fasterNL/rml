@@ -8,7 +8,7 @@ license = "MIT"
 repository = "https://github.com/musdev13/rml"
 
 [features]
-default = ["ely", "fabric", "quilt", "neoforge", "profiles", "modrinth", "instances", "resman", "resman-mods", "resman-resourcepacks", "resman-shaders", "resman-worlds", "resman-screenshots", "resman-servers", "resman-plugins", "server"]
+default = ["ely", "fabric", "quilt", "neoforge", "profiles", "modrinth", "instances", "resman", "resman-mods", "resman-resourcepacks", "resman-shaders", "resman-worlds", "resman-screenshots", "resman-servers", "resman-plugins", "server", "discord"]
 ely = ["rmlib/ely", "dep:rpassword", "dep:serde"]
 fabric = ["rmlib/fabric"]
 quilt = ["rmlib/quilt"]
@@ -25,6 +25,7 @@ resman-screenshots = ["resman", "rmlib/resman-screenshots"]
 resman-servers = ["resman", "rmlib/resman-servers"]
 resman-plugins = ["resman", "rmlib/resman-plugins"]
 server = ["instances", "rmlib/server"]
+discord = ["instances", "rmlib/discord", "rmlib/resman-servers"]
 tui = ["instances", "modrinth", "resman-mods", "dep:ratatui", "dep:ratatui-image", "dep:image", "dep:reqwest", "dep:vt100"]
 gui = ["instances", "ely", "modrinth", "resman-mods", "resman-resourcepacks", "resman-shaders", "resman-worlds", "resman-screenshots", "resman-servers", "resman-plugins", "server", "dep:iced", "dep:iced_runtime", "dep:rml-raster", "dep:sys-locale", "dep:image", "dep:reqwest", "dep:rfd", "dep:windows-sys"]
 

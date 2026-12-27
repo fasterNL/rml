@@ -484,11 +484,28 @@ async fn do_launch(
         "{}: starting Java with the selected launch configuration",
         Status::Task.as_colored_str()
     );
-    let result = if let Some(path) = log_file {
-        run_client_to_log_with(&opts, &extras, &path).await
-    } else {
-        run_client_with(&opts, &extras).await
+    let game = async {
+        if let Some(path) = log_file {
+            run_client_to_log_with(&opts, &extras, &path).await
+        } else {
+            run_client_with(&opts, &extras).await
+        }
     };
+    #[cfg(feature = "discord")]
+    let result = {
+        let discord = crate::shared::discord::Game::of_version(&opts);
+        match &discord {
+            Some(discord) => {
+                let dir = musutils::fs::expand(opts.spawn_dir());
+                let result = discord.beside(game, &dir).await;
+                discord.close();
+                result
+            }
+            None => game.await,
+        }
+    };
+    #[cfg(not(feature = "discord"))]
+    let result = game.await;
     match result {
         Ok(status) if !status.success() => {
             eprintln!(

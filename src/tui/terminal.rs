@@ -354,6 +354,8 @@ async fn event_loop(
         if event::poll(POLL)? {
             match event::read()? {
                 Event::Key(key) if key.kind != KeyEventKind::Release => {
+                    #[cfg(feature = "discord")]
+                    crate::shared::discord::touched();
                     effects.extend(app.on_key(key))
                 }
                 Event::Paste(text) => effects.extend(app.on_paste(&text)),
@@ -442,6 +444,8 @@ pub async fn run(args: TuiArgs) {
         servers: Vec::new(),
     };
     hook_panics();
+    #[cfg(feature = "discord")]
+    let discord = crate::shared::discord::Launcher::start();
 
     let result = {
         let _screen = Screen;
@@ -465,6 +469,8 @@ pub async fn run(args: TuiArgs) {
             Err(e) => Err(e),
         }
     };
+    #[cfg(feature = "discord")]
+    drop(discord);
     if !session.servers.is_empty() {
         let names: Vec<String> = session.servers.iter().map(|n| format!("'{n}'")).collect();
         let (what, keeps) = if names.len() == 1 {

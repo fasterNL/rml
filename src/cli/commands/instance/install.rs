@@ -7,6 +7,8 @@ use rmlib::extra::instances::{InstanceError, Instances, find_pack_version};
 
 use super::online::{self, Downloaded};
 use crate::cli::commands::modrinth::ReleaseType;
+#[cfg(feature = "discord")]
+use crate::shared::discord;
 
 #[derive(Args, Debug)]
 pub struct InstallArgs {
@@ -79,9 +81,18 @@ pub async fn handle(args: InstallArgs) {
         let preview = preview.unwrap_or_else(|e| failed(e));
         return super::preview::print(&preview, args.name.as_deref(), args.json);
     }
+    #[cfg(feature = "discord")]
+    let discord = {
+        let project = args.archive.to_str().filter(|_| downloaded.is_some());
+        discord::Game::of_pack(&instances, archive, args.name.as_deref(), project)
+    };
     let show_progress = std::io::stderr().is_terminal();
     let result = instances
         .import_mrpack(archive, args.name.as_deref(), |done, total| {
+            #[cfg(feature = "discord")]
+            if let Some(discord) = &discord {
+                discord.progress(done, total);
+            }
             if show_progress {
                 eprint!("\rpack files: {done}/{total}");
                 if done == total {
@@ -91,6 +102,10 @@ pub async fn handle(args: InstallArgs) {
         })
         .await;
     drop(downloaded);
+    #[cfg(feature = "discord")]
+    if let Some(discord) = discord {
+        discord.close();
+    }
     match result {
         Ok(done) => println!(
             "{}: created '{}' ({}) with {} pack files; start it with `rml run`",

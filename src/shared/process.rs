@@ -59,6 +59,8 @@ pub fn rml(invocation: &Invocation) -> std::io::Result<tokio::process::Command> 
         .env(crate::cli::commands::versions::install::TUI_PROGRESS, "1")
         .envs(path_env(path_overrides()))
         .envs(invocation.env.iter().map(|(name, value)| (name, value)));
+    #[cfg(feature = "discord")]
+    command.envs(super::discord::hand_over());
     Ok(command)
 }
 

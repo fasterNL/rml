@@ -11,6 +11,8 @@ use rmlib::extra::profiles::DEFAULT_INSTANCE_FILE;
 use tokio::sync::mpsc;
 
 use super::{RunArgs, file_arg, quoted, warn_missing_libraries};
+#[cfg(feature = "discord")]
+use crate::shared::discord::Game;
 
 /// Like `eprintln!`, but a closed terminal is no reason to fail: the game may
 /// still be running, and its end still has to be handled.
@@ -234,8 +236,21 @@ pub async fn run(name: &str, args: RunArgs) {
     options.version_json = file_arg(args.version_json.as_deref());
     options.client_jar = file_arg(args.jar.as_deref());
     let show_progress = std::io::stderr().is_terminal();
+    #[cfg(feature = "discord")]
+    let discord = match instances.get(name) {
+        Ok(instance) if !args.just_command => {
+            Game::of_instance(&instance, &options.overrides, options.offline)
+        }
+        _ => None,
+    };
     let prepared = instances
-        .prepare(name, &options, |event| report(event, show_progress))
+        .prepare(name, &options, |event| {
+            #[cfg(feature = "discord")]
+            if let Some(discord) = &discord {
+                discord.event(&event);
+            }
+            report(event, show_progress)
+        })
         .await
         .unwrap_or_else(|e| crate::cli::fail(e));
     if let Some(json) = &prepared.options.version_json {
@@ -258,18 +273,28 @@ pub async fn run(name: &str, args: RunArgs) {
         log.unwrap_or(&prepared.latest_log).display()
     );
     say!("{}: starting '{name}'", Status::Task.for_stderr());
+    #[cfg(feature = "discord")]
+    if let Some(discord) = &discord {
+        discord.started(&prepared.options);
+    }
     let (sender, mut stops) = mpsc::channel(4);
     let signal = signals::watch(sender);
     let result = launch_stoppable(
         &prepared,
         log,
         |output| match output {
-            // A closed terminal must not stop the launcher while the game runs
-            LaunchOutput::Line(line) if log.is_none() => {
-                let _ = match line.stream {
-                    GameStream::Stdout => writeln!(std::io::stdout(), "{}", line.text),
-                    GameStream::Stderr => writeln!(std::io::stderr(), "{}", line.text),
-                };
+            LaunchOutput::Line(line) => {
+                #[cfg(feature = "discord")]
+                if let Some(discord) = &discord {
+                    discord.line(&line.text);
+                }
+                if log.is_none() {
+                    // A closed terminal must not stop the launcher while the game runs
+                    let _ = match line.stream {
+                        GameStream::Stdout => writeln!(std::io::stdout(), "{}", line.text),
+                        GameStream::Stderr => writeln!(std::io::stderr(), "{}", line.text),
+                    };
+                }
             }
             LaunchOutput::LogFailed { path, error } => say!(
                 "{}: cannot write {}: {error}",
@@ -301,6 +326,10 @@ pub async fn run(name: &str, args: RunArgs) {
         &mut stops,
     )
     .await;
+    #[cfg(feature = "discord")]
+    if let Some(discord) = &discord {
+        discord.close();
+    }
     // The signal that ended the game may still be on its way to us
     if !matches!(&result, Ok(status) if status.success()) {
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;

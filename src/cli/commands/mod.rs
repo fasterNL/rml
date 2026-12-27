@@ -3,6 +3,8 @@ pub mod clean;
 pub mod config;
 #[cfg(feature = "instances")]
 pub mod crash;
+#[cfg(feature = "discord")]
+pub mod discord;
 #[cfg(feature = "ely")]
 pub mod ely;
 pub mod init;
@@ -85,6 +87,12 @@ pub enum Commands {
     Config {
         #[command(subcommand)]
         command: config::ConfigCommand,
+    },
+    #[cfg(feature = "discord")]
+    /// Show what you play in your Discord profile
+    Discord {
+        #[command(subcommand)]
+        command: discord::DiscordCommand,
     },
     /// List installed and system Java runtimes
     Java(java::JavaArgs),

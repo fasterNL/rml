@@ -111,7 +111,10 @@ fn screen_keys(screen: Screen) -> Keys {
             ("R", "reload"),
         ],
         Screen::Settings => &[
-            ("Enter", "choose theme or effect, switch, change directory"),
+            (
+                "Enter",
+                "choose theme or effect, switch, change directory or Discord",
+            ),
             ("u", "back to the default"),
             ("w", "keep a directory given for this session"),
             ("R", "reload"),
@@ -226,6 +229,33 @@ pub fn hints(app: &App) -> Keys {
             ("j/k, arrows", "preview effect"),
             ("Enter", "apply effect"),
             ("Esc", "discard preview"),
+        ],
+        #[cfg(feature = "discord")]
+        Overlay::Discord(view) if !view.current().cell.names().is_empty() => &[
+            ("Enter", "save"),
+            ("←/→", "choose"),
+            ("Tab", "state"),
+            ("↑/↓", "field"),
+            ("Ctrl+R", "default"),
+            ("Esc", "discard"),
+        ],
+        #[cfg(feature = "discord")]
+        Overlay::Discord(view) if !view.current().cell.is_typed() => &[
+            ("Enter", "save"),
+            ("Space", "switch"),
+            ("Tab", "state"),
+            ("↑/↓", "field"),
+            ("Ctrl+R", "default"),
+            ("Esc", "discard"),
+        ],
+        #[cfg(feature = "discord")]
+        Overlay::Discord(_) => &[
+            ("Enter", "save"),
+            ("Tab", "state"),
+            ("↑/↓", "field"),
+            ("Ctrl+U", "clear"),
+            ("Ctrl+R", "default"),
+            ("Esc", "discard"),
         ],
         Overlay::Form(form) | Overlay::Filters(form) => {
             let run = matches!(app.overlay, Overlay::Form(_));

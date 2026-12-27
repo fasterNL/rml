@@ -279,6 +279,8 @@ impl App {
                     Vec::new()
                 }
             },
+            #[cfg(feature = "discord")]
+            Overlay::Discord(view) => self.discord_key(view, key),
             Overlay::Console => self.console_key(code),
             Overlay::Terminal => self.terminal_key(key),
         }
