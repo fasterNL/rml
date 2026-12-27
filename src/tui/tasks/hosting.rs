@@ -231,7 +231,17 @@ fn list(servers: &Servers) -> Outcome<Vec<HostRow>> {
             ..HostRow::default()
         },
     });
-    Ok(rows.collect())
+    let mut rows: Vec<HostRow> = rows.collect();
+    // A problem with them does not hide the servers
+    let found = servers.found().unwrap_or_default();
+    rows.extend(found.into_iter().map(|dir| HostRow {
+        version: sanitize(dir.version.as_deref().unwrap_or_default()),
+        name: dir.name,
+        dir: dir.dir,
+        found: Some(dir.jars),
+        ..HostRow::default()
+    }));
+    Ok(rows)
 }
 
 fn server_content(servers: &Servers, name: &str) -> Outcome<Vec<ContentRow>> {
@@ -323,7 +333,10 @@ fn row(servers: &Servers, name: &str) -> Result<HostRow, ServerError> {
     let properties = server.properties()?;
     let config = &server.config;
     let shown = |text: &Option<String>| text.as_deref().map(sanitize);
+    let jar = servers.core(name)?.jar;
     Ok(HostRow {
+        jar: jar.as_deref().map(sanitize),
+        found: None,
         name: server.name.clone(),
         dir: server.dir.clone(),
         version: sanitize(&status.version),

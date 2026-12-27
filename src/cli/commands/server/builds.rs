@@ -36,6 +36,8 @@ pub async fn handle(args: BuildsArgs) {
         println!("{}", serde_json::Value::from(list));
     } else if core == ServerCore::Vanilla {
         println!("Vanilla has no builds");
+    } else if core == ServerCore::Custom {
+        println!("A jar of your own has no builds");
     } else if builds.is_empty() {
         println!(
             "no {} builds for Minecraft {}",

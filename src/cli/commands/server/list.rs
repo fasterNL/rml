@@ -1,5 +1,6 @@
 use clap::Args;
 use clap_complete::engine::ArgValueCompleter;
+use musutils::types::Status;
 use rmlib::extra::server::{
     PendingRestart, Server, ServerCore, ServerError, ServerState, ServerStatus, Servers, public_ip,
 };
@@ -36,10 +37,13 @@ pub fn handle(args: ListArgs) {
     let listed = |servers: &Servers, _: &str, server: &Server, status: &ServerStatus| {
         super::json(servers, server, status)
     };
-    all(args.json, listed, |_, name, _, status| {
+    all(args.json, true, listed, |servers, name, _, status| {
         let core = match status.core {
             ServerCore::Vanilla => String::new(),
-            core => format!(" ({})", super::core_text(core, status.build.as_deref())),
+            core => {
+                let build = status.build.as_deref();
+                format!(" ({})", super::server_core_text(servers, name, core, build))
+            }
         };
         let mut line = format!(
             "{name}\tMinecraft {}{core}\t{}\t{}",
@@ -56,23 +60,41 @@ pub fn handle(args: ListArgs) {
 
 fn all(
     json: bool,
+    with_found: bool,
     value: impl Fn(&Servers, &str, &Server, &ServerStatus) -> serde_json::Value,
     print: impl Fn(&Servers, &str, &Server, &ServerStatus),
 ) {
     let servers = super::servers();
     let names = servers.names().unwrap_or_else(|e| super::fail(e));
+    // Directories that could be adopted: a problem with them does not hide the servers
+    let unset = if with_found {
+        servers.found().unwrap_or_else(|e| {
+            super::warn(super::shown(&e.to_string()));
+            Vec::new()
+        })
+    } else {
+        Vec::new()
+    };
     let found = names.iter().map(|name| (name, look(&servers, name)));
     if json {
-        let out: Vec<_> = found
+        let mut out: Vec<_> = found
             .map(|(name, found)| match found {
                 Ok((server, status)) => value(&servers, name, &server, &status),
                 Err(e) => serde_json::json!({"name": name, "error": e.to_string()}),
             })
             .collect();
+        out.extend(unset.iter().map(|dir| {
+            serde_json::json!({
+                "name": dir.name,
+                "found": true,
+                "jars": dir.jars,
+                "version": dir.version,
+            })
+        }));
         println!("{}", serde_json::Value::from(out));
         return;
     }
-    if names.is_empty() {
+    if names.is_empty() && unset.is_empty() {
         eprintln!("no servers in {}", servers.root().display());
     }
     for (name, found) in found {
@@ -80,6 +102,19 @@ fn all(
             Ok((server, status)) => print(&servers, name, &server, &status),
             Err(e) => println!("{name}\tbroken: {e}"),
         }
+    }
+    for dir in unset {
+        let version = dir.version.as_deref().unwrap_or("unknown version");
+        println!(
+            "{}\tnot set up\t{}\t",
+            super::shown(&dir.name),
+            super::shown(version)
+        );
+        eprintln!(
+            "{}: set it up with `rml server adopt {}`",
+            Status::Inf.for_stderr(),
+            super::shown(&super::word(&dir.name))
+        );
     }
 }
 
@@ -104,8 +139,10 @@ pub fn status(args: StatusArgs) {
         json
     };
     let Some(name) = args.name else {
+        // Without the directories that are no servers yet
         return all(
             args.json,
+            false,
             |servers, _, server, status| value(servers, server, status),
             |servers, _, server, status| describe(servers, server, status, public),
         );
@@ -131,7 +168,8 @@ fn describe(servers: &Servers, server: &Server, status: &ServerStatus, public: O
     println!("{}: {}", server.name, super::state_text(status));
     println!("  Minecraft {}", status.version);
     if status.core != ServerCore::Vanilla {
-        let core = super::core_text(status.core, status.build.as_deref());
+        let build = status.build.as_deref();
+        let core = super::server_core_text(servers, &server.name, status.core, build);
         println!("  core: {core}");
     }
     println!("  address: {}", super::place(status));

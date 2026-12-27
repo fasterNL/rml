@@ -395,6 +395,7 @@ fn servers_ask_in_a_terminal_and_before_they_lose_something() {
     assert!(Form::of("server host").is_none());
     for (path, terminal, asks) in [
         ("server create", true, false),
+        ("server adopt", true, false),
         ("server install", true, false),
         ("server console", true, false),
         ("server start", false, false),

@@ -566,6 +566,19 @@ pub fn own_servers(current: &OsStr) -> Vec<CompletionCandidate> {
         .collect()
 }
 
+/// Directories that `server adopt` takes.
+#[cfg(feature = "server")]
+pub fn found_servers(current: &OsStr) -> Vec<CompletionCandidate> {
+    use rmlib::extra::server::Servers;
+    let prefix = current.to_string_lossy();
+    let found = Servers::load().and_then(|servers| servers.found());
+    let found = found.unwrap_or_default().into_iter();
+    found
+        .filter(|dir| dir.name.starts_with(prefix.as_ref()))
+        .map(|dir| CompletionCandidate::new(dir.name).help(dir.version.map(Into::into)))
+        .collect()
+}
+
 /// The server named in the typed words of `rml server ...`.
 #[cfg(feature = "server")]
 fn typed_own_server() -> Option<rmlib::extra::server::Server> {

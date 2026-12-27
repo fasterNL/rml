@@ -1,3 +1,4 @@
+pub mod adopt;
 pub mod backup;
 pub mod builds;
 pub mod console;
@@ -28,6 +29,8 @@ use rmlib::extra::server::{
 pub enum ServerCommands {
     /// Create a server and install its files
     Create(create::CreateArgs),
+    /// Make a server of a directory that has a jar of your own
+    Adopt(adopt::AdoptArgs),
     #[cfg(feature = "modrinth")]
     /// Create a server from a Modrinth .mrpack file and install it
     Install(install::InstallArgs),
@@ -96,6 +99,8 @@ pub enum Core {
     Purpur,
     /// Paper for many players; most plugins do not work
     Folia,
+    /// A server jar of your own
+    Custom,
 }
 
 impl From<Core> for ServerCore {
@@ -108,6 +113,7 @@ impl From<Core> for ServerCore {
             Core::Paper => ServerCore::Paper,
             Core::Purpur => ServerCore::Purpur,
             Core::Folia => ServerCore::Folia,
+            Core::Custom => ServerCore::Custom,
         }
     }
 }
@@ -120,6 +126,27 @@ fn core_text(core: ServerCore, build: Option<&str>) -> String {
     }
 }
 
+/// The core of a server: `Paper build 133`, or `Custom (beta.jar)`.
+fn server_core_text(
+    servers: &Servers,
+    name: &str,
+    core: ServerCore,
+    build: Option<&str>,
+) -> String {
+    match jar_of(servers, name, core) {
+        Some(jar) => format!("{} ({})", core.title(), shown(&jar)),
+        None => core_text(core, build),
+    }
+}
+
+/// The jar of a custom server.
+fn jar_of(servers: &Servers, name: &str, core: ServerCore) -> Option<String> {
+    if core != ServerCore::Custom {
+        return None;
+    }
+    servers.core(name).ok().and_then(|choice| choice.jar)
+}
+
 fn warn_if_folia(core: ServerCore) {
     if core == ServerCore::Folia {
         warn("most plugins do not support Folia: only those made for it work");
@@ -129,6 +156,7 @@ fn warn_if_folia(core: ServerCore) {
 pub async fn handle(command: ServerCommands) {
     match command {
         ServerCommands::Create(args) => create::handle(args).await,
+        ServerCommands::Adopt(args) => adopt::handle(args).await,
         #[cfg(feature = "modrinth")]
         ServerCommands::Install(args) => install::handle(args).await,
         ServerCommands::Builds(args) => builds::handle(args).await,
@@ -179,7 +207,11 @@ fn fail(error: ServerError) -> ! {
         ServerError::NoAnswer(name) => {
             format!("run `rml server stop {} --force`", word(name))
         }
-        ServerError::NoContent(name) => {
+        ServerError::NoContent(name)
+            if !servers()
+                .core(name)
+                .is_ok_and(|c| c.core == ServerCore::Custom) =>
+        {
             format!("run `rml server edit {} --core <CORE>`", word(name))
         }
         _ => crate::cli::fail(text),
@@ -216,6 +248,9 @@ fn json(servers: &Servers, server: &Server, status: &ServerStatus) -> serde_json
     });
     if let Ok(Some(icon)) = servers.icon(&server.name) {
         json["config"]["icon"] = icon.into();
+    }
+    if let Some(jar) = jar_of(servers, &server.name, status.core) {
+        json["jar"] = jar.into();
     }
     json
 }

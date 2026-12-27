@@ -121,6 +121,7 @@ fn screen_keys(screen: Screen) -> Keys {
             ("j/k, arrows", "choose a server"),
             ("h/l, [ ]", "console, players, settings, mods, world"),
             ("n", "new server"),
+            ("Enter", "on a folder that is not set up: make it a server"),
             ("s", "start or stop"),
             ("r", "restart"),
             ("p", "play the selection and join"),
@@ -452,6 +453,10 @@ pub fn hints(app: &App) -> Keys {
             ],
             #[cfg(feature = "server")]
             Screen::Hosting if app.hosting.list.is_empty() => &[("n", "new server"), ("?", "help")],
+            #[cfg(feature = "server")]
+            Screen::Hosting if app.server().is_some_and(|row| row.found.is_some()) => {
+                &[("Enter", "set up"), ("n", "new"), ("?", "help")]
+            }
             #[cfg(feature = "server")]
             Screen::Hosting if app.hosting.focus && app.hosting.tab == HostTab::World => &[
                 ("Enter/r", "restore"),

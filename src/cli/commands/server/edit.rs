@@ -2,7 +2,7 @@ use clap::Args;
 use clap_complete::engine::ArgValueCompleter;
 use musutils::types::Status;
 use rmlib::extra::server::{
-    Properties, Server, ServerChange, ServerCore, ServerError, VersionChange,
+    Properties, Server, ServerChange, ServerCore, ServerError, Servers, VersionChange,
 };
 
 #[derive(Args, Debug)]
@@ -44,10 +44,17 @@ pub struct EditArgs {
 
     #[arg(
         long,
-        conflicts_with_all = ["version_id", "core", "core_version"],
+        conflicts_with_all = ["version_id", "core", "core_version", "jar"],
         help = "Move to the newest stable build of the core"
     )]
     pub update_core: bool,
+
+    #[arg(
+        long,
+        value_name = "FILENAME",
+        help = "Another jar in the server directory, for a custom server (with --core custom to become one)"
+    )]
+    pub jar: Option<String>,
 
     #[command(flatten)]
     pub settings: super::settings::SettingsArgs,
@@ -89,7 +96,8 @@ pub async fn handle(mut args: EditArgs) {
     let moves = args.version_id.is_some()
         || args.core.is_some()
         || args.core_version.is_some()
-        || args.update_core;
+        || args.update_core
+        || args.jar.is_some();
     if moves && super::is_running(&servers, &server.name) {
         super::fail(ServerError::AlreadyRunning(server.name));
     }
@@ -150,7 +158,21 @@ pub async fn handle(mut args: EditArgs) {
                 server.name
             ));
         }
+        let to = args.core.map(ServerCore::from).unwrap_or(present.core);
+        if args.jar.is_some() && to != ServerCore::Custom {
+            crate::cli::fail("--jar is for a custom server: add --core custom");
+        }
+        if to == ServerCore::Custom && args.jar.is_none() && present.jar.is_none() {
+            crate::cli::fail("--core custom needs --jar with a jar in the server directory");
+        }
+        if args.update_core && present.core == ServerCore::Custom {
+            crate::cli::fail(format!(
+                "server '{}' runs your own jar, which has no builds: replace it, or choose another with --jar",
+                server.name
+            ));
+        }
         let mut change = ServerChange::default();
+        change.jar = (args.jar.clone()).filter(|jar| present.jar.as_ref() != Some(jar));
         change.version = (args.version_id.clone()).filter(|v| *v != server.config.version_id);
         change.core = (args.core.map(ServerCore::from)).filter(|c| *c != present.core);
         change.build = args.core_version.clone();
@@ -158,12 +180,17 @@ pub async fn handle(mut args: EditArgs) {
         change.java = (server.config.java != old_java).then(|| server.config.java.clone());
         // The present choice again changes nothing
         let other_build = change.build.is_some() && change.build != present.build;
-        if args.update_core || change.version.is_some() || change.core.is_some() || other_build {
+        if args.update_core
+            || change.version.is_some()
+            || change.core.is_some()
+            || change.jar.is_some()
+            || other_build
+        {
             let done = servers
                 .change(&server.name, &change, super::launch::progress())
                 .await
                 .unwrap_or_else(|e| super::fail(e));
-            report(&server.name, &done);
+            report(&servers, &server.name, &done);
             // It may have taken minutes: what was saved meanwhile stays
             server = servers.get(&args.name).unwrap_or_else(|e| super::fail(e));
             properties = server.properties().unwrap_or_else(|e| super::fail(e));
@@ -195,7 +222,7 @@ pub async fn handle(mut args: EditArgs) {
     }
 }
 
-fn report(name: &str, done: &VersionChange) {
+fn report(servers: &Servers, name: &str, done: &VersionChange) {
     if let Some(backup) = &done.backup {
         let of = if done.from == done.to {
             "as it was".to_string()
@@ -211,7 +238,10 @@ fn report(name: &str, done: &VersionChange) {
     let mut with = match done.to_core {
         ServerCore::Vanilla if done.from_core == ServerCore::Vanilla => String::new(),
         ServerCore::Vanilla => ", vanilla".to_string(),
-        core => format!(", {}", super::core_text(core, done.to_build.as_deref())),
+        core => {
+            let build = done.to_build.as_deref();
+            format!(", {}", super::server_core_text(servers, name, core, build))
+        }
     };
     if !done.stable {
         with += " (not a stable build)";
