@@ -276,3 +276,28 @@ async fn servers_that_run_are_in_the_bar() {
     let ended = bench.shoot("hosted-ended", small).await;
     assert_ne!(two.as_raw(), ended.as_raw());
 }
+
+/// Two accounts of one name: only the chosen one has the mark.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_account_menu_tells_accounts_of_one_name_apart() {
+    use rmlib::extra::profiles::{DefaultAccount, ProfileKind};
+    let mut bench = Bench::new(r#"{ "language": "ru" }"#);
+    let accounts = vec![
+        ("Musek".to_string(), ProfileKind::Ms),
+        ("Musek".to_string(), ProfileKind::Ely),
+    ];
+    bench.app.account_menu = true;
+    let mut pictures = Vec::new();
+    for kind in [ProfileKind::Ms, ProfileKind::Ely] {
+        let chosen = DefaultAccount::Profile {
+            kind,
+            username: "Musek".into(),
+        };
+        let message = Message::Accounts(accounts.clone(), Some(chosen));
+        bench.run(message).await;
+        let size = iced::Size::new(1280.0, 800.0);
+        let name = format!("accounts-{}", pictures.len());
+        pictures.push(bench.shoot(&name, size).await);
+    }
+    assert_ne!(pictures[0].as_raw(), pictures[1].as_raw());
+}

@@ -97,7 +97,7 @@ pub fn size(bytes: u64) -> String {
     format!("{value:.digits$} {}", UNITS[unit])
 }
 
-#[cfg(any(feature = "gui", feature = "resman-screenshots"))]
+#[cfg(any(feature = "gui", all(feature = "tui", feature = "resman-screenshots")))]
 /// Hands a file or directory to the program of the system for it.
 pub fn open(path: &Path) -> Outcome<()> {
     use std::process::Stdio;
