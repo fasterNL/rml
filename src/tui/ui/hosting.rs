@@ -14,6 +14,7 @@ use super::super::text::sanitize;
 use super::Ui;
 use super::theme::Tone;
 use super::widgets::{Card, cut, split_top, width, wrap};
+use crate::shared::hosting::Reach;
 
 fn state_tone(state: ServerState) -> Tone {
     match state {
@@ -23,6 +24,12 @@ fn state_tone(state: ServerState) -> Tone {
         ServerState::Orphaned => Tone::Special,
         _ => Tone::Quiet,
     }
+}
+
+/// `192.168.0.5:25565 (local network, wlan0), 10.1.2.3:25565 (ZeroTier, zt0)`
+fn places(reach: &[Reach]) -> String {
+    let one = |r: &Reach| format!("{} ({})", r.address, r.network());
+    reach.iter().map(one).collect::<Vec<_>>().join(", ")
 }
 
 impl Ui<'_> {
@@ -172,7 +179,7 @@ impl Ui<'_> {
                     Tone::Special,
                 )),
                 ServerState::Running if !row.lan.is_empty() => {
-                    Some((format!("LAN: {}", row.lan.join(", ")), Tone::Quiet))
+                    Some((places(&row.lan), Tone::Quiet))
                 }
                 _ => None,
             }
@@ -369,8 +376,8 @@ impl Ui<'_> {
         }
         if !row.lan.is_empty() {
             let lan = format!(
-                "On the local network: {}. i asks api.ipify.org for the public IP.",
-                row.lan.join(", ")
+                "For others: {}. i asks api.ipify.org for the public IP.",
+                places(&row.lan)
             );
             note(&lan, self.theme.dim());
         }

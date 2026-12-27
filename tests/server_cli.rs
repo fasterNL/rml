@@ -715,6 +715,7 @@ fn addresses_are_shown() {
     let status = home.json(&["status", "my", "--json"]);
     let lan = format!("192.168.7.9:{}", home.port);
     assert_eq!(status["lan_addresses"][0], lan.as_str());
+    assert_eq!(status["networks"][0]["address"], lan.as_str());
     let shown = text(&home.run(&["status", "my"], 0).stdout);
     assert!(shown.contains(&lan), "{shown}");
 }

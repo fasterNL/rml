@@ -31,7 +31,7 @@ use crate::gui::widgets::Element;
 use crate::gui::widgets::button::{icon_button, text_button};
 use crate::gui::widgets::dialog::Confirm;
 use crate::gui::widgets::feedback::{Kind, state};
-use crate::shared::hosting::HostAction;
+use crate::shared::hosting::{HostAction, Reach, reach};
 use crate::shared::text::{clean, sanitize};
 use crate::shared::{Outcome, error};
 
@@ -80,7 +80,7 @@ pub struct Row {
     pub address: String,
     pub port: u16,
     /// Addresses in the local network, to be copied.
-    pub lan: Vec<String>,
+    pub lan: Vec<Reach>,
     pub pid: Option<u32>,
     pub started: Option<u64>,
     pub restarts: u32,
@@ -195,12 +195,7 @@ fn read_row(servers: &Servers, name: &str, known: Option<&Row>) -> Row {
             max_players: sanitize(properties.get("max-players").unwrap_or("20")),
             address: sanitize(&status.address),
             port: status.port,
-            lan: server
-                .lan_addresses()
-                .unwrap_or_default()
-                .iter()
-                .map(ToString::to_string)
-                .collect(),
+            lan: reach(&server).unwrap_or_default(),
             pid: status.pid,
             started: status.started,
             restarts: status.restarts,

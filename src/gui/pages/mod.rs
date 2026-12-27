@@ -26,6 +26,9 @@ mod welcome;
 
 use std::time::Instant;
 
+#[cfg(feature = "server")]
+pub use home::active_servers;
+pub use home::{OwnServer, ServerWord};
 pub use welcome::first_run;
 
 use iced::keyboard::Key;

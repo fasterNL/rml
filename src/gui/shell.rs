@@ -8,8 +8,9 @@ use iced::{Center, Fill, FillPortion, Padding};
 
 use super::app::{App, Message};
 use super::icons::{self, Icon};
+use super::pages::ServerWord;
 use super::prefs::{Backdrop, NavPosition};
-use super::route::{Route, Section};
+use super::route::{Route, Section, ServerTab};
 use super::strings;
 use super::tasks::{Entry, State};
 use super::theme::{TIGHT, Ui, XXL};
@@ -131,7 +132,7 @@ fn bar(app: &App) -> Element<'_, Message> {
         icon_button(ui, Icon::ArrowLeft, strings::back(), true, Message::Back)
     };
     let left = row![logo, back].spacing(12).align_y(Center).width(Fill);
-    let right = row![space().width(Fill), account(app), running(app)]
+    let right = row![space().width(Fill), hosted(app), account(app), running(app)]
         .spacing(12)
         .align_y(Center)
         .width(Fill);
@@ -234,6 +235,46 @@ fn account(app: &App) -> Element<'_, Message> {
         .into()
 }
 
+/// The server that runs, or how many do: a click goes there.
+fn hosted(app: &App) -> Option<Element<'_, Message>> {
+    let ui = &app.env.ui;
+    let (label, go) = match &app.hosted[..] {
+        [] => return None,
+        [server] => (sanitize(&server.name), to_server(&server.name)),
+        servers => (
+            strings::servers_running(servers.len()),
+            Message::Go(Route::Section(Section::Servers)),
+        ),
+    };
+    // In a small window the account needs the room
+    let words = (ui.window.width >= 1100.0).then(|| {
+        let words = clamp(ui, label.clone(), 1).line_height(TIGHT);
+        container(words).max_width(160)
+    });
+    let content = row![icon(Icon::Server, 18.0, ui.c.success.text), words]
+        .spacing(8)
+        .align_y(Center);
+    let (hover, radius) = (ui.c.hover, ui.size.radius_small());
+    let button = button(container(content).center_y(30).padding([0, 7]))
+        .padding(0)
+        .on_press(go)
+        .style(move |_, status| button::Style {
+            background: matches!(status, button::Status::Hovered | button::Status::Pressed)
+                .then(|| hover.into()),
+            border: rounded(radius),
+            ..button::Style::default()
+        });
+    let hint = strings::server_runs(&label);
+    Some(tip(ui, button, hint, tooltip::Position::Left).into())
+}
+
+fn to_server(name: &str) -> Message {
+    Message::Go(Route::Server {
+        name: name.to_string(),
+        tab: ServerTab::Console,
+    })
+}
+
 /// How much runs, and the list of it.
 fn running(app: &App) -> Element<'_, Message> {
     let ui = &app.env.ui;
@@ -242,7 +283,7 @@ fn running(app: &App) -> Element<'_, Message> {
         !matches!(game.state, super::games::State::Preparing(_))
     });
     let games: Vec<_> = games.collect();
-    let count = app.env.tasks.active() + games.len();
+    let count = app.env.tasks.active() + games.len() + app.hosted.len();
     let failed = app
         .env
         .tasks
@@ -317,7 +358,19 @@ fn tray<'a>(app: &'a App, games: &[&'a super::games::Game]) -> Element<'a, Messa
         )
     });
     let tasks = app.env.tasks.entries().map(|entry| task(ui, entry));
-    let mut lines: Vec<Element<'a, Message>> = games.chain(tasks).collect();
+    let servers = app.hosted.iter().map(|server| {
+        let word = match server.state {
+            ServerWord::Starting => strings::state_starting(),
+            ServerWord::Stopping => strings::state_stopping(),
+            _ => strings::state_running(),
+        };
+        let detail = format!("{word} · {}", server.about);
+        let show = to_server(&server.name);
+        let end = link(ui, strings::open_server(), ui.sm(), ui.c.accent_text, show);
+        let (title, ink) = (server.name.as_str(), ui.c.text_muted);
+        line(ui, Icon::Server, title, detail, ink, None, Some(end))
+    });
+    let mut lines: Vec<Element<'a, Message>> = games.chain(servers).chain(tasks).collect();
     if lines.is_empty() {
         lines.push(
             container(

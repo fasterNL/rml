@@ -12,7 +12,7 @@ use rmlib::extra::profiles::{
 use super::effect::{Do, Effect};
 use super::games::{self, Games, Spec, State as GameState, preparation};
 use super::images::{Images, Loaded};
-use super::pages::{self, Env, Pages};
+use super::pages::{self, Env, OwnServer, Pages};
 use super::palette::{self, Palette, Pick};
 use super::prefs::{Backdrop, Change, Mode, Store};
 use super::route::{Route, Section};
@@ -72,6 +72,10 @@ pub struct App {
     /// What is typed to confirm.
     pub typed: String,
     pub tray: bool,
+    /// The servers of the user that run.
+    pub hosted: Vec<OwnServer>,
+    /// They are being looked at.
+    looking: bool,
     pub palette: Option<Palette>,
     pub account_menu: bool,
     /// The saved accounts.
@@ -121,6 +125,9 @@ pub enum Message {
     /// The picture of this file was read.
     Picture(String, Outcome<Option<iced::widget::image::Handle>>),
     Tray(bool),
+    /// Look which servers run.
+    LookHosted,
+    Hosted(Vec<OwnServer>),
     AccountMenu(bool),
     Accounts(Vec<(String, ProfileKind)>, Option<String>),
     /// Makes it the default one.
@@ -140,6 +147,9 @@ pub enum Message {
     No,
     CloseAsked,
 }
+
+/// How often is looked which servers run.
+const HOSTED: Duration = Duration::from_secs(3);
 
 /// Steps kept for Back.
 const HISTORY: usize = 50;
@@ -183,6 +193,8 @@ impl App {
             confirm: None,
             typed: String::new(),
             tray: false,
+            hosted: Vec::new(),
+            looking: false,
             palette: None,
             account_menu: false,
             accounts: Vec::new(),
@@ -206,7 +218,8 @@ impl App {
         let system = iced::system::theme().map(Message::System);
         let picture = app.load_picture();
         let accounts = app.load_accounts();
-        (app, Task::batch([page, system, picture, accounts]))
+        let hosted = app.look_hosted();
+        (app, Task::batch([page, system, picture, accounts, hosted]))
     }
 
     /// Goes to the first run, which nothing comes before.
@@ -255,6 +268,12 @@ impl App {
             .map_or_else(Subscription::none, |every| {
                 iced::time::every(every).map(|_| Message::Poll)
             });
+        // Nobody sees it in a window that is not looked at
+        let hosted = if cfg!(feature = "server") && self.focused && self.env.fixed.is_none() {
+            iced::time::every(HOSTED).map(|_| Message::LookHosted)
+        } else {
+            Subscription::none()
+        };
         // Nothing moves when it is off, unwanted or not looked at
         let prefs = &self.env.prefs;
         let moves = prefs.effect != Backdrop::Off && !prefs.reduced_motion && self.focused;
@@ -265,6 +284,7 @@ impl App {
         };
         Subscription::batch([
             frames,
+            hosted,
             tick,
             follow,
             poll,
@@ -295,7 +315,17 @@ impl App {
             Message::Failed(text) => self.toast(Toast::new(Kind::Error, text)),
             Message::Nothing => {}
             Message::Frame => self.clock += FRAME.as_secs_f32(),
-            Message::Focused(focused) => self.focused = focused,
+            Message::Focused(focused) => {
+                self.focused = focused;
+                if focused {
+                    return self.look_hosted();
+                }
+            }
+            Message::LookHosted => return self.look_hosted(),
+            Message::Hosted(servers) => {
+                self.looking = false;
+                self.hosted = servers;
+            }
             Message::Picture(path, loaded) => {
                 if path == self.env.prefs.picture {
                     match loaded {
@@ -541,6 +571,23 @@ impl App {
     }
 
     /// Reads the names of the saved accounts, not in tests.
+    #[cfg(feature = "server")]
+    fn look_hosted(&mut self) -> Task<Message> {
+        if self.looking || self.env.fixed.is_some() {
+            return Task::none();
+        }
+        self.looking = true;
+        Task::future(async {
+            let read = tokio::task::spawn_blocking(pages::active_servers);
+            Message::Hosted(read.await.unwrap_or_default())
+        })
+    }
+
+    #[cfg(not(feature = "server"))]
+    fn look_hosted(&mut self) -> Task<Message> {
+        Task::none()
+    }
+
     fn load_accounts(&self) -> Task<Message> {
         if self.env.fixed.is_some() {
             return Task::none();

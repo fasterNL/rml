@@ -170,7 +170,7 @@ rml server list [-j]
 
 `status` shows the state, address, process, uptime, core (if not vanilla) and who is online. States are `stopped`, `starting`, `running`, `stopping`, `crashed` and `orphaned`. `list` shows the core and its build after the Minecraft version. `-j, --json` prints `name`, `path`, `config` and `status`; `config.icon` is there when an icon is set. `status.core` and `status.build` hold the core and its build. `server list --json` shows them too.
 
-`status` also shows where others on the local network reach the server (`lan_addresses` in JSON); nothing is sent for that, and a server on `localhost` has none. A running server also says which changed settings and properties wait for a restart (`pending_restart` in JSON), by name only. `--public-ip` asks `https://api.ipify.org` for the public address, which thereby learns it (`public_address` in JSON). It is never asked without the option. The address does not tell whether others can connect: a router usually needs a forwarded port.
+`status` also shows where others reach the server, each address with its network and adapter, such as `local network, wlan0` or `ZeroTier, zt6q3klagi` (`networks` in JSON; `lan_addresses` has the private addresses alone); nothing is sent for that, and a server on `localhost` has none. A running server also says which changed settings and properties wait for a restart (`pending_restart` in JSON), by name only. `--public-ip` asks `https://api.ipify.org` for the public address, which thereby learns it (`public_address` in JSON). It is never asked without the option. The address does not tell whether others can connect: a router usually needs a forwarded port.
 
 ## console, send
 

@@ -106,6 +106,7 @@ texts! {
     play_offline,
     play_options,
     show_log,
+    open_server,
     contents,
     edit_settings,
     snapshots,
@@ -525,6 +526,14 @@ pub fn all_of(name: &str) -> String {
 
 pub fn online(count: usize) -> String {
     lang::fill("common.online", &[("count", &count)])
+}
+
+pub fn servers_running(count: usize) -> String {
+    lang::fill("common.servers_running", &[("count", &count)])
+}
+
+pub fn server_runs(name: &str) -> String {
+    lang::fill("common.server_runs", &[("name", &name)])
 }
 
 pub fn updates_of(count: usize, file: &str, from: &str, to: &str) -> String {
@@ -2248,6 +2257,7 @@ pub mod hosting {
         address,
         only_here,
         for_network,
+        local_network,
         public,
         public_asking,
         public_text,

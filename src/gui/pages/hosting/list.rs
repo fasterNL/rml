@@ -289,7 +289,7 @@ impl Servers {
         } else {
             strings::nothing().into()
         };
-        let address = server.lan.first().cloned();
+        let address = server.lan.first().map(|r| r.address.clone());
         let address = address.unwrap_or_else(|| server.join_address());
         let wide = ui.page_width() >= 720.0;
         let buttons = controls(ui, server, self.pending.of(&server.name), Message::Control);

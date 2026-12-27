@@ -35,7 +35,7 @@ use crate::gui::widgets::popup::{Place, popup};
 use crate::gui::widgets::{Element, picture, slot};
 use crate::shared::Outcome;
 use crate::shared::content::ContentRow;
-use crate::shared::hosting::HostAction;
+use crate::shared::hosting::{HostAction, Reach};
 use crate::shared::images::Source;
 use crate::shared::library::{self, TargetKind};
 use crate::shared::tail::{Stamp, Tail, read_tail};
@@ -526,6 +526,19 @@ impl ServerPage {
         row![text, copy].spacing(8).align_y(Center).into()
     }
 
+    /// An address with the network it is in.
+    fn reach<'a>(&'a self, env: &'a Env, one: &Reach) -> Element<'a, Message> {
+        let ui = &env.ui;
+        let kind = one.vpn.unwrap_or(words::local_network());
+        let text = if one.adapter.is_empty() {
+            kind.to_string()
+        } else {
+            format!("{kind} · {}", one.adapter)
+        };
+        let label = ui.small(text).color(ui.c.text_quiet);
+        column![self.address(env, one.address.clone()), label].into()
+    }
+
     fn side<'a>(&'a self, env: &'a Env, server: &'a Row) -> Element<'a, Message> {
         let ui = &env.ui;
         let title = |text: String| ui.strong(text).color(ui.c.title);
@@ -554,7 +567,7 @@ impl ServerPage {
             address = address.push(self.address(env, server.join_address()));
         }
         for lan in &server.lan {
-            address = address.push(self.address(env, lan.clone()));
+            address = address.push(self.reach(env, lan));
         }
         let kind = if local {
             words::only_here()
@@ -724,7 +737,7 @@ impl ServerPage {
                 .height(Fill)
                 .into()
         } else {
-            let address = server.lan.first().cloned();
+            let address = server.lan.first().map(|r| r.address.clone());
             let address = address.unwrap_or_else(|| server.join_address());
             column![self.address(env, address), main]
                 .spacing(8)
@@ -748,7 +761,7 @@ impl ServerPage {
         } else {
             home = home.push(ui.muted(words::friends_firewall()));
             for lan in &server.lan {
-                home = home.push(self.address(env, lan.clone()));
+                home = home.push(self.reach(env, lan));
             }
         }
         let mut far = column![
@@ -1218,7 +1231,18 @@ impl ServerPage {
         let mut row = (**self.row.as_ref().expect("the server was read")).clone();
         row.state = ServerState::Running;
         row.players = players.iter().map(|p| p.to_string()).collect();
-        row.lan = vec!["192.0.2.10:25565".into()];
+        row.lan = vec![
+            Reach {
+                address: "192.0.2.10:25565".into(),
+                adapter: "wlan0".into(),
+                vpn: None,
+            },
+            Reach {
+                address: "198.51.100.7:25565".into(),
+                adapter: "zt6q3klagi".into(),
+                vpn: Some("ZeroTier"),
+            },
+        ];
         row.pid = Some(4711);
         row.eula = true;
         self.row = Some(Arc::new(row));

@@ -246,3 +246,33 @@ async fn a_game_that_fails_says_why_and_can_start_again() {
     bench.app.env.games.add(spec, None);
     assert!(bench.app.env.games.is_active(&key));
 }
+
+/// A server that runs is seen on every page, and one click away.
+#[tokio::test]
+async fn servers_that_run_are_in_the_bar() {
+    use crate::gui::pages::{OwnServer, ServerWord};
+    let server = |name: &str, state| OwnServer {
+        name: name.into(),
+        about: "paper 1.21.1 · 2 online".into(),
+        state,
+        icon: None,
+    };
+    let mut bench = Bench::new("{}");
+    let wide = iced::Size::new(1280.0, 800.0);
+    let none = bench.shoot("hosted-none", wide).await;
+    let one = vec![server("Friends", ServerWord::Running)];
+    bench.run(Message::Hosted(one)).await;
+    let one = bench.shoot("hosted-one", wide).await;
+    assert_ne!(none.as_raw(), one.as_raw());
+    bench.run(Message::Tray(true)).await;
+    let two = vec![
+        server("Friends", ServerWord::Running),
+        server("Beta 1.7.3", ServerWord::Starting),
+    ];
+    bench.run(Message::Hosted(two)).await;
+    let small = iced::Size::new(960.0, 640.0);
+    let two = bench.shoot("hosted-two", small).await;
+    bench.run(Message::Hosted(Vec::new())).await;
+    let ended = bench.shoot("hosted-ended", small).await;
+    assert_ne!(two.as_raw(), ended.as_raw());
+}

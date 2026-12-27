@@ -1,3 +1,4 @@
+use crate::shared::hosting::reach;
 use clap::Args;
 use clap_complete::engine::ArgValueCompleter;
 use musutils::types::Status;
@@ -125,6 +126,12 @@ pub fn status(args: StatusArgs) {
     let value = |servers: &Servers, server: &Server, status: &ServerStatus| {
         let mut json = super::json(servers, server, status);
         json["lan_addresses"] = serde_json::json!(server.lan_addresses().unwrap_or_default());
+        let networks = reach(server).unwrap_or_default().into_iter().map(|one| {
+            serde_json::json!({
+                "address": one.address, "adapter": one.adapter, "vpn": one.vpn,
+            })
+        });
+        json["networks"] = networks.collect();
         json["pending_restart"] = match servers.pending_restart(&server.name) {
             Ok(PendingRestart::Changes {
                 properties,
@@ -176,10 +183,8 @@ fn describe(servers: &Servers, server: &Server, status: &ServerStatus, public: O
         println!("  loads: {}", super::loads_text(&server.name, server));
     }
     println!("  address: {}", super::place(status));
-    let lan = server.lan_addresses().unwrap_or_default();
-    if !lan.is_empty() {
-        let lan: Vec<String> = lan.iter().map(SocketAddr::to_string).collect();
-        println!("  on the local network: {}", lan.join(", "));
+    for reach in reach(server).unwrap_or_default() {
+        println!("  for others: {} ({})", reach.address, reach.network());
     }
     if let Some(ip) = public {
         println!(

@@ -17,7 +17,7 @@ use super::super::form::HIDDEN;
 use super::super::images::Source;
 use super::super::text::{clean, clean_lines, sanitize};
 use super::{Tasks, content, error, instances};
-use crate::shared::hosting::{content_rows, restart_note, run, toggle};
+use crate::shared::hosting::{content_rows, reach, restart_note, run, toggle};
 use crate::shared::tail::read_tail;
 use tokio::sync::mpsc::UnboundedSender;
 
@@ -346,11 +346,7 @@ fn row(servers: &Servers, name: &str) -> Result<HostRow, ServerError> {
         players: status.players.iter().map(|p| sanitize(p)).collect(),
         address: sanitize(&status.address),
         port: status.port,
-        lan: server
-            .lan_addresses()?
-            .iter()
-            .map(ToString::to_string)
-            .collect(),
+        lan: reach(&server).unwrap_or_default(),
         waiting: match servers.pending_restart(name) {
             Ok(PendingRestart::Changes {
                 properties,

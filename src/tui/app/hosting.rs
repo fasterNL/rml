@@ -16,7 +16,7 @@ use super::super::text::sanitize;
 use super::list::moved;
 use super::modrinth::ServerTarget;
 use super::*;
-use crate::shared::hosting::loads_label;
+use crate::shared::hosting::{Reach, loads_label};
 
 /// How many lines of a console are kept.
 const KEPT: usize = 5000;
@@ -37,7 +37,7 @@ pub struct HostRow {
     pub address: String,
     pub port: u16,
     /// Where others on the local network reach it.
-    pub lan: Vec<String>,
+    pub lan: Vec<Reach>,
     /// What a running server has not taken up yet; `None` if that is not known.
     pub waiting: Option<Vec<String>>,
     /// How the last run ended.
