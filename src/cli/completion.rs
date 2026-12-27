@@ -14,9 +14,30 @@ pub fn jar_files(current: &OsStr) -> Vec<CompletionCandidate> {
     files_of("jar", current)
 }
 
-#[cfg(all(feature = "modrinth", feature = "instances"))]
+#[cfg(all(feature = "modrinth", feature = "server"))]
 pub fn mrpack_files(current: &OsStr) -> Vec<CompletionCandidate> {
     files_of("mrpack", current)
+}
+
+#[cfg(all(feature = "modrinth", feature = "instances"))]
+pub fn pack_files(current: &OsStr) -> Vec<CompletionCandidate> {
+    PathCompleter::any()
+        .filter(|path| {
+            let known = |e: &OsStr| e == "mrpack" || (cfg!(feature = "curseforge") && e == "zip");
+            path.is_file() && path.extension().is_some_and(known)
+        })
+        .complete(current)
+}
+
+#[cfg(feature = "curseforge")]
+pub fn curseforge_loaders(current: &OsStr) -> Vec<CompletionCandidate> {
+    let prefix = current.to_string_lossy();
+    let names = rmlib::extra::curseforge::LOADERS
+        .iter()
+        .map(|(name, _)| *name);
+    let mut names: Vec<&str> = names.filter(|name| name.starts_with(&*prefix)).collect();
+    names.sort();
+    names.into_iter().map(CompletionCandidate::new).collect()
 }
 
 pub fn json_files(current: &OsStr) -> Vec<CompletionCandidate> {

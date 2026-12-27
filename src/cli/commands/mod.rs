@@ -3,6 +3,8 @@ pub mod clean;
 pub mod config;
 #[cfg(feature = "instances")]
 pub mod crash;
+#[cfg(feature = "curseforge")]
+pub mod curseforge;
 #[cfg(feature = "ely")]
 pub mod ely;
 pub mod init;
@@ -161,6 +163,9 @@ pub enum Commands {
     #[cfg(feature = "modrinth")]
     /// Search and install projects from Modrinth
     Modrinth(ModrinthArgs),
+    #[cfg(feature = "curseforge")]
+    /// Search and install projects from CurseForge
+    Curseforge(curseforge::CurseforgeArgs),
     #[cfg(any(feature = "fabric", feature = "quilt", feature = "neoforge"))]
     /// List or install compatible mod loaders
     Modloaders {

@@ -36,6 +36,10 @@ pub struct CheckUpgradesArgs {
     )]
     pub channel: ReleaseType,
 
+    #[cfg(feature = "curseforge")]
+    #[command(flatten)]
+    pub downloads: crate::cli::commands::curseforge::DownloadsFlag,
+
     #[arg(short, long, help = "Print machine-readable JSON output")]
     pub json: bool,
 }
@@ -48,6 +52,11 @@ pub async fn handle(args: CheckUpgradesArgs) {
         Kind::Shaders => UpgradeKind::Shaders,
     };
     options.channel = args.channel.into();
+    #[cfg(feature = "curseforge")]
+    {
+        options.curseforge = crate::cli::commands::curseforge::key::optional();
+        options.downloads = args.downloads.dir();
+    }
     let instances = super::instances();
     let plans = instances
         .plan_upgrades(&options, AT_ONCE)

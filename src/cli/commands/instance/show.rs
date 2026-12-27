@@ -38,6 +38,7 @@ pub fn handle(args: ShowArgs) {
         }
         Err(e) => eprintln!("warning: {e}"),
     }
+    super::add_awaited(&instances, &args.name, &mut json);
     let played = instances.playtime(&args.name);
     if let Ok(played) = &played {
         json["playtime"] = super::playtime::json(played);
@@ -50,6 +51,13 @@ pub fn handle(args: ShowArgs) {
     println!("path: {}", instance.dir.display());
     if let Some(pack) = &instance.pack {
         println!("pack: {} {}", pack.name, pack.version);
+    }
+    let waits = super::awaited(&instances, &args.name);
+    if waits > 0 {
+        println!(
+            "unfinished: {waits} of its files only a browser may download; {}",
+            super::finish(&args.name)
+        );
     }
     for (key, value) in json["config"].as_object().into_iter().flatten() {
         match value.as_str() {

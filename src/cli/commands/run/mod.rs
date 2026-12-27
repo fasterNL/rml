@@ -322,7 +322,7 @@ fn file_arg(path: Option<&Path>) -> Option<String> {
 }
 
 /// A name or path as one shell word.
-fn quoted(word: &str) -> String {
+pub fn quoted(word: &str) -> String {
     if word
         .chars()
         .all(|c| c.is_alphanumeric() || "-_./".contains(c))

@@ -1,5 +1,7 @@
 use clap::Args;
 
+use crate::cli::text::sanitize;
+
 #[derive(Args, Debug)]
 pub struct ListArgs {
     #[arg(short, long, help = "Print machine-readable JSON output")]
@@ -16,6 +18,7 @@ pub fn handle(args: ListArgs) {
                 Ok(instance) => {
                     let mut json = super::json(&instance);
                     super::add_icon(&instances, name, &mut json);
+                    super::add_awaited(&instances, name, &mut json);
                     if let Ok(played) = instances.playtime(name) {
                         json["playtime"] = super::playtime::json(&played);
                     }
@@ -45,7 +48,15 @@ pub fn handle(args: ListArgs) {
                         )
                     })
                     .unwrap_or_default();
-                println!("{name}\t{}{played}", super::summary(&instance));
+                let waits = match super::awaited(&instances, name) {
+                    0 => String::new(),
+                    waits => format!("\tunfinished, {waits} for a browser"),
+                };
+                println!(
+                    "{}\t{}{played}{waits}",
+                    sanitize(name),
+                    super::summary(&instance)
+                );
             }
             Err(e) => println!("{name}\tbroken: {e}"),
         }
