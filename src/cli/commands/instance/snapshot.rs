@@ -104,7 +104,7 @@ fn line(s: &SnapshotInfo) -> String {
         date(s.created),
         s.files,
         s.bytes as f64 / 1_048_576.0,
-        s.message.as_deref().unwrap_or("")
+        sanitize(&s.message.as_deref().unwrap_or("").replace('\n', " "))
     )
 }
 

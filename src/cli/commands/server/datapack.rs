@@ -130,7 +130,7 @@ async fn download(server: &Server, pack: &str) -> String {
     for skipped in &result.skipped {
         super::warn(format!(
             "it also needs {}, which is not installed",
-            skipped.project_id
+            super::shown(&skipped.project_id)
         ));
     }
     let names: Vec<String> = result

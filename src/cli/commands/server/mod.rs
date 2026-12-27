@@ -185,7 +185,7 @@ fn loads_text(name: &str, server: &Server) -> String {
         Ok(Some(content)) => content.to_string(),
         Ok(None) => format!(
             "nothing known; choose with `rml server edit {} --loads <mods|plugins|...>`",
-            word(name)
+            shown(&word(name))
         ),
         Err(e) => shown(&e.to_string()),
     }
@@ -194,7 +194,7 @@ fn loads_text(name: &str, server: &Server) -> String {
 /// `Paper build 133`
 fn core_text(core: ServerCore, build: Option<&str>) -> String {
     match build {
-        Some(build) => format!("{} build {build}", core.title()),
+        Some(build) => format!("{} build {}", core.title(), shown(build)),
         None => core.title().to_string(),
     }
 }
@@ -308,7 +308,7 @@ fn word(name: &str) -> String {
 
 /// `localhost:25565`, as it is typed in the game.
 fn place(status: &ServerStatus) -> String {
-    let address = &status.address;
+    let address = shown(&status.address);
     if address.contains(':') {
         format!("[{address}]:{}", status.port)
     } else {

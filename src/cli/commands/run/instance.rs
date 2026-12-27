@@ -11,7 +11,7 @@ use rmlib::extra::profiles::DEFAULT_INSTANCE_FILE;
 use tokio::sync::mpsc;
 
 use super::{RunArgs, file_arg, quoted, warn_missing_libraries};
-use crate::cli::text::sanitize;
+use crate::cli::text::{printable, sanitize};
 
 /// Like `eprintln!`, but a closed terminal is no reason to fail: the game may
 /// still be running, and its end still has to be handled.
@@ -27,7 +27,7 @@ fn report(event: PlayEvent, show_progress: bool) {
     let task = Status::Task.for_stderr();
     let warn = Status::Warn.for_stderr();
     match event {
-        PlayEvent::Account(warning) => eprintln!("{warn}: {warning}"),
+        PlayEvent::Account(warning) => eprintln!("{warn}: {}", printable(warning)),
         PlayEvent::ResolvingLoader(loader) => eprintln!("{task}: looking up the latest {loader}"),
         PlayEvent::InstallingMinecraft { version } => {
             eprintln!("{task}: installing Minecraft {}", sanitize(&version))
@@ -271,8 +271,8 @@ pub async fn run(name: &str, args: RunArgs) {
             // A closed terminal must not stop the launcher while the game runs
             LaunchOutput::Line(line) if log.is_none() => {
                 let _ = match line.stream {
-                    GameStream::Stdout => writeln!(std::io::stdout(), "{}", line.text),
-                    GameStream::Stderr => writeln!(std::io::stderr(), "{}", line.text),
+                    GameStream::Stdout => writeln!(std::io::stdout(), "{}", sanitize(&line.text)),
+                    GameStream::Stderr => writeln!(std::io::stderr(), "{}", sanitize(&line.text)),
                 };
             }
             LaunchOutput::LogFailed { path, error } => say!(
@@ -289,14 +289,14 @@ pub async fn run(name: &str, args: RunArgs) {
                 say!(
                     "{}: world '{}' backed up as {}",
                     Status::Inf.for_stderr(),
-                    backup.world,
+                    sanitize(&backup.world),
                     backup.id
                 );
                 for path in &backup.skipped {
                     say!(
                         "{}: not in the backup (a link or special file): {}",
                         Status::Warn.for_stderr(),
-                        path.display()
+                        printable(path.display())
                     );
                 }
             }

@@ -35,10 +35,14 @@ pub async fn handler(args: UserArgs, json: bool) {
         "{} {} ({})",
         Status::Ok.as_auto_colored_str(),
         sanitize(u.name.as_ref().unwrap_or(&u.username)),
-        u.username
+        sanitize(&u.username)
     );
     println!("{line}");
-    println!("{} id:      {}", Status::Note.as_auto_colored_str(), u.id);
+    println!(
+        "{} id:      {}",
+        Status::Note.as_auto_colored_str(),
+        sanitize(&u.id)
+    );
     if let Some(bio) = &u.bio
         && !bio.is_empty()
     {

@@ -1,5 +1,7 @@
 use clap::Args;
 
+use crate::cli::text::{printable, sanitize};
+
 #[derive(Args, Debug)]
 pub struct ListArgs {
     #[arg(short, long, help = "Print machine-readable JSON output")]
@@ -45,9 +47,9 @@ pub fn handle(args: ListArgs) {
                         )
                     })
                     .unwrap_or_default();
-                println!("{name}\t{}{played}", super::summary(&instance));
+                println!("{}\t{}{played}", sanitize(name), super::summary(&instance));
             }
-            Err(e) => println!("{name}\tbroken: {e}"),
+            Err(e) => println!("{}\tbroken: {}", sanitize(name), printable(e)),
         }
     }
 }

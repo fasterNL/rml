@@ -116,8 +116,8 @@ pub async fn handler(args: SearchCliArgs, json: bool) {
         println!(
             "- {} ({}) [{}] ↓{} ♥{}",
             sanitize(&hit.title),
-            hit.slug,
-            hit.project_type,
+            sanitize(&hit.slug),
+            sanitize(&hit.project_type),
             hit.downloads,
             hit.follows
         );

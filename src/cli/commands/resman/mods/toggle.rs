@@ -5,6 +5,8 @@ use musutils::types::Status;
 
 use rmlib::extra::resman::mods as rm;
 
+use crate::cli::text::printable;
+
 #[derive(Args, Debug, Clone)]
 pub struct ToggleArgs {
     #[arg(help = "Mod id (matched against ModInfo::id)")]
@@ -66,8 +68,8 @@ pub fn handler(args: ToggleArgs, action: Action) {
                 println!(
                     "{}: {} -> {} ({})",
                     Status::Ok.as_auto_colored_str(),
-                    target.display(),
-                    path.display(),
+                    printable(target.display()),
+                    printable(path.display()),
                     state
                 );
             }

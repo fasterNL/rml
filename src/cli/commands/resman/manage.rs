@@ -1,4 +1,5 @@
 use crate::cli::fail;
+use crate::cli::text::printable;
 use clap::Args;
 use serde_json::json;
 #[cfg(feature = "modrinth")]
@@ -64,7 +65,7 @@ pub fn remove(args: RemoveArgs, ext: &str) {
     if args.json {
         println!("{}", json!({"removed":path}))
     } else {
-        println!("Removed {}", path.display())
+        println!("Removed {}", printable(path.display()))
     }
 }
 

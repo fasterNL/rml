@@ -8,6 +8,7 @@ use rmlib::extra::ely::skins::{ElySession, ElySkins};
 use serde::Serialize;
 
 use crate::cli::fail;
+use crate::cli::text::sanitize;
 
 #[cfg(feature = "tui")]
 pub use skins::filter_of;
@@ -96,9 +97,7 @@ impl Context {
 
 /// Names and descriptions are written by strangers: keep them from controlling the terminal.
 fn clean(text: &str) -> String {
-    text.chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
-        .collect()
+    sanitize(&text.replace(char::is_control, " "))
 }
 
 pub async fn handle(args: ElyArgs) {

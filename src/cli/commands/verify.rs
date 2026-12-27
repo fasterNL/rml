@@ -1,6 +1,8 @@
 use clap::Args;
 use std::path::PathBuf;
 
+use crate::cli::text::{sanitize, sanitize_lines};
+
 #[derive(Args, Debug, Clone)]
 pub struct VerifyArgs {
     #[arg(help = "Installed Minecraft version ID", add = clap_complete::engine::ArgValueCompleter::new(crate::cli::completion::installed_versions))]
@@ -114,6 +116,10 @@ pub async fn handler(args: VerifyArgs) {
             );
         }
     } else {
+        let files = |paths: &[String]| {
+            let paths: Vec<String> = paths.iter().map(|path| sanitize(path)).collect();
+            paths.join("\n")
+        };
         eprintln!(
             "{}: Minecraft {} still has problems after {}:\nMissing files:\n{}\nCorrupt files:\n{}",
             musutils::types::Status::Err.as_colored_str(),
@@ -123,8 +129,8 @@ pub async fn handler(args: VerifyArgs) {
             } else {
                 "verification"
             },
-            report.missing.join("\n"),
-            report.corrupt.join("\n")
+            files(&report.missing),
+            files(&report.corrupt)
         );
     }
     if !report.missing.is_empty() || !report.corrupt.is_empty() {
@@ -133,7 +139,11 @@ pub async fn handler(args: VerifyArgs) {
 }
 
 fn verify_fail(error: impl std::fmt::Display) -> ! {
-    eprintln!("{}: {error}", musutils::types::Status::Err.as_colored_str());
+    eprintln!(
+        "{}: {}",
+        musutils::types::Status::Err.as_colored_str(),
+        sanitize_lines(&error.to_string())
+    );
     std::process::exit(1)
 }
 

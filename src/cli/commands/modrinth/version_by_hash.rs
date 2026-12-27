@@ -32,7 +32,7 @@ pub async fn handler(args: VersionByHashArgs, json: bool) {
         Status::Ok.as_auto_colored_str(),
         sanitize(&v.name),
         sanitize(&v.version_number),
-        v.id,
-        v.project_id
+        sanitize(&v.id),
+        sanitize(&v.project_id)
     );
 }

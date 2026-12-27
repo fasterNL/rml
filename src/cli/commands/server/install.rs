@@ -69,8 +69,8 @@ pub async fn handle(args: InstallArgs) {
         super::shown(&server.name),
         super::shown(&server.config.version_id),
         imported.files,
-        server.dir.display(),
-        super::word(&server.name),
+        super::shown(&server.dir.display().to_string()),
+        super::shown(&super::word(&server.name)),
     );
     super::warn_if_open(&server);
 }

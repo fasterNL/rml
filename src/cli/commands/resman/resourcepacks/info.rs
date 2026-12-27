@@ -91,12 +91,13 @@ pub async fn handler(args: InfoArgs) {
             Some(f) => serde_json::Value::Object(rp::select_fields(&info, &f)),
             None => serde_json::to_value(&info).unwrap_or_default(),
         };
-        println!("{}", rp::render_value(&value, format));
+        let out = rp::render_value(&value, format);
+        super::super::print_rendered(&out, matches!(format, rp::Format::Json));
         return;
     }
 
     match rp::info_file_as(&target_path, fields.as_deref(), format) {
-        Ok(out) => println!("{out}"),
+        Ok(out) => super::super::print_rendered(&out, matches!(format, rp::Format::Json)),
         Err(e) => crate::cli::fail(e),
     }
 }

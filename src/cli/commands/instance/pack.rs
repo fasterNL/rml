@@ -94,14 +94,25 @@ fn lines(plan: &PackPlan) -> Vec<String> {
     if plan.from != plan.to {
         out.push(format!(
             "{} {} -> {} {}",
-            plan.from.name, plan.from.version, plan.to.name, plan.to.version
+            sanitize(&plan.from.name),
+            sanitize(&plan.from.version),
+            sanitize(&plan.to.name),
+            sanitize(&plan.to.version)
         ));
     }
     if let Some(step) = &plan.minecraft {
-        out.push(format!("Minecraft {} -> {}", step.from, step.to));
+        out.push(format!(
+            "Minecraft {} -> {}",
+            sanitize(&step.from),
+            sanitize(&step.to)
+        ));
     }
     if let Some(step) = &plan.loader {
-        out.push(format!("Mod loader {} -> {}", step.from, step.to));
+        out.push(format!(
+            "Mod loader {} -> {}",
+            sanitize(&step.from),
+            sanitize(&step.to)
+        ));
     }
     // What of the user's goes, said beside the change that takes it
     let mut replaced = plan.replaced.clone();
@@ -116,7 +127,11 @@ fn lines(plan: &PackPlan) -> Vec<String> {
         }
         out.push(sanitize(&line) + &yours(&update.file));
     }
-    out.extend(plan.added.iter().map(|path| format!("  add      {path}")));
+    out.extend(
+        plan.added
+            .iter()
+            .map(|path| format!("  add      {}", sanitize(path))),
+    );
     let removed = plan.removed.iter();
     out.extend(removed.map(|path| format!("  remove   {}{}", sanitize(path), yours(path))));
     // Further copies of one file, which the new one takes the place of too
@@ -135,8 +150,7 @@ fn lines(plan: &PackPlan) -> Vec<String> {
         let mib = plan.download as f64 / 1_048_576.0;
         out.push(format!("to download: {mib:.1} MiB"));
     }
-    // Names before a mark are cleaned above: an unfinished sequence in one would hide the mark
-    out.iter().map(|line| sanitize(line)).collect()
+    out
 }
 
 /// An interrupted change has to be undone before anything is planned.

@@ -28,7 +28,10 @@ pub fn progress() -> impl Fn(ServerEvent) + Send + Sync {
             let size = bytes
                 .map(|bytes| format!(" ({:.1} MiB)", bytes as f64 / 1_048_576.0))
                 .unwrap_or_default();
-            eprintln!("{task}: downloading the server of Minecraft {version}{size}");
+            eprintln!(
+                "{task}: downloading the server of Minecraft {}{size}",
+                super::shown(&version)
+            );
         }
         ServerEvent::ChosenBuild {
             core,
@@ -41,8 +44,8 @@ pub fn progress() -> impl Fn(ServerEvent) + Send + Sync {
             );
             if !stable {
                 super::warn(format!(
-                    "{} build {build} is not a stable one",
-                    core.title()
+                    "{} is not a stable one",
+                    super::core_text(core, Some(&build))
                 ));
             }
         }

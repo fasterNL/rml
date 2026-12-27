@@ -46,7 +46,7 @@ pub async fn handle(args: BuildsArgs) {
         );
     } else {
         for build in &builds {
-            let mut line = build.id.clone();
+            let mut line = super::shown(&build.id);
             if !build.stable {
                 line.push_str("  not stable");
             }

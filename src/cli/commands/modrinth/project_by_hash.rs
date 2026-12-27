@@ -31,9 +31,9 @@ pub async fn handler(args: ProjectByHashArgs, json: bool) {
         "{} {} ({}) — id: {}, type: {}, downloads: {}",
         Status::Ok.as_auto_colored_str(),
         sanitize(&p.title),
-        p.slug,
-        p.id,
-        p.project_type,
+        sanitize(&p.slug),
+        sanitize(&p.id),
+        sanitize(&p.project_type),
         p.downloads
     );
 }

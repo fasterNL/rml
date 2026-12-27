@@ -93,7 +93,8 @@ pub async fn handler(args: ListArgs) {
         if !matches!(format, rp::Format::Json) {
             println!("\n--- resourcepacks list (items: {}) ---", list.len());
         }
-        println!("{}", rp::render_value(&value, format));
+        let out = rp::render_value(&value, format);
+        super::super::print_rendered(&out, matches!(format, rp::Format::Json));
         if !matches!(format, rp::Format::Json) {
             println!();
         }
@@ -113,7 +114,7 @@ pub async fn handler(args: ListArgs) {
             if !matches!(format, rp::Format::Json) {
                 let count = rp::scan_dir(&dir).map(|l| l.len()).unwrap_or(0);
                 println!("\n--- resourcepacks list (items: {count}) ---");
-                println!("{out}");
+                super::super::print_rendered(&out, false);
                 println!();
             } else {
                 println!("{out}");

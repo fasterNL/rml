@@ -17,6 +17,10 @@ use rmlib::extra::profiles::{
     instance_default_path, load_instance, save_instance,
 };
 
+#[cfg(feature = "profiles")]
+use crate::cli::text::printable;
+use crate::cli::text::sanitize_lines;
+
 #[allow(dead_code)]
 struct LaunchValues {
     version_id: String,
@@ -198,7 +202,7 @@ async fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
                 "{}: failed to load instance {}: {}",
                 Status::Warn.as_colored_str(),
                 path.display(),
-                e
+                printable(e)
             ),
         }
         if cfg.game_path.is_none() {
@@ -211,7 +215,7 @@ async fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
                 "{}: failed to load instance {}: {}",
                 Status::Warn.as_colored_str(),
                 path.display(),
-                e
+                printable(e)
             ),
         }
     }
@@ -242,13 +246,13 @@ async fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
             Ok(()) => println!(
                 "{}: instance saved to {}",
                 Status::Ok.as_colored_str(),
-                out_path.display()
+                printable(out_path.display())
             ),
             Err(e) => {
                 eprintln!(
                     "{}: failed to save instance: {}",
                     Status::Err.as_colored_str(),
-                    e
+                    printable(e)
                 );
                 std::process::exit(1);
             }
@@ -296,7 +300,7 @@ async fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
             kind,
             &lookup_username,
             true,
-            |warning| eprintln!("{}: {warning}", Status::Warn.as_colored_str()),
+            |warning| eprintln!("{}: {}", Status::Warn.as_colored_str(), printable(warning)),
         )
         .await
     } else {
@@ -406,7 +410,11 @@ async fn do_launch(
                 .unwrap_or_else(|| std::path::Path::new("")),
         )
         .unwrap_or_else(|error| {
-            eprintln!("{}: {error}", Status::Err.as_colored_str());
+            eprintln!(
+                "{}: {}",
+                Status::Err.as_colored_str(),
+                sanitize_lines(&error.to_string())
+            );
             std::process::exit(1);
         })
         .to_string_lossy()
@@ -464,7 +472,11 @@ async fn do_launch(
         match command {
             Ok(command) => println!("{command}"),
             Err(e) => {
-                eprintln!("{}: {}", Status::Err.as_colored_str(), e);
+                eprintln!(
+                    "{}: {}",
+                    Status::Err.as_colored_str(),
+                    sanitize_lines(&e.to_string())
+                );
                 std::process::exit(1);
             }
         }
@@ -502,7 +514,11 @@ async fn do_launch(
             Status::Ok.as_colored_str()
         ),
         Err(e) => {
-            eprintln!("{}: {}", Status::Err.as_colored_str(), e);
+            eprintln!(
+                "{}: {}",
+                Status::Err.as_colored_str(),
+                sanitize_lines(&e.to_string())
+            );
             std::process::exit(1);
         }
     }

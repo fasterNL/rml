@@ -61,11 +61,9 @@ pub fn path_env(
     .collect()
 }
 
-/// Errors can hold what Modrinth said.
+/// Errors can hold what a file or the network said.
 pub fn print_error(error: impl std::fmt::Display) {
-    let text = error.to_string();
-    let lines: Vec<String> = text.lines().map(text::sanitize).collect();
-    eprintln!("error: {}", lines.join("\n"));
+    eprintln!("error: {}", text::sanitize_lines(&error.to_string()));
 }
 
 pub fn fail(error: impl std::fmt::Display) -> ! {

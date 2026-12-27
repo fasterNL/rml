@@ -1,4 +1,5 @@
 use crate::cli::fail;
+use crate::cli::text::{printable, sanitize};
 use clap::{Args, Subcommand, ValueEnum};
 use clap_complete::engine::ArgValueCompleter;
 use rmlib::extra::profiles::{self, DefaultAccount, ProfileKind};
@@ -91,7 +92,7 @@ pub fn handle(args: ProfileArgs) {
             .unwrap_or_else(|e| fail(e));
             if !args.json {
                 for name in names {
-                    println!("{name}")
+                    println!("{}", sanitize(&name))
                 }
                 return;
             }
@@ -165,12 +166,7 @@ pub fn handle(args: ProfileArgs) {
         println!("{value}")
     } else if let Some(obj) = value.as_object() {
         for (k, v) in obj {
-            println!(
-                "{k}: {}",
-                v.as_str()
-                    .map(str::to_owned)
-                    .unwrap_or_else(|| v.to_string())
-            );
+            println!("{k}: {}", v.as_str().map_or_else(|| printable(v), sanitize));
         }
     }
 }

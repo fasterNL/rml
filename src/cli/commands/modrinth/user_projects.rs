@@ -36,8 +36,8 @@ pub async fn handler(args: UserProjectsArgs, json: bool) {
         println!(
             "- {} ({}) [{}] ↓{}",
             sanitize(&p.title),
-            p.slug,
-            p.project_type,
+            sanitize(&p.slug),
+            sanitize(&p.project_type),
             p.downloads
         );
     }

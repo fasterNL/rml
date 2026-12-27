@@ -36,7 +36,7 @@ use clap::Subcommand;
 use musutils::types::Status;
 use rmlib::extra::instances::{Instance, InstanceError, Instances};
 
-use crate::cli::text::sanitize;
+use crate::cli::text::{printable, sanitize};
 
 #[allow(clippy::large_enum_variant)]
 #[derive(Subcommand)]
@@ -149,8 +149,9 @@ pub fn java_setting(java: PathBuf) -> PathBuf {
 fn set_icon(instances: &Instances, name: &str, icon: Option<&str>) -> Result<(), InstanceError> {
     if let Some(e) = instances.set_icon(name, icon)?.shortcut_error {
         eprintln!(
-            "{}: the icon is saved, but a shortcut keeps the old one: {e}",
-            Status::Warn.for_stderr()
+            "{}: the icon is saved, but a shortcut keeps the old one: {}",
+            Status::Warn.for_stderr(),
+            printable(e)
         );
     }
     Ok(())

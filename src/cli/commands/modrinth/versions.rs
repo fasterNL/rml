@@ -81,10 +81,10 @@ pub async fn handler(args: VersionsArgs, json: bool) {
         println!(
             "- {} [{}] {} — mc: {}, loaders: {}",
             sanitize(&v.version_number),
-            v.version_type,
-            v.id,
-            v.game_versions.join(","),
-            v.loaders.join(",")
+            sanitize(&v.version_type),
+            sanitize(&v.id),
+            sanitize(&v.game_versions.join(",")),
+            sanitize(&v.loaders.join(","))
         );
     }
     println!();

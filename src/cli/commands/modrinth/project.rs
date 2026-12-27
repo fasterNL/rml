@@ -35,18 +35,18 @@ pub async fn handler(args: ProjectArgs, json: bool) {
         "{} {} ({})",
         Status::Ok.as_auto_colored_str(),
         sanitize(&p.title),
-        p.slug
+        sanitize(&p.slug)
     );
     println!("{line}");
     println!(
         "{} id:          {}",
         Status::Note.as_auto_colored_str(),
-        p.id
+        sanitize(&p.id)
     );
     println!(
         "{} type:        {}",
         Status::Note.as_auto_colored_str(),
-        p.project_type
+        sanitize(&p.project_type)
     );
     println!(
         "{} downloads:   {}",
@@ -61,30 +61,30 @@ pub async fn handler(args: ProjectArgs, json: bool) {
     println!(
         "{} client side: {}",
         Status::Note.as_auto_colored_str(),
-        p.client_side
+        sanitize(&p.client_side)
     );
     println!(
         "{} server side: {}",
         Status::Note.as_auto_colored_str(),
-        p.server_side
+        sanitize(&p.server_side)
     );
     if let Some(l) = &p.license {
         println!(
             "{} license:     {} ({})",
             Status::Note.as_auto_colored_str(),
             sanitize(&l.name),
-            l.id
+            sanitize(&l.id)
         );
     }
     println!(
         "{} loaders:     {}",
         Status::Note.as_auto_colored_str(),
-        p.loaders.join(", ")
+        sanitize(&p.loaders.join(", "))
     );
     println!(
         "{} game vers:   {}",
         Status::Note.as_auto_colored_str(),
-        p.game_versions.join(", ")
+        sanitize(&p.game_versions.join(", "))
     );
     if !p.description.is_empty() {
         println!(

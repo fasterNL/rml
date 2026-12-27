@@ -33,7 +33,7 @@ pub fn print_result(result: &InstallResult, json: bool) {
         eprintln!(
             "{}: skipped required dependency {} ({})",
             Status::Warn.for_stderr(),
-            s.project_id,
+            sanitize(&s.project_id),
             s.reason.as_str()
         );
     }

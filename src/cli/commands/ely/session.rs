@@ -9,6 +9,7 @@ use serde_json::json;
 
 use super::{Context, clean};
 use crate::cli::fail;
+use crate::cli::text::printable;
 
 #[derive(Subcommand)]
 pub enum SessionCommands {
@@ -106,7 +107,7 @@ pub async fn handle(command: SessionCommands, context: &Context) {
             eprintln!(
                 "{}: found a session in {}",
                 Status::Inf.as_auto_colored_str(),
-                imported.profile.display()
+                printable(imported.profile.display())
             );
             let account = verify_and_save(&imported.session, context).await;
             context.print(&account, print_account);

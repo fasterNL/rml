@@ -1,4 +1,5 @@
 use crate::cli::fail;
+use crate::cli::text::printable;
 use clap::Args;
 use rmlib::extra::resman::resourcepacks as rp;
 use std::path::PathBuf;
@@ -30,6 +31,6 @@ pub fn handle(args: ToggleArgs, enabled: Option<bool>) {
     if args.json {
         println!("{}", serde_json::json!({"path":path,"enabled":enabled}))
     } else {
-        println!("{}", path.display())
+        println!("{}", printable(path.display()))
     }
 }

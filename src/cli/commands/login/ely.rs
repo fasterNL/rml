@@ -5,6 +5,8 @@ use std::path::PathBuf;
 
 use musutils::types::Status;
 
+use crate::cli::text::sanitize;
+
 #[derive(Args, Debug)]
 pub struct ElyArgs {
     #[arg(short = 'a', long = "ask", conflicts_with_all = ["login", "passwd", "browser"], help = "Prompt interactively for the username and password")]
@@ -118,12 +120,12 @@ pub async fn handler(mut args: ElyArgs) {
             eprintln!(
                 "{}: open {} and choose your Ely.by account",
                 Status::Task.as_auto_colored_str(),
-                device.verification_uri
+                sanitize(&device.verification_uri)
             );
             eprintln!(
                 "{}: authorization code: {} (expires in {} seconds)",
                 Status::Inf.as_auto_colored_str(),
-                device.user_code,
+                sanitize(&device.user_code),
                 device.expires_in
             );
             if io::stdin().is_terminal() && io::stderr().is_terminal() {
@@ -194,7 +196,7 @@ pub async fn handler(mut args: ElyArgs) {
             Ok(path) => eprintln!(
                 "{}: profile saved to {}",
                 Status::Ok.as_auto_colored_str(),
-                path.display()
+                sanitize(&path.display().to_string())
             ),
             Err(e) => crate::cli::fail(format_args!("failed to save profile: {}", e)),
         }
@@ -223,22 +225,22 @@ pub async fn handler(mut args: ElyArgs) {
     println!(
         "{} Access token: {}",
         Status::Note.as_auto_colored_str(),
-        res.access_token
+        sanitize(&res.access_token)
     );
     println!(
         "{} Client token: {}",
         Status::Note.as_auto_colored_str(),
-        res.client_token
+        sanitize(&res.client_token)
     );
     println!(
         "{} Profile ID: {}",
         Status::Note.as_auto_colored_str(),
-        res.profile_id
+        sanitize(&res.profile_id)
     );
     println!(
         "{} Profile name: {}",
         Status::Note.as_auto_colored_str(),
-        res.profile_name
+        sanitize(&res.profile_name)
     );
 
     println!("{line}");
