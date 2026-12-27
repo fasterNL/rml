@@ -455,7 +455,11 @@ impl App {
                 }
             }
             Message::PaletteChosen => {
-                let pick = self.palette.as_ref().and_then(|p| p.chosen(&self.env));
+                let site = self.pages.site(&self.route);
+                let pick = self
+                    .palette
+                    .as_ref()
+                    .and_then(|p| p.chosen(&self.env, site));
                 if let Some(pick) = pick {
                     return self.handle(Message::PalettePicked(pick));
                 }
@@ -644,6 +648,9 @@ impl App {
     }
 
     fn go(&mut self, route: Route) -> Task<Message> {
+        if route == Route::Section(Section::Modrinth) {
+            self.pages.turn_to(self.pages.site(&self.route));
+        }
         if route != self.route {
             self.leave_page();
             self.history.push(std::mem::replace(&mut self.route, route));
@@ -1078,7 +1085,8 @@ impl App {
             if named(Named::Escape) {
                 self.palette = None;
             } else if named(Named::ArrowDown) || named(Named::ArrowUp) {
-                return palette.step(named(Named::ArrowDown), &self.env);
+                let site = self.pages.site(&self.route);
+                return palette.step(named(Named::ArrowDown), &self.env, site);
             }
             return Task::none();
         }

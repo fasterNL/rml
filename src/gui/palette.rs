@@ -14,6 +14,7 @@ use super::widgets::button::surface;
 use super::widgets::dialog::scroll;
 use super::widgets::input::{field, key};
 use super::widgets::{Element, border, icon, rule, shadow};
+use crate::shared::curseforge::Site;
 use crate::shared::text::sanitize;
 
 const FIELD: &str = "palette";
@@ -56,6 +57,8 @@ struct Entry {
     group: Group,
     icon: Icon,
     name: String,
+    /// Another name it is found by.
+    also: &'static str,
     pick: Pick,
     /// How well it fits what was typed.
     score: usize,
@@ -123,8 +126,8 @@ impl Palette {
     }
 
     /// Chooses the next or the one before, and brings it into view.
-    pub fn step(&mut self, down: bool, env: &Env) -> Task<Message> {
-        let entries = self.entries(env);
+    pub fn step(&mut self, down: bool, env: &Env, site: Site) -> Task<Message> {
+        let entries = self.entries(env, site);
         if entries.is_empty() {
             return Task::none();
         }
@@ -145,23 +148,27 @@ impl Palette {
     }
 
     /// What Enter does.
-    pub fn chosen(&self, env: &Env) -> Option<Pick> {
-        let mut entries = self.entries(env);
+    pub fn chosen(&self, env: &Env, site: Site) -> Option<Pick> {
+        let mut entries = self.entries(env, site);
         (self.selected < entries.len()).then(|| entries.swap_remove(self.selected).pick)
     }
 
     /// Those that fit, as they are shown.
-    fn entries(&self, env: &Env) -> Vec<Entry> {
+    fn entries(&self, env: &Env, site: Site) -> Vec<Entry> {
         let entry = |group, icon, name: &str, pick| Entry {
             group,
             icon,
             name: name.to_string(),
+            also: "",
             pick,
             score: 0,
         };
         let page = |s: &Section| {
             let go = Pick::Go(Route::Section(*s));
-            entry(Group::Page, s.icon(), s.title(), go)
+            Entry {
+                also: s.title(),
+                ..entry(Group::Page, s.icon(), s.name(site), go)
+            }
         };
         let mut all: Vec<Entry> = Section::ALL.iter().map(page).collect();
         for (name, group, route) in &self.found {
@@ -235,7 +242,12 @@ impl Palette {
     }
 
     /// Puts it over `below`, near the top of the window.
-    pub fn over<'a>(&'a self, env: &'a Env, below: Element<'a, Message>) -> Element<'a, Message> {
+    pub fn over<'a>(
+        &'a self,
+        env: &'a Env,
+        site: Site,
+        below: Element<'a, Message>,
+    ) -> Element<'a, Message> {
         let ui = &env.ui;
         let plain = |_: &iced::Theme, _| iced::widget::text_input::Style {
             background: iced::Color::TRANSPARENT.into(),
@@ -261,7 +273,7 @@ impl Palette {
             .align_y(Center)
             .height(52)
             .padding([0, 16]);
-        let entries = self.entries(env);
+        let entries = self.entries(env, site);
         let empty = entries.is_empty().then(|| {
             let text = column![
                 ui.strong(words::nothing(&sanitize(&self.query))),
@@ -343,7 +355,7 @@ fn height(env: &Env) -> f32 {
 /// `None` if a word is missing; more for words at the start.
 fn score(entry: &Entry, typed: &[&str]) -> Option<usize> {
     let name = entry.name.to_lowercase();
-    let all = format!("{name} {}", entry.group.title().to_lowercase());
+    let all = format!("{name} {} {}", entry.group.title(), entry.also).to_lowercase();
     typed.iter().try_fold(0, |sum, word| {
         let points = match name.find(word) {
             Some(0) => 3,

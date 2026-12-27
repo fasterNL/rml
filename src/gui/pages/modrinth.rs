@@ -183,6 +183,18 @@ fn loaders_of(site: Site, kind: usize) -> &'static [&'static str] {
 }
 
 impl Modrinth {
+    pub fn site(&self) -> Site {
+        self.site
+    }
+
+    /// Goes to this site before the page is opened.
+    pub fn turn_to(&mut self, site: Site) {
+        if self.site != site {
+            self.asked += 1;
+            self.go_to(site);
+        }
+    }
+
     /// The chosen one, or the first if the site has nothing for it.
     fn target(&self) -> Option<&Target> {
         let mut targets = self.targets.iter().filter(|t| t.to.takes(self.site));

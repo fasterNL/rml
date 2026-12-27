@@ -307,6 +307,58 @@ async fn the_way_back_from_a_project_leads_to_the_same_site() {
     assert!(command.starts_with("rml curseforge search"), "{command}");
 }
 
+/// What the navigation shows for the section of both sites.
+async fn entry(bench: &mut Bench) -> (&'static str, image::RgbaImage) {
+    let picture = bench.picture(WIDE).await;
+    let word = image::imageops::crop_imm(&picture, 48, 124, 140, 34).to_image();
+    let site = bench.app.pages.site(&bench.app.route);
+    (Section::Modrinth.name(site), word)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_navigation_names_the_site_it_opens() {
+    let mut bench = Bench::new("{}");
+    let search = Route::Section(Section::Modrinth);
+    let library = Route::Section(Section::Library);
+    let first = entry(&mut bench).await;
+    assert_eq!(first.0, "Modrinth");
+    bench.go(search.clone()).await;
+    bench.send(find(FindMessage::Site(Site::CurseForge))).await;
+    assert_eq!(entry(&mut bench).await.0, "CurseForge");
+    bench.go(library.clone()).await;
+    let other = entry(&mut bench).await;
+    assert_eq!(other.0, "CurseForge");
+    assert!(other.1 != first.1);
+
+    // While a project is shown it is that of its site
+    let project = Route::Project {
+        site: Site::Modrinth,
+        id: "sodium".into(),
+        into: None,
+        install: false,
+        version: None,
+    };
+    bench.go(project.clone()).await;
+    assert_eq!(entry(&mut bench).await.0, "Modrinth");
+    bench.go(library.clone()).await;
+    assert!(entry(&mut bench).await == other);
+    bench.go(project).await;
+    bench.go(search.clone()).await;
+    let command = bench.app.pages.modrinth().told();
+    assert!(command.starts_with("rml modrinth search"), "{command}");
+    bench.go(library.clone()).await;
+    assert!(entry(&mut bench).await == first);
+
+    // Either name finds it
+    for word in ["modrinth", "curseforge"] {
+        bench.go(library.clone()).await;
+        bench.run(Message::Palette).await;
+        bench.run(Message::PaletteTyped(word.into())).await;
+        bench.run(Message::PaletteChosen).await;
+        assert_eq!(bench.app.route, search, "{word}");
+    }
+}
+
 #[test]
 fn a_missing_key_is_told_from_other_failures() {
     assert!(no_key(&crate::shared::text::clean(key::MISSING)));
@@ -570,6 +622,15 @@ async fn pictures_with_curseforge() {
         let env = &bench.app.env;
         bench.app.pages.modrinth().show_curseforge(projects, env);
         shoot(&mut bench, &name("search")).await;
+        bench.go(Route::Section(Section::Appearance)).await;
+        for width in [1280.0, 960.0] {
+            let picture = bench.picture(Size::new(width, 2400.0)).await;
+            super::save(&picture, &name("appearance"));
+        }
+        bench.run(Message::Palette).await;
+        shoot(&mut bench, &name("palette")).await;
+        bench.run(Message::PaletteClosed).await;
+        bench.go(Route::Section(Section::Modrinth)).await;
         bench
             .send(find(FindMessage::DropGame("1.21.1".into())))
             .await;

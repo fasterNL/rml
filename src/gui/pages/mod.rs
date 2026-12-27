@@ -52,6 +52,7 @@ use super::theme::Ui;
 use super::theme::files::Themes;
 use super::widgets::Element;
 use super::widgets::dialog::Dialog;
+use crate::shared::curseforge::Site;
 use crate::shared::{Outcome, error};
 
 /// What pages can look at. Only the application changes it.
@@ -347,6 +348,21 @@ pages! {
     Settings(settings: settings::Settings) = Route::Section(Section::Settings),
     Commands(commands: commands::Commands) = Route::Section(Section::Commands),
     Appearance(appearance: appearance::Appearance) = Route::Section(Section::Appearance),
+}
+
+impl Pages {
+    /// The site that the navigation opens: that of the project shown, or the one
+    /// chosen last in the search.
+    pub fn site(&self, route: &Route) -> Site {
+        match route {
+            Route::Project { site, .. } => *site,
+            _ => self.modrinth.site(),
+        }
+    }
+
+    pub fn turn_to(&mut self, site: Site) {
+        self.modrinth.turn_to(site);
+    }
 }
 
 /// Whether the user typed a full path or one from the home directory. Asked of the

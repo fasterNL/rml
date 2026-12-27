@@ -102,7 +102,7 @@ fn over<'a>(app: &'a App, window: Element<'a, Message>) -> Element<'a, Message> 
     }
     // Always the same depth, or the state of the widgets below would be lost
     let window = match &app.palette {
-        Some(palette) => palette.over(&app.env, window),
+        Some(palette) => palette.over(&app.env, app.pages.site(&app.route), window),
         None => stack![window].into(),
     };
     let window = match app.pages.dialog(&app.route, &app.env) {
@@ -500,7 +500,11 @@ fn line<'a>(
 
 fn nav(app: &App) -> Element<'_, Message> {
     let ui = &app.env.ui;
-    let item = |section| entry(ui, section, app.route.section() == section);
+    let site = app.pages.site(&app.route);
+    let item = |section: Section| {
+        let on = app.route.section() == section;
+        entry(ui, section, section.name(site), on)
+    };
     let sections: Vec<Section> = app.env.prefs.sections().collect();
     let hidden = scrollable::Scrollbar::hidden();
     if ui.nav == NavPosition::Top {
@@ -527,11 +531,11 @@ fn nav(app: &App) -> Element<'_, Message> {
         .into()
 }
 
-fn entry(ui: &Ui, section: Section, on: bool) -> Element<'_, Message> {
+fn entry<'a>(ui: &'a Ui, section: Section, title: &'static str, on: bool) -> Element<'a, Message> {
     let c = ui.c;
     let shape = icon(section.icon(), 18.0, if on { c.tab } else { c.text_muted });
     let name = || {
-        iced::widget::text(section.title())
+        iced::widget::text(title)
             .size(ui.md())
             .font(ui.fonts.medium)
             .line_height(TIGHT)
@@ -587,12 +591,7 @@ fn entry(ui: &Ui, section: Section, on: bool) -> Element<'_, Message> {
             }
         });
     match ui.nav {
-        NavPosition::Icons => tip(
-            ui,
-            item.width(Fill),
-            section.title(),
-            tooltip::Position::Right,
-        ),
+        NavPosition::Icons => tip(ui, item.width(Fill), title, tooltip::Position::Right),
         NavPosition::Left => item.width(Fill).into(),
         NavPosition::Top => item.into(),
     }

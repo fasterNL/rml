@@ -28,6 +28,14 @@ choice!(
 );
 
 impl Section {
+    /// In the navigation: that of both sites is named after the one it opens.
+    pub fn name(self, site: Site) -> &'static str {
+        match self {
+            Self::Modrinth => site.title(),
+            _ => self.title(),
+        }
+    }
+
     pub fn title(self) -> &'static str {
         match self {
             Self::Home => strings::nav_home(),
