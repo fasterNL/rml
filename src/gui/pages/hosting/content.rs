@@ -1,6 +1,6 @@
 //! The tab of mods or plugins: list, switch, remove, add a file and upgrade.
 
-use rmlib::extra::server::ServerCore;
+use rmlib::extra::server::{ServerContent, ServerCore};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -18,8 +18,8 @@ use crate::gui::images::block;
 use crate::gui::pages::Env;
 use crate::gui::pick::{self, Ask};
 use crate::gui::route::{Destination, Route};
-use crate::gui::strings::hosting as words;
 use crate::gui::strings::path as paths;
+use crate::gui::strings::{self, hosting as words};
 use crate::gui::tasks::{Changed, Job};
 use crate::gui::widgets::button::{icon_button, text_button};
 use crate::gui::widgets::clamp::clamp;
@@ -71,6 +71,22 @@ pub(super) fn add_jar(source: &Path, dir: &Path) -> Outcome<String> {
     Ok(words::added(&name))
 }
 
+/// A line of the list of what a jar can load.
+#[derive(Clone, Copy, PartialEq)]
+struct LoadsChoice(Option<ServerContent>);
+
+impl std::fmt::Display for LoadsChoice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self.0 {
+            None => words::loads_auto(),
+            Some(ServerContent::Mods) => words::loads_mods(),
+            Some(ServerContent::Plugins) => words::loads_plugins(),
+            Some(ServerContent::Of(core)) => core.title(),
+            Some(_) => strings::nothing(),
+        })
+    }
+}
+
 #[derive(Debug)]
 pub struct Plan {
     plan: Option<Outcome<Arc<UpgradePlan>>>,
@@ -90,6 +106,8 @@ pub enum Message {
     Browse,
     Picked(crate::gui::pick::Picked),
     Add,
+    /// What the jar of a custom server loads; `None` to find it out.
+    Loads(Option<ServerContent>),
     Toggle(PathBuf),
     AskRemove(PathBuf),
     Remove(PathBuf),
@@ -142,10 +160,19 @@ impl ServerPage {
                 let title = words::adding(&file_name(&source));
                 return self.content_job(env, title, move |servers, name| {
                     let server = servers.get(name).map_err(error)?;
-                    let core = server.core().map_err(error)?.core;
-                    let dir = core.content_dir().ok_or(words::vanilla())?;
+                    let content = server.content().map_err(error)?;
+                    let dir = content.ok_or(words::vanilla())?.dir();
                     add_jar(&source, &server.dir.join(dir))
                 });
+            }
+            Message::Loads(content) => {
+                let (servers, name) = (servers(env), self.name.clone());
+                let title = words::saving(&name);
+                let job = Job::files(title, Changed::Servers, move || {
+                    servers()?.set_content(&name, content).map_err(error)?;
+                    Ok(String::new())
+                });
+                return Do::Start(job).into();
             }
             Message::Toggle(path) => {
                 let title = words::saving(&self.name);
@@ -246,14 +273,34 @@ impl ServerPage {
     ) -> Element<'a, Page> {
         let ui = &env.ui;
         let page = Page::Content;
-        let Some(dir) = server.core.content_dir() else {
-            let (title, text) = if server.core == ServerCore::Custom {
-                (words::own_content(), words::own_content_text())
-            } else {
-                (words::vanilla(), words::vanilla_text())
-            };
+        let custom = server.core == ServerCore::Custom;
+        let all = ServerContent::ALL.into_iter().map(Some);
+        let Some(content) = server.content else {
+            if custom {
+                let choices = all.map(LoadsChoice).collect();
+                let ask = input::select(ui, choices, None, move |c: LoadsChoice| {
+                    page(Message::Loads(c.0))
+                });
+                let (title, text) = (words::loads_question(), words::loads_text());
+                return feedback::empty(ui, block("grass"), title, text, vec![ask]);
+            }
+            let (title, text) = (words::vanilla(), words::vanilla_text());
             return feedback::empty(ui, block("grass"), title, text, Vec::new());
         };
+        let dir = content.dir();
+        // Nothing is looked up for a loader that is not known
+        let known = !content.loaders().is_empty();
+        let loads = custom.then(|| {
+            let choices = std::iter::once(None).chain(all).map(LoadsChoice);
+            let chosen = Some(LoadsChoice(server.loads));
+            let select = input::select(ui, choices.collect(), chosen, move |c: LoadsChoice| {
+                page(Message::Loads(c.0))
+            });
+            row![ui.muted(words::loads()), select]
+                .spacing(8)
+                .align_y(Center)
+        });
+        let note = (!known).then(|| ui.muted(words::choose_loader()));
         let title = if dir == "plugins" {
             words::tab_plugins()
         } else {
@@ -287,10 +334,16 @@ impl ServerPage {
             .icon(Icon::ArrowUp)
             .on_press_maybe((!rows.is_empty()).then_some(page(Message::Upgrade)));
         let folder = path::folder(ui, &server.dir.join(dir), Page::Path);
-        let bar = row![field, add, upgrade, find, folder]
-            .spacing(8)
-            .align_y(Center)
-            .wrap();
+        let bar = row![
+            field,
+            add,
+            known.then_some(upgrade),
+            known.then_some(find),
+            folder
+        ]
+        .spacing(8)
+        .align_y(Center)
+        .wrap();
         let all: Element<_> = if rows.is_empty() {
             ui.muted(words::no_content()).into()
         } else {
@@ -338,7 +391,7 @@ impl ServerPage {
             title,
             Some(rows.len()),
             None,
-            column![bar, all].spacing(8),
+            column![loads, note, bar, all].spacing(8),
         )
     }
 }

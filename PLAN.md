@@ -37,7 +37,8 @@
 - [x] Переводы
 - [ ] Живой запуск настоящего b1.7.3
 - [x] `make check`
-- [ ] PR в `dev`
+- [x] PR в `dev`: [rmlib](https://github.com/musdev13/rmlib/pull/45), [rml](https://github.com/musdev13/rml/pull/45)
+- [x] Моды и плагины для своего jar: определение по jar и папкам, `--loads`, TUI и GUI
 
 ## Известные ограничения
 - Бэкап работающей Folia невозможен: у неё нет `save-all`.

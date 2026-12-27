@@ -336,6 +336,8 @@ fn row(servers: &Servers, name: &str) -> Result<HostRow, ServerError> {
     let jar = servers.core(name)?.jar;
     Ok(HostRow {
         jar: jar.as_deref().map(sanitize),
+        content: server.content().ok().flatten(),
+        loads: server.chosen_content().ok().flatten(),
         found: None,
         name: server.name.clone(),
         dir: server.dir.clone(),

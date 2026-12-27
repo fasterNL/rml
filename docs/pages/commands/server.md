@@ -98,13 +98,31 @@ rml server adopt "beta 1.7.3"
 | `--jar <FILENAME>` | Which jar in the directory, if there are several |
 | `--accept-eula` | Accept the EULA without being asked. It is not asked for if `eula.txt` accepts it already |
 
-`adopt` also takes the settings of `create`, such as `--port` and `--ram`. It leaves the files in the directory as they are and changes only those lines of `server.properties` that you give an option for. If something fails, the directory stays.
+`adopt` also takes the settings of `create`, such as `--port` and `--ram`, and [`--loads`](#what-the-jar-loads). It leaves the files in the directory as they are and changes only those lines of `server.properties` that you give an option for. If something fails, the directory stays.
 
 - The jar has to be one that `java -jar` starts. `rml` never replaces or deletes it. To update it, stop the server and replace the file; for a jar with another name use `rml server edit <NAME> --jar <FILENAME>`.
 - `rml server edit <NAME> --version` changes which version the jar counts as, and with it the Java. It does not get another jar.
 - Another core is refused while the jar is named `server.jar`, as it would be replaced: rename it first.
-- What the jar loads from `mods/` or `plugins/` works, but `rml` does not manage it.
+- Its mods or plugins are managed as those of any other server, see [below](#what-the-jar-loads).
 - A backup of a running server older than 1.7.2 takes some seconds more, as such versions go on writing after they say that the world is saved.
+
+### what the jar loads
+
+To manage [mods and plugins](#mods-and-plugins), `rml` has to know what the jar loads. It recognises the server launchers of Fabric and Quilt, Paper, Purpur, Folia, Spigot and CraftBukkit. Of another jar the directory tells, if there is only `mods/` or only `plugins/` in that of the server. `rml server status` shows it as `loads`. If it is not known, or wrong, choose it:
+
+```sh
+rml server edit <NAME> --loads <VALUE>
+```
+
+| `--loads` | Meaning |
+| --- | --- |
+| `auto` | Find it out, the default |
+| `fabric`, `quilt`, `neoforge` | Mods of this loader |
+| `plugins` | Plugins for Bukkit and Spigot |
+| `paper`, `purpur`, `folia` | Plugins for this core |
+| `mods` | Mods of another loader. The files are managed, but nothing is installed or upgraded from Modrinth |
+
+`create --jar` and `adopt` take it too. It does not change the jar or what it does.
 
 ## mods and plugins
 
@@ -280,8 +298,8 @@ The screen `Hosting` (`9`, or `rml tui hosting`) lists your servers with their v
 | --- | --- |
 | Console | The output of the running server and a line for commands. Of a stopped one, the end of the last log and how it ended |
 | Players | Who is online, the whitelist, operators and bans |
-| Settings | Address, port, memory, version, the `Core` and `Core build` lines, the other settings, the `Icon` line, then every other line of `server.properties`. `Enter` twice edits one; empty puts the default of the first ones back. `Enter` on `Core` lists the cores, on `Core build` the builds of the core. The `Icon` line: `Enter` opens the list of icons, and `default (none chosen)` removes the choice. Passwords are hidden, also while typed. Another version, core or build is asked about first. A running server uses a change after a restart; what waits for one is named below the list |
-| Mods or Plugins | Those of a server whose core loads them, with version and state |
+| Settings | Address, port, memory, version, the `Core` and `Core build` lines, the other settings, the `Icon` line, then every other line of `server.properties`. `Enter` twice edits one; empty puts the default of the first ones back. `Enter` on `Core` lists the cores, on `Core build` the builds of the core, on `Loads` of a server with a jar of your own [what the jar loads](#what-the-jar-loads). The `Icon` line: `Enter` opens the list of icons, and `default (none chosen)` removes the choice. Passwords are hidden, also while typed. Another version, core or build is asked about first. A running server uses a change after a restart; what waits for one is named below the list |
+| Mods or Plugins | Those of a server that loads them, with version and state. If it is not known what a jar of your own loads, `Enter` chooses it |
 | World | Backups of the world and data packs |
 
 | Key | Action |

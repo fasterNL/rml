@@ -457,7 +457,7 @@ impl ServerPage {
     fn tab_bar<'a>(&'a self, env: &'a Env, server: &Row) -> Element<'a, Message> {
         let players = (server.state == ServerState::Running && !server.players.is_empty())
             .then_some(server.players.len());
-        let content = match server.core.content_dir() {
+        let content = match server.content.map(|c| c.dir()) {
             Some("plugins") => words::tab_plugins(),
             _ => words::tab_mods(),
         };
@@ -1201,7 +1201,18 @@ impl ServerPage {
 }
 
 #[cfg(test)]
+use rmlib::extra::server::ServerContent;
+
+#[cfg(test)]
 impl ServerPage {
+    /// What the server loads and how many files of it are listed.
+    pub fn listed(&self) -> Option<(Option<ServerContent>, usize)> {
+        let Some(Part::Content(rows)) = &self.part else {
+            return None;
+        };
+        Some((self.row.as_ref()?.content, rows.len()))
+    }
+
     /// As if the server ran with these players.
     pub fn pretend_runs(&mut self, players: &[&str]) {
         let mut row = (**self.row.as_ref().expect("the server was read")).clone();

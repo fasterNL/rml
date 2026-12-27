@@ -21,7 +21,7 @@ use clap::{Args, Subcommand, ValueEnum};
 use clap_complete::engine::ArgValueCompleter;
 use musutils::types::Status;
 use rmlib::extra::server::{
-    Server, ServerCore, ServerError, ServerIcon, ServerState, ServerStatus, Servers,
+    Server, ServerContent, ServerCore, ServerError, ServerIcon, ServerState, ServerStatus, Servers,
 };
 
 #[allow(clippy::large_enum_variant)]
@@ -115,6 +115,68 @@ impl From<Core> for ServerCore {
             Core::Folia => ServerCore::Folia,
             Core::Custom => ServerCore::Custom,
         }
+    }
+}
+
+/// [`ServerContent`] as it is typed, or `auto`.
+#[derive(ValueEnum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Loads {
+    /// Find it out from the jar and the directories
+    Auto,
+    /// Mods of a loader that is not known: files only, nothing from Modrinth
+    Mods,
+    /// Plugins for Bukkit and Spigot
+    Plugins,
+    /// Fabric mods
+    Fabric,
+    /// Quilt and most Fabric mods
+    Quilt,
+    /// NeoForge mods
+    #[value(name = "neoforge")]
+    NeoForge,
+    /// Paper plugins
+    Paper,
+    /// Folia plugins
+    Folia,
+    /// Purpur plugins
+    Purpur,
+}
+
+impl Loads {
+    /// What `set_content` takes.
+    fn content(self) -> Option<ServerContent> {
+        match self {
+            Loads::Auto => None,
+            Loads::Mods => Some(ServerContent::Mods),
+            Loads::Plugins => Some(ServerContent::Plugins),
+            Loads::Fabric => Some(ServerContent::Of(ServerCore::Fabric)),
+            Loads::Quilt => Some(ServerContent::Of(ServerCore::Quilt)),
+            Loads::NeoForge => Some(ServerContent::Of(ServerCore::NeoForge)),
+            Loads::Paper => Some(ServerContent::Of(ServerCore::Paper)),
+            Loads::Folia => Some(ServerContent::Of(ServerCore::Folia)),
+            Loads::Purpur => Some(ServerContent::Of(ServerCore::Purpur)),
+        }
+    }
+}
+
+/// How to say what the jar of a custom server loads.
+pub(crate) fn loads_hint(name: &str, values: &str) -> String {
+    format!("run `rml server edit {} --loads <{values}>`", word(name))
+}
+
+/// What a custom server loads, for `status`.
+fn loads_text(name: &str, server: &Server) -> String {
+    match server.content() {
+        Ok(Some(ServerContent::Mods)) => "mods (loader not known)".into(),
+        Ok(Some(ServerContent::Of(core))) => {
+            format!("{} of {core}", ServerContent::Of(core).dir())
+        }
+        Ok(Some(content)) => content.to_string(),
+        Ok(None) => format!(
+            "nothing known; choose with `rml server edit {} --loads <mods|plugins|...>`",
+            word(name)
+        ),
+        Err(e) => shown(&e.to_string()),
     }
 }
 
@@ -214,6 +276,7 @@ fn fail(error: ServerError) -> ! {
         {
             format!("run `rml server edit {} --core <CORE>`", word(name))
         }
+        ServerError::NoContent(name) => loads_hint(name, "mods|plugins|..."),
         _ => crate::cli::fail(text),
     };
     crate::cli::fail(format!("{text}\n{hint}"))
@@ -251,6 +314,10 @@ fn json(servers: &Servers, server: &Server, status: &ServerStatus) -> serde_json
     }
     if let Some(jar) = jar_of(servers, &server.name, status.core) {
         json["jar"] = jar.into();
+    }
+    if status.core == ServerCore::Custom {
+        let content = server.content().ok().flatten();
+        json["loads"] = serde_json::json!(content.map(|c| c.as_str()));
     }
     json
 }

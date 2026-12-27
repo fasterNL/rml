@@ -34,6 +34,10 @@ const TESTS: &[(&str, fn())] = &[
     ("server_waits_for_a_restart", waits_for_a_restart),
     ("a_server_of_a_jar_of_your_own", a_jar_of_your_own),
     ("a_server_directory_is_adopted", directories_are_adopted),
+    (
+        "what_a_jar_of_your_own_loads_is_chosen",
+        what_a_jar_loads_is_chosen,
+    ),
 ];
 
 fn main() {
@@ -129,6 +133,13 @@ impl Home {
     }
 
     fn command(&self, args: &[&str]) -> Command {
+        let mut command = self.rml();
+        command.arg("server").args(args);
+        command
+    }
+
+    /// `rml` itself, without arguments.
+    fn rml(&self) -> Command {
         let root = self.root.path();
         let mut command = Command::new(env!("CARGO_BIN_EXE_rml"));
         command
@@ -140,8 +151,6 @@ impl Home {
             .env("LOCALAPPDATA", root.join("config"))
             // Not the default: the background process has to get it too
             .env("RML_SERVERS_PATH", root.join("own servers"))
-            .arg("server")
-            .args(args)
             .stdin(Stdio::null());
         command
     }
@@ -155,10 +164,15 @@ impl Home {
 
     #[track_caller]
     fn create(&self) {
+        self.create_named("my");
+    }
+
+    #[track_caller]
+    fn create_named(&self, name: &str) {
         let java = std::env::current_exe().unwrap();
         let args = [
             "create",
-            "my",
+            name,
             "--version",
             "1.20.4",
             "--accept-eula",
@@ -953,4 +967,83 @@ fn directories_are_adopted() {
     home.run(&[&adopt[..], &args].concat(), 0);
     let json = home.json(&["status", "two", "--json"]);
     assert_eq!(json["jar"], "b.jar");
+}
+
+#[cfg(all(feature = "resman-mods", feature = "resman-plugins"))]
+fn resman(home: &Home, args: &[&str], code: i32) -> Output {
+    let output = home.rml().arg("resman").args(args).output().unwrap();
+    assert_eq!(output.status.code(), Some(code), "{args:?} {output:?}");
+    output
+}
+
+fn what_a_jar_loads_is_chosen() {
+    let home = Home::new();
+    let java = beta(&home);
+    write_jar(&home.path("core.jar"));
+    let create = ["create", "my", "--accept-eula", "--java", &java];
+    let jar = ["--jar", "core.jar", "--version", "b1.7.3"];
+    home.run(&[&create[..], &jar].concat(), 0);
+    let status = || text(&home.run(&["status", "my"], 0).stdout);
+    let loads = || home.json(&["status", "my", "--json"])["loads"].clone();
+    assert!(status().contains("loads: nothing known; choose with"));
+    assert_eq!(loads(), Value::Null);
+
+    home.run(&["edit", "my", "--loads", "fabric"], 0);
+    assert!(status().contains("loads: mods of fabric"), "{}", status());
+    assert_eq!(loads(), "fabric");
+    home.run(&["edit", "my", "--loads", "auto"], 0);
+    assert_eq!(loads(), Value::Null);
+
+    let dir = home.path("own servers/my");
+    #[cfg(all(feature = "resman-mods", feature = "resman-plugins"))]
+    {
+        let none = resman(&home, &["mods", "list", "--server", "my"], 1);
+        assert!(text(&none.stderr).contains("--loads"), "{none:?}");
+
+        std::fs::create_dir(dir.join("mods")).unwrap();
+        std::fs::write(dir.join("mods/one.jar"), "").unwrap();
+        assert!(status().contains("loads: mods (loader not known)"));
+        let mods = resman(&home, &["mods", "list", "--server", "my"], 0);
+        assert!(text(&mods.stdout).contains("items: 1"), "{mods:?}");
+        let upgrade = ["mods", "upgrade", "--server", "my", "--all", "--check"];
+        let unknown = resman(&home, &upgrade, 1);
+        let why = text(&unknown.stderr);
+        assert!(why.contains("--loads <fabric|quilt|neoforge>"), "{why}");
+
+        home.run(&["edit", "my", "--loads", "plugins"], 0);
+        std::fs::create_dir(dir.join("plugins")).unwrap();
+        std::fs::write(dir.join("plugins/two.jar"), "").unwrap();
+        let plugins = resman(&home, &["plugins", "list", "--server", "my"], 0);
+        assert!(text(&plugins.stdout).contains("two.jar"), "{plugins:?}");
+        let wrong = resman(&home, &["mods", "list", "--server", "my"], 1);
+        assert!(text(&wrong.stderr).contains("not mods"), "{wrong:?}");
+    }
+
+    let refused = home.run(
+        &["create", "other", "--version", "1.20.4", "--loads", "mods"],
+        1,
+    );
+    assert!(text(&refused.stderr).contains("--jar"), "{refused:?}");
+    assert!(!home.path("own servers/other").exists());
+
+    home.create_named("plain");
+    let args = ["edit", "plain", "--loads", "mods", "--motd", "changed"];
+    let refused = home.run(&args, 1);
+    assert!(
+        text(&refused.stderr).contains("custom server"),
+        "{refused:?}"
+    );
+    let properties = home.path("own servers/plain/server.properties");
+    let properties = std::fs::read_to_string(properties).unwrap();
+    assert!(!properties.contains("changed"), "{properties}");
+    assert!(!dir.join("../plain/mods").exists());
+
+    let found = home.path("own servers/found");
+    std::fs::create_dir_all(&found).unwrap();
+    std::fs::write(found.join("a.jar"), "not a zip").unwrap();
+    let adopt = ["adopt", "found", "--java", &java, "--accept-eula"];
+    // Installing fails on a jar that is none; the choice stays
+    let args = ["--version", "b1.7.3", "--loads", "paper"];
+    home.run(&[&adopt[..], &args].concat(), 1);
+    assert_eq!(home.json(&["status", "found", "--json"])["loads"], "paper");
 }

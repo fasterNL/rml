@@ -73,8 +73,9 @@ impl Ui<'_> {
             return;
         }
         let core = self.app.server().map(|r| r.core).unwrap_or_default();
-        let tabs = HostTab::of(core);
-        let names: Vec<&str> = tabs.iter().map(|t| t.title(core)).collect();
+        let content = self.app.server().and_then(|r| r.content);
+        let tabs = HostTab::of(core, content);
+        let names: Vec<&str> = tabs.iter().map(|t| t.title(content)).collect();
         let at = tabs.iter().position(|t| *t == tab).unwrap_or(0);
         let title = self.tabs(&names, at, right.width);
         let mut block = self.block(title);
@@ -305,9 +306,21 @@ impl Ui<'_> {
 
     fn server_content(&self, frame: &mut Frame, area: Rect, row: &HostRow) {
         let list = &self.app.hosting.content;
-        let what = HostTab::Content.title(row.core).to_lowercase();
-        let head = format!("No {what}");
-        let hint = "a or Enter searches Modrinth for this server";
+        let what = HostTab::Content.title(row.content).to_lowercase();
+        let (head, hint) = match row.content {
+            None => (
+                "What the jar loads is not known".to_string(),
+                "a or Enter chooses it: mods or plugins",
+            ),
+            Some(content) if content.loaders().is_empty() => (
+                format!("No {what}"),
+                "to search Modrinth, choose the loader: Settings, Loads",
+            ),
+            Some(_) => (
+                format!("No {what}"),
+                "a or Enter searches Modrinth for this server",
+            ),
+        };
         if self.nothing(frame, area, list, &head, hint) {
             return;
         }

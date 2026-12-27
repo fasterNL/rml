@@ -47,6 +47,14 @@ pub struct CreateArgs {
 
     #[arg(
         long,
+        value_enum,
+        value_name = "VALUE",
+        help = "With --jar: what it loads, for its mods or plugins (default: found out)"
+    )]
+    pub loads: Option<super::Loads>,
+
+    #[arg(
+        long,
         help = "Accept the Minecraft EULA (https://aka.ms/MinecraftEULA) without being asked"
     )]
     pub accept_eula: bool,
@@ -88,6 +96,9 @@ pub async fn handle(mut args: CreateArgs) {
     if args.core_version.is_some() && matches!(core, ServerCore::Vanilla | ServerCore::Custom) {
         crate::cli::fail("--core-version needs a --core other than vanilla and custom");
     }
+    if args.loads.is_some() && core != ServerCore::Custom {
+        crate::cli::fail("--loads is for a server with a jar of your own: add --jar");
+    }
     let jar = args.jar.as_deref().map(musutils::fs::expand);
     if let Some(jar) = &jar
         && !jar.is_file()
@@ -120,7 +131,11 @@ pub async fn handle(mut args: CreateArgs) {
         }
     }
     .unwrap_or_else(|e| super::fail(e));
-    let installed = match server.accept_eula() {
+    let chosen = match args.loads {
+        Some(loads) => servers.set_content(&server.name, loads.content()),
+        None => Ok(()),
+    };
+    let installed = match chosen.and_then(|()| server.accept_eula()) {
         Ok(()) => super::launch::install(&servers, &server.name).await,
         failed => failed,
     };

@@ -270,6 +270,7 @@ async fn into_server(flags: &InstallFlags, name: &str, wanted: Wanted<'_>, json:
     use rmlib::extra::modrinth::version;
 
     let servers = plan::servers();
+    plan::need_loader(&servers, name);
     plan::recover(&servers, name);
     let planned = match wanted {
         Wanted::Projects(targets) => {

@@ -4,7 +4,7 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
-use rmlib::extra::server::{Server, Servers};
+use rmlib::extra::server::{Server, ServerContent, Servers};
 
 use super::command::Invocation;
 use super::content::{self, ContentRow};
@@ -47,10 +47,22 @@ impl HostAction {
     }
 }
 
+/// What the jar of a custom server can be said to load, as it is listed.
+#[cfg_attr(not(feature = "tui"), allow(dead_code))]
+pub fn loads_label(content: Option<ServerContent>) -> &'static str {
+    match content {
+        None => "Automatic",
+        Some(ServerContent::Mods) => "Mods (loader not known)",
+        Some(ServerContent::Plugins) => "Plugins (Bukkit and Spigot)",
+        Some(ServerContent::Of(core)) => core.title(),
+        Some(_) => "Unknown",
+    }
+}
+
 /// The mods or plugins of a server, sorted by name.
 pub fn content_rows(server: &Server) -> Outcome<Vec<ContentRow>> {
-    let core = server.core().map_err(error)?.core;
-    let mut rows = match core.content_dir() {
+    let content = server.content().map_err(error)?;
+    let mut rows = match content.map(|content| content.dir()) {
         Some("mods") => content::mod_rows(&server.dir.join("mods"))?,
         #[cfg(feature = "resman-plugins")]
         Some("plugins") => content::plugin_rows(&server.dir.join("plugins"))?,

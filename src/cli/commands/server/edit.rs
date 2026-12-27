@@ -2,7 +2,8 @@ use clap::Args;
 use clap_complete::engine::ArgValueCompleter;
 use musutils::types::Status;
 use rmlib::extra::server::{
-    Properties, Server, ServerChange, ServerCore, ServerError, Servers, VersionChange,
+    PendingRestart, Properties, Server, ServerChange, ServerCore, ServerError, Servers,
+    VersionChange,
 };
 
 #[derive(Args, Debug)]
@@ -56,6 +57,14 @@ pub struct EditArgs {
     )]
     pub jar: Option<String>,
 
+    #[arg(
+        long,
+        value_enum,
+        value_name = "VALUE",
+        help = "What the jar of a custom server loads, for its mods or plugins"
+    )]
+    pub loads: Option<super::Loads>,
+
     #[command(flatten)]
     pub settings: super::settings::SettingsArgs,
 
@@ -100,6 +109,19 @@ pub async fn handle(mut args: EditArgs) {
         || args.jar.is_some();
     if moves && super::is_running(&servers, &server.name) {
         super::fail(ServerError::AlreadyRunning(server.name));
+    }
+    // Before anything is changed
+    if args.loads.is_some() {
+        let to = args.core.map(ServerCore::from).unwrap_or_else(|| {
+            let present = servers.core(&server.name);
+            present.unwrap_or_else(|e| super::fail(e)).core
+        });
+        if to != ServerCore::Custom {
+            crate::cli::fail(format!(
+                "--loads is for a custom server: '{}' loads what its core does",
+                server.name
+            ));
+        }
     }
     if let Some(key) = args.set_stdin.take() {
         let mut line = String::new();
@@ -208,12 +230,24 @@ pub async fn handle(mut args: EditArgs) {
         .save(&server)
         .and_then(|()| server.save_properties(&properties))
         .unwrap_or_else(|e| super::fail(e));
+    if let Some(loads) = args.loads {
+        servers
+            .set_content(&server.name, loads.content())
+            .unwrap_or_else(|e| super::fail(e));
+    }
     if let Some(icon) = icon {
         super::set_icon(&servers, &server.name, icon.as_deref()).unwrap_or_else(|e| super::fail(e));
     }
     println!("{}: saved '{}'", Status::Ok.as_colored_str(), server.name);
     super::warn_if_open(&server);
-    if super::is_running(&servers, &server.name) {
+    // What the jar loads is nothing a running server has to take up
+    let waits = args.loads.is_none()
+        || !matches!(
+            servers.pending_restart(&server.name),
+            Ok(PendingRestart::Changes { properties, settings })
+                if properties.is_empty() && settings.is_empty()
+        );
+    if waits && super::is_running(&servers, &server.name) {
         eprintln!(
             "{}: it runs with the old settings until `rml server restart {}`",
             Status::Inf.for_stderr(),

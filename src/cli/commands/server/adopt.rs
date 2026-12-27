@@ -31,6 +31,14 @@ pub struct AdoptArgs {
 
     #[arg(
         long,
+        value_enum,
+        value_name = "VALUE",
+        help = "What the jar loads, for its mods or plugins (default: found out)"
+    )]
+    pub loads: Option<super::Loads>,
+
+    #[arg(
+        long,
         help = "Accept the Minecraft EULA (https://aka.ms/MinecraftEULA) without being asked"
     )]
     pub accept_eula: bool,
@@ -122,6 +130,9 @@ pub async fn handle(mut args: AdoptArgs) {
         }
         if !accepted {
             server.accept_eula()?;
+        }
+        if let Some(loads) = args.loads {
+            servers.set_content(&server.name, loads.content())?;
         }
         match &icon {
             Some(icon) => super::set_icon(&servers, &server.name, Some(icon)),

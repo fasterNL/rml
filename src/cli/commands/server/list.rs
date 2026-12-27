@@ -172,6 +172,9 @@ fn describe(servers: &Servers, server: &Server, status: &ServerStatus, public: O
         let core = super::server_core_text(servers, &server.name, status.core, build);
         println!("  core: {core}");
     }
+    if status.core == ServerCore::Custom {
+        println!("  loads: {}", super::loads_text(&server.name, server));
+    }
     println!("  address: {}", super::place(status));
     let lan = server.lan_addresses().unwrap_or_default();
     if !lan.is_empty() {

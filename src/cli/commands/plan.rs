@@ -173,7 +173,7 @@ fn downloading(file: &str, done: usize, total: usize) {
 }
 
 #[cfg(feature = "server")]
-pub use server::{apply_to_server, recover, server_fail, servers};
+pub use server::{apply_to_server, need_loader, recover, server_fail, servers};
 
 #[cfg(feature = "server")]
 mod server {
@@ -181,7 +181,7 @@ mod server {
 
     use musutils::types::Status;
     use rmlib::extra::instances::{UpgradeEvent, UpgradePlan};
-    use rmlib::extra::server::{ServerError, Servers};
+    use rmlib::extra::server::{ServerContent, ServerCore, ServerError, Servers};
 
     use super::{Answers, downloading, stop_or_ask, to_json};
 
@@ -196,6 +196,18 @@ mod server {
             .unwrap_or_else(|e| server_fail(e));
     }
 
+    /// Ends here if nothing can be looked up for a custom server, as its loader is
+    /// not known.
+    pub fn need_loader(servers: &Servers, name: &str) {
+        let content = servers.get(name).and_then(|server| server.content());
+        if let Ok(Some(ServerContent::Mods)) = content {
+            let hint = crate::cli::commands::server::loads_hint(name, "fabric|quilt|neoforge");
+            crate::cli::fail(format!(
+                "the loader of server '{name}' is not known\n{hint}"
+            ));
+        }
+    }
+
     pub fn server_fail(error: ServerError) -> ! {
         match error {
             ServerError::AlreadyRunning(name) => crate::cli::fail(format!(
@@ -207,7 +219,15 @@ mod server {
                 let text: Vec<String> = text.lines().map(crate::cli::text::sanitize).collect();
                 let mut text = text.join("\n");
                 if let ServerError::NoContent(name) = &e {
-                    text = format!("{text}\nrun `rml server edit {name} --core <CORE>`");
+                    let custom = servers()
+                        .core(name)
+                        .is_ok_and(|c| c.core == ServerCore::Custom);
+                    let hint = if custom {
+                        crate::cli::commands::server::loads_hint(name, "mods|plugins|...")
+                    } else {
+                        format!("run `rml server edit {name} --core <CORE>`")
+                    };
+                    text = format!("{text}\n{hint}");
                 }
                 crate::cli::fail(text)
             }
