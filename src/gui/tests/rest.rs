@@ -9,7 +9,8 @@ use super::Bench;
 use crate::gui::app::Message;
 use crate::gui::pages;
 use crate::gui::pages::testing_rest::{
-    AccountsLoaded, Cause, CleanItem, Entry, LogsTab, Plan, SkinDetail, Verdict, WelcomeMessage,
+    AccountsLoaded, AccountsMessage, Cause, CleanItem, Entry, LogsTab, Plan, SkinDetail, Verdict,
+    WelcomeMessage,
 };
 use crate::gui::prefs::Mode;
 use crate::gui::route::{Route, Section};
@@ -237,4 +238,21 @@ async fn first_run_writes_nothing_before_it_is_finished() {
         bench.run(Message::Page(message)).await;
     }
     assert_eq!(everything(bench.dir.path()), before);
+}
+
+/// A browser that keeps its login to itself: the window to do it by hand opens.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_import_asks_for_the_key() {
+    let mut bench = Bench::new(r#"{ "language": "ru" }"#);
+    bench
+        .run(Message::Go(Route::Section(Section::Accounts)))
+        .await;
+    let before = bench.picture(WIDE).await;
+    let failed = AccountsMessage::Imported(Err("this browser locks its cookies".into()));
+    bench
+        .run(Message::Page(pages::Message::Accounts(failed)))
+        .await;
+    let asked = bench.picture(WIDE).await;
+    super::save(&asked, "key");
+    assert_ne!(before.as_raw(), asked.as_raw());
 }

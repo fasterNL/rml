@@ -21,6 +21,9 @@ icons! {
     Compass: "M12 3l9 9-9 9-9-9zM12 8l2.500 4-2.500 4-2.500-4z",
     Layers: "M12 3l9 5-9 5-9-5zM4 12.500 12 17l8-4.500M4 16.500 12 21l8-4.500",
     Server: "M4 4h16v7H4zM4 13h16v7H4zM7 7.500h1M7 16.500h1M12 7.500h5M12 16.500h5",
+    // The accounts of Microsoft and of Ely.by, whose name is that of a spruce
+    Microsoft: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
+    Spruce: "M12 3l5 6h-2.500l4.500 7H5l4.500-7H7zM12 16v5",
     User: "M8 4h8v7H8zM4 20v-3l2.500-2.500h11L20 17v3z",
     Shirt: "M8 4h8l5 4-2 4-2-1v9H7v-9l-2 1-2-4zM9.500 4.500 12 7l2.500-2.500",
     Log: "M5 3h10l4 4v14H5zM14 3.500V8h4.500M8.500 12h7M8.500 16h5",

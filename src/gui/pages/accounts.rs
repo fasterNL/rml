@@ -37,6 +37,7 @@ use crate::shared::accounts::{self, AccountRow, SiteRow};
 use crate::shared::text::sanitize;
 use crate::shared::{Outcome, error};
 
+const SITE: &str = "https://ely.by/";
 const FIRST: &str = "account-first";
 
 /// A saved account and what uses it.
@@ -229,6 +230,9 @@ pub enum Message {
     AskKey,
     Key(Secret),
     AskImport,
+    /// The import from a browser ended.
+    Imported(Outcome<String>),
+    OpenSite,
     Import,
     SelectSite(String),
     AskForgetSite(String),
@@ -665,10 +669,17 @@ impl Page for Accounts {
                         let found = import_session(Browser::Auto, None).await.map_err(error)?;
                         verify_and_save(dir, found.session).await
                     };
-                    Message::Done(done.await.map_err(|e| safe(e, &[])))
+                    Message::Imported(done.await.map_err(|e| safe(e, &[])))
                 }))
                 .into();
             }
+            // Some browsers let no other program read it: then it is done by hand
+            Message::Imported(Err(e)) => {
+                self.show_window(Window::Key(Secret::default()));
+                self.wrong = Some(words::browser_failed(e));
+            }
+            Message::Imported(done) => return self.update(Message::Done(done), env),
+            Message::OpenSite => return Do::Open(SITE.into()).into(),
             Message::SelectSite(name) => {
                 let dir = env.auth();
                 return blocking(
@@ -1009,11 +1020,29 @@ impl Page for Accounts {
                     .secure(true)
                     .on_submit(Message::Submit);
                 buttons.push(go(words::save(), !key.0.trim().is_empty()));
-                let body = column![
-                    labelled(ui, words::key(), input, Some(words::key_help()), None),
-                    wrong
+                let steps = [
+                    words::key_step_open(),
+                    words::key_step_tools(),
+                    words::key_step_copy(),
+                    words::key_step_paste(),
                 ];
-                (words::site(), body.spacing(8).into())
+                let steps = steps.into_iter().zip(1..).map(|(step, number)| {
+                    row![ui.muted(format!("{number}.")), ui.text(step).width(Fill)]
+                        .spacing(8)
+                        .into()
+                });
+                let open = text_button(ui, words::open_site())
+                    .icon(Icon::External)
+                    .small()
+                    .on_press(Message::OpenSite);
+                let body = column![
+                    column(steps).spacing(6),
+                    open,
+                    labelled(ui, words::key(), input, Some(words::key_help()), None),
+                    wrong,
+                    ui.small(words::key_secret()).color(ui.c.text_quiet)
+                ];
+                (words::site(), body.spacing(12).into())
             }
             Window::Use(entry, instance) => {
                 let names = self.data.instances.clone();

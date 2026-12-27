@@ -7,6 +7,19 @@ use super::strings;
 use crate::shared::command::quoted;
 use crate::shared::text::sanitize;
 
+/// Memory as `--ram` takes it, with `G` or `M`; a number alone means gigabytes.
+pub fn memory(text: &str) -> Option<String> {
+    let text = text.trim();
+    let number = text.strip_suffix(['G', 'M', 'g', 'm']);
+    let digits = number.unwrap_or(text);
+    let fits =
+        digits.bytes().all(|b| b.is_ascii_digit()) && digits.parse::<u32>().is_ok_and(|n| n > 0);
+    fits.then(|| match number {
+        Some(_) => text.to_string(),
+        None => format!("{text}G"),
+    })
+}
+
 /// What is wrong with a name for a new instance; `taken` are those there are.
 pub fn name_error(name: &str, taken: &[String]) -> Option<String> {
     if name.trim().is_empty() {
@@ -70,6 +83,16 @@ pub fn command_line(args: &[String]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn memory_has_no_upper_limit() {
+        for (typed, meant) in [("24", "24G"), (" 64g ", "64g"), ("3500M", "3500M")] {
+            assert_eq!(memory(typed).as_deref(), Some(meant));
+        }
+        for wrong in ["", "0", "G", "-4G", "4.5G", "4 G", "lots"] {
+            assert_eq!(memory(wrong), None, "{wrong}");
+        }
+    }
 
     #[test]
     fn what_a_form_refuses() {

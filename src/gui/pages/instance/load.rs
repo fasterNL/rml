@@ -8,6 +8,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use rmlib::extra::instances::crash::{CrashContext, inspect};
 use rmlib::extra::instances::{Instance, Instances, LaunchSettings, Playtime, SnapshotInfo};
 use rmlib::extra::profiles::{ProfileKind, list_profiles};
+
+use crate::gui::pages::instance_new::Account;
 use rmlib::extra::resman::mods as rm;
 use rmlib::extra::resman::worlds::{BackupInfo, Worlds};
 
@@ -60,8 +62,8 @@ pub struct Data {
     pub crash: Option<String>,
     /// There is a lock file of the mods.
     pub locked: bool,
-    /// Names of the saved accounts.
-    pub profiles: Vec<String>,
+    /// The saved accounts.
+    pub profiles: Vec<Account>,
     /// When it was read, in seconds since 1970.
     pub now: u64,
 }
@@ -184,7 +186,11 @@ pub fn load(instances: &Instances, name: &str, own: bool) -> Outcome<Data> {
     let profiles = if own {
         [ProfileKind::Ms, ProfileKind::Ely]
             .into_iter()
-            .flat_map(|kind| list_profiles(kind).unwrap_or_default())
+            .flat_map(|kind| {
+                let ely = kind == ProfileKind::Ely;
+                let names = list_profiles(kind).unwrap_or_default().into_iter();
+                names.map(move |name| Account { name, ely })
+            })
             .collect()
     } else {
         Vec::new()

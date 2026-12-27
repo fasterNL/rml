@@ -10,6 +10,7 @@ use rmlib::extra::resman::worlds::{
     BackupInfo, BackupOptions, BackupReason, RestoreOptions, Worlds,
 };
 
+use super::friends;
 use super::load::{Data, Row, World};
 use super::{InstancePage, Message as Page, Open, PART, bar, form, more, unreadable};
 use crate::gui::effect::{Do, Effect};
@@ -438,6 +439,8 @@ impl InstancePage {
                 .icon(Icon::Play)
                 .primary()
                 .on_press(Page::Play(false));
+            let import = text_button(ui, words::import_world())
+                .on_press(Page::Friends(friends::Message::AskImport));
             return feedback::empty(
                 ui,
                 block("grass"),
@@ -445,6 +448,7 @@ impl InstancePage {
                 words::no_worlds_text(),
                 vec![
                     play.into(),
+                    import.into(),
                     path::folder(ui, &data.instance.dir.join("saves"), Page::Path),
                 ],
             );
@@ -467,9 +471,15 @@ impl InstancePage {
         let modern = version.is_some_and(quick_play);
         let rows = worlds.iter().map(|world| self.world(env, world, modern));
         let folder = path::folder(ui, &data.instance.dir.join("saves"), Page::Path);
-        column![bar(env, left, vec![all.into(), folder]), list(ui, rows)]
-            .spacing(12)
-            .into()
+        let import = text_button(ui, words::import_world())
+            .icon(Icon::Plus)
+            .on_press(Page::Friends(friends::Message::AskImport));
+        column![
+            bar(env, left, vec![import.into(), all.into(), folder]),
+            list(ui, rows)
+        ]
+        .spacing(12)
+        .into()
     }
 
     fn world<'a>(&'a self, env: &'a Env, world: &'a World, modern: bool) -> Element<'a, Page> {
@@ -521,11 +531,23 @@ impl InstancePage {
             let message = Page::PlayWorld(world.name.clone());
             small(words::play_go(), Icon::Play, message)
         });
+        let friends = there.then(|| {
+            let ask = friends::Message::AskFriends(world.name.clone());
+            small(words::with_friends(), Icon::Globe, Page::Friends(ask))
+        });
         let place = world.path.clone();
         let place = place.map(|dir| path::small(ui, Act::Open(dir), Page::Path));
-        let head = row![slot(ui, 36.0, mark), name, backups, back_up, play, place]
-            .spacing(8)
-            .align_y(Center);
+        let head = row![
+            slot(ui, 36.0, mark),
+            name,
+            backups,
+            back_up,
+            friends,
+            play,
+            place
+        ]
+        .spacing(8)
+        .align_y(Center);
         let backups = shown.then(|| {
             let rows = world.backups.iter().map(|b| backup(env, world, b));
             container(list(ui, rows)).padding(iced::Padding::ZERO.left(48))

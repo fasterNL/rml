@@ -80,6 +80,8 @@ pub struct Prefs {
     pub picture: String,
     pub dim: f32,
     pub reduced_motion: bool,
+    /// Ask for a newer release when the window opens.
+    pub check_updates: bool,
 }
 
 impl Default for Prefs {
@@ -102,6 +104,7 @@ impl Default for Prefs {
             picture: String::new(),
             dim: 0.7,
             reduced_motion: false,
+            check_updates: false,
         }
     }
 }
@@ -126,6 +129,7 @@ pub enum Change {
     Picture(String),
     Dim(f32),
     ReducedMotion(bool),
+    CheckUpdates(bool),
 }
 
 choice!(
@@ -203,6 +207,7 @@ impl Prefs {
             picture = get("picture").as_str().map(str::to_string),
             dim = within(DIM, get("dim")),
             reduced_motion = get("reducedMotion").as_bool(),
+            check_updates = get("checkUpdates").as_bool(),
         }
         prefs.repair();
         prefs
@@ -242,6 +247,7 @@ impl Prefs {
             Change::Picture(v) => self.picture = v,
             Change::Dim(v) => self.dim = v.clamp(*DIM.start(), *DIM.end()),
             Change::ReducedMotion(v) => self.reduced_motion = v,
+            Change::CheckUpdates(v) => self.check_updates = v,
         }
         self.repair();
     }
@@ -281,6 +287,7 @@ impl Change {
             Self::Picture(v) => ("picture", json!(v)),
             Self::Dim(v) => ("dim", number(*v)),
             Self::ReducedMotion(v) => ("reducedMotion", json!(v)),
+            Self::CheckUpdates(v) => ("checkUpdates", json!(v)),
         }
     }
 }

@@ -53,6 +53,14 @@ With `--online-mode false` and an address other than `localhost`, anyone who rea
 
 Servers of 1.7 to 1.18 have a known hole in their logging (Log4Shell) that players can use through the chat. `rml` closes it as [Mojang describes](https://www.minecraft.net/en-us/article/important-message--security-vulnerability-java-edition).
 
+### from an instance
+
+```sh
+rml server create <NAME> --from-instance <INSTANCE> --world <WORLD>
+```
+
+Makes a server to play a world of an [instance](instance.md) with others: its Minecraft version and loader, a copy of the world, its enabled mods, its `config/` and a free port. The instance stays as it is. Mods for clients only are left out and listed, as are those of which it could not be found out. Then the server is installed as usual. The other options of `create` work too, except `--version`, `--core`, `--core-version`, `--jar`, `--loads` and `--seed`.
+
 ## builds
 
 ```sh
@@ -170,7 +178,7 @@ rml server list [-j]
 
 `status` shows the state, address, process, uptime, core (if not vanilla) and who is online. States are `stopped`, `starting`, `running`, `stopping`, `crashed` and `orphaned`. `list` shows the core and its build after the Minecraft version. `-j, --json` prints `name`, `path`, `config` and `status`; `config.icon` is there when an icon is set. `status.core` and `status.build` hold the core and its build. `server list --json` shows them too.
 
-`status` also shows where others on the local network reach the server (`lan_addresses` in JSON); nothing is sent for that, and a server on `localhost` has none. A running server also says which changed settings and properties wait for a restart (`pending_restart` in JSON), by name only. `--public-ip` asks `https://api.ipify.org` for the public address, which thereby learns it (`public_address` in JSON). It is never asked without the option. The address does not tell whether others can connect: a router usually needs a forwarded port.
+`status` also shows where others reach the server, each address with its network and adapter, such as `local network, wlan0` or `ZeroTier, zt6q3klagi` (`networks` in JSON; `lan_addresses` has the private addresses alone); nothing is sent for that, and a server on `localhost` has none. A running server also says which changed settings and properties wait for a restart (`pending_restart` in JSON), by name only. `--public-ip` asks `https://api.ipify.org` for the public address, which thereby learns it (`public_address` in JSON). It is never asked without the option. The address does not tell whether others can connect: a router usually needs a forwarded port.
 
 ## console, send
 
@@ -191,9 +199,9 @@ The output of the last start is also in `logs/rml-console.log` of the server, an
 rml server edit <NAME> [OPTIONS] [--set KEY=VALUE] [--unset KEY]
 ```
 
-Takes the options of `create`, except the EULA and the seed, including `--core` and `--core-version` (see [another core](#another-core)). `--jar` is here the name of a jar in the directory of the server, with `--core custom` if the server is not a custom one yet. `--unset` puts back the default of a property, or of `ram`, `java`, `jvm-args`, `auto-restart`, `backup-before-start` and `icon`. An unset `server-ip` means every network. Comments and other lines of `server.properties` stay as they are.
+Takes the options of `create`, except the EULA and the seed, including `--core` and `--core-version` (see [another core](#another-core)). `--jar` is here the name of a jar in the directory of the server, with `--core custom` if the server is not a custom one yet. `--unset` puts back the default of a property, or of `ram`, `java`, `jvm-args`, `auto-restart`, `backup-before-start`, `backup-every`, `backup-every-keep` and `icon`. An unset `server-ip` means every network. Comments and other lines of `server.properties` stay as they are.
 
-A running server uses the changes after `rml server restart`.
+A running server uses the changes after `rml server restart`; the [schedule of backups](#scheduled-backups) needs none.
 
 `--set-stdin <KEY>` sets a property to a line read from the standard input, so that a password is not an argument:
 
@@ -270,6 +278,32 @@ On Paper, Purpur and Folia the Nether and the End are in `<world>_nether` and `<
 
 `restore` needs a stopped server. It puts back the newest backup, or the one named, and first backs up the world it replaces.
 
+### scheduled backups
+
+```sh
+rml server edit my --backup-every 6 --backup-every-keep 10
+rml server edit my --backup-every off
+```
+
+While the server runs, its world is backed up every so many hours (1 to 720), and the newest of these backups are kept: 5 without `--backup-every-keep`. Other backups are not counted or removed. `status` shows the schedule. A running Folia is skipped.
+
+## world import
+
+```sh
+rml server world import <NAME> <SOURCE> [--allow-newer] [-y]
+```
+
+Replaces the world of a stopped server with the one in a folder or a zip file, a backup too. The world it had is backed up first. It asks before; without a terminal pass `-y, --yes`. A world last played in a newer Minecraft than the server is refused unless `--allow-newer`; if neither tells, `rml` says that it could not check.
+
+## rename, clone
+
+```sh
+rml server rename <NAME> <NEW_NAME>
+rml server clone <NAME> <NEW_NAME>
+```
+
+Both need a stopped server. `clone` copies it without its logs and backups and gives the copy a free port, which it says. A server whose world is a link cannot be copied: both would write into the same world.
+
 ## datapack
 
 ```sh
@@ -292,7 +326,7 @@ Deletes the directory of the server with its worlds. It asks first; without a te
 
 ## In rml tui
 
-The screen `Hosting` (`9`, or `rml tui hosting`) lists your servers with their version, state and players. It is read again about every second; while another screen is open, more rarely, and the line at the top says which servers run. Directories with [a jar of your own](#a-jar-of-your-own) that are not set up yet are at the end: `Enter` opens the form of `adopt`.
+The screen `Hosting` (`9`, or `rml tui hosting`) lists your servers with their version, state and players. It is read again about every second; while another screen is open, more rarely, and the line at the top says which servers run. Directories with [a jar of your own](#a-jar-of-your-own) that are not set up yet are at the end: `Enter` opens the form of `adopt`. The menu `m` of a server also renames it, copies it and imports a world, and the settings have the schedule of backups. On the worlds of an instance, `m` has **Play with friends**, the form of `create --from-instance` for the selected world.
 
 | Tab | What it shows |
 | --- | --- |

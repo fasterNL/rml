@@ -246,3 +246,58 @@ async fn a_game_that_fails_says_why_and_can_start_again() {
     bench.app.env.games.add(spec, None);
     assert!(bench.app.env.games.is_active(&key));
 }
+
+/// A server that runs is seen on every page, and one click away.
+#[tokio::test]
+async fn servers_that_run_are_in_the_bar() {
+    use crate::gui::pages::{OwnServer, ServerWord};
+    let server = |name: &str, state| OwnServer {
+        name: name.into(),
+        about: "paper 1.21.1 · 2 online".into(),
+        state,
+        icon: None,
+    };
+    let mut bench = Bench::new("{}");
+    let wide = iced::Size::new(1280.0, 800.0);
+    let none = bench.shoot("hosted-none", wide).await;
+    let one = vec![server("Friends", ServerWord::Running)];
+    bench.run(Message::Hosted(one)).await;
+    let one = bench.shoot("hosted-one", wide).await;
+    assert_ne!(none.as_raw(), one.as_raw());
+    bench.run(Message::Tray(true)).await;
+    let two = vec![
+        server("Friends", ServerWord::Running),
+        server("Beta 1.7.3", ServerWord::Starting),
+    ];
+    bench.run(Message::Hosted(two)).await;
+    let small = iced::Size::new(960.0, 640.0);
+    let two = bench.shoot("hosted-two", small).await;
+    bench.run(Message::Hosted(Vec::new())).await;
+    let ended = bench.shoot("hosted-ended", small).await;
+    assert_ne!(two.as_raw(), ended.as_raw());
+}
+
+/// Two accounts of one name: only the chosen one has the mark.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_account_menu_tells_accounts_of_one_name_apart() {
+    use rmlib::extra::profiles::{DefaultAccount, ProfileKind};
+    let mut bench = Bench::new(r#"{ "language": "ru" }"#);
+    let accounts = vec![
+        ("Musek".to_string(), ProfileKind::Ms),
+        ("Musek".to_string(), ProfileKind::Ely),
+    ];
+    bench.app.account_menu = true;
+    let mut pictures = Vec::new();
+    for kind in [ProfileKind::Ms, ProfileKind::Ely] {
+        let chosen = DefaultAccount::Profile {
+            kind,
+            username: "Musek".into(),
+        };
+        let message = Message::Accounts(accounts.clone(), Some(chosen));
+        bench.run(message).await;
+        let size = iced::Size::new(1280.0, 800.0);
+        let name = format!("accounts-{}", pictures.len());
+        pictures.push(bench.shoot(&name, size).await);
+    }
+    assert_ne!(pictures[0].as_raw(), pictures[1].as_raw());
+}

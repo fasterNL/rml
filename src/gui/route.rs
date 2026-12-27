@@ -143,6 +143,8 @@ pub enum Route {
         tab: ServerTab,
     },
     ServerNew,
+    /// The same for the jar of this path.
+    ServerFrom(String),
 }
 
 impl Route {
@@ -161,7 +163,7 @@ impl Route {
             Self::AddAccount => Section::Accounts,
             Self::SkinsOf(_) => Section::Skins,
             Self::Welcome => Section::Home,
-            Self::Server { .. } | Self::ServerNew => Section::Servers,
+            Self::Server { .. } | Self::ServerNew | Self::ServerFrom(_) => Section::Servers,
         }
     }
 }

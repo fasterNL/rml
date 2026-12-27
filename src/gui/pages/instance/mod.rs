@@ -3,6 +3,7 @@
 
 mod actions;
 mod content;
+mod friends;
 mod load;
 mod overview;
 mod pack;
@@ -61,6 +62,7 @@ pub struct InstancePage {
     asked_plan: u64,
     content: content::State,
     worlds: worlds::State,
+    made: friends::Made,
     settings: settings::State,
     /// The log of the last run, and where it is scrolled to.
     log: Log,
@@ -81,6 +83,7 @@ enum Open {
     Snapshots(snapshots::Dialogs),
     Actions(actions::Dialogs),
     Pack(pack::Asked),
+    Friends(friends::Dialogs),
 }
 
 #[derive(Clone, Debug)]
@@ -107,6 +110,7 @@ pub enum Message {
     Snapshots(snapshots::Message),
     Actions(actions::Message),
     Settings(settings::Message),
+    Friends(friends::Message),
     Scrolled(Position),
 }
 
@@ -395,7 +399,7 @@ impl Page for InstancePage {
     fn changed(&mut self, what: Changed, env: &Env) -> Effect<Message> {
         match what {
             Changed::Library => self.load(env),
-            Changed::Servers => Effect::none(),
+            Changed::Servers => self.show_made(),
         }
     }
 
@@ -446,6 +450,7 @@ impl Page for InstancePage {
             Message::Actions(message) => return self.actions_update(message, env),
             Message::Pack(message) => return self.pack_update(message, env),
             Message::Settings(message) => return self.settings_update(message, env),
+            Message::Friends(message) => return self.friends_update(message, env),
             Message::Scrolled(position) => self.position.moved(position),
         }
         Effect::none()
@@ -514,6 +519,7 @@ impl Page for InstancePage {
             Open::Snapshots(open) => snapshots::dialog(env, open),
             Open::Actions(open) => actions::dialog(env, data, open),
             Open::Pack(open) => pack::dialog(env, open),
+            Open::Friends(open) => friends::dialog(env, open),
         })
     }
 }
@@ -613,6 +619,7 @@ pub mod testing {
     pub use super::Message as InstanceMessage;
     pub use super::actions::Message as ActionMessage;
     pub use super::content::Message as ContentMessage;
+    pub use super::friends::Message as FriendsMessage;
     pub use super::settings::{Key as SettingKey, Message as SettingsMessage};
     pub use super::snapshots::Message as SnapshotMessage;
     pub use super::worlds::Message as WorldMessage;

@@ -2,6 +2,7 @@
 //! `AGENTS.md` in this directory.
 
 mod app;
+mod dropped;
 mod effect;
 mod games;
 mod icons;

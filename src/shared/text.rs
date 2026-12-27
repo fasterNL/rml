@@ -1,14 +1,20 @@
 //! Making text that came from files or the network safe to show.
 
+#[cfg(feature = "instances")]
 use rmlib::extra::instances::crash::mask;
 
 pub use crate::cli::text::sanitize;
 
 /// [`sanitize`] with tokens and user names hidden.
 pub fn clean(text: &str) -> String {
-    mask(&sanitize(text))
+    #[cfg(feature = "instances")]
+    return mask(&sanitize(text));
+    // A build without instances keeps no tokens to hide
+    #[cfg(not(feature = "instances"))]
+    sanitize(text)
 }
 
+#[cfg(any(feature = "tui", feature = "gui"))]
 /// [`clean`] for text of several lines.
 pub fn clean_lines(text: &str) -> Vec<String> {
     let safe: Vec<String> = text.lines().map(sanitize).collect();
@@ -19,6 +25,7 @@ pub fn clean_lines(text: &str) -> Vec<String> {
         .collect()
 }
 
+#[cfg(any(feature = "tui", feature = "gui"))]
 /// [`clean_lines`] for text that comes in pieces.
 #[derive(Default)]
 pub struct Masker {
@@ -26,6 +33,7 @@ pub struct Masker {
     last: String,
 }
 
+#[cfg(any(feature = "tui", feature = "gui"))]
 impl Masker {
     /// As many lines as it was given.
     pub fn clean(&mut self, lines: &[String]) -> Vec<String> {

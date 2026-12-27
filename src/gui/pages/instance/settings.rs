@@ -14,7 +14,9 @@ use super::{InstancePage, Message as Page, actions};
 use crate::gui::effect::Effect;
 use crate::gui::icons::Icon;
 use crate::gui::pages::Env;
+use crate::gui::pages::instance_new::Account;
 use crate::gui::pick::{self, Ask};
+use crate::gui::rules;
 use crate::gui::strings::path as paths;
 use crate::gui::strings::{self, instance as words};
 use crate::gui::widgets::button::text_button;
@@ -68,6 +70,8 @@ pub struct State {
 #[derive(Clone, Debug)]
 pub enum Message {
     Set(Key, String),
+    /// A saved account, which also decides about Ely.by.
+    Account(Account),
     Browse(Key),
     Picked(Key, crate::gui::pick::Picked),
     Env(text_editor::Action),
@@ -303,11 +307,8 @@ fn variables(text: &str) -> Outcome<BTreeMap<String, String>> {
 fn check(draft: &Values) -> Result<(), String> {
     let at = |key| value(draft, key);
     let ram = at(Key::Ram);
-    if !ram.is_empty() {
-        let number = ram.strip_suffix(['G', 'M', 'g', 'm']);
-        if !number.is_some_and(|n| n.parse::<u32>().is_ok_and(|n| n > 0)) {
-            return Err(words::bad_memory().into());
-        }
+    if !ram.is_empty() && rules::memory(ram).is_none() {
+        return Err(strings::memory_wrong().into());
     }
     if !at(Key::Window).is_empty() && window(at(Key::Window)).is_none() {
         return Err(words::bad_window().into());
@@ -351,7 +352,7 @@ fn store(instances: &Instances, name: &str, saved: &Values, draft: &Values) -> O
         }
     }
     if changed(Key::Ram) {
-        config.ram = text(Key::Ram);
+        config.ram = text(Key::Ram).and_then(|ram| rules::memory(&ram));
     }
     if changed(Key::Profile) || changed(Key::Username) {
         (config.username, config.profile) = match text(Key::Profile) {
@@ -519,6 +520,13 @@ impl InstancePage {
             Message::Set(key, value) => {
                 self.settings.draft.insert(key, value);
             }
+            Message::Account(account) => {
+                if !account.name.is_empty() {
+                    let ely = if account.ely { "true" } else { "" };
+                    self.settings.draft.insert(Key::Ely, ely.into());
+                }
+                self.settings.draft.insert(Key::Profile, account.name);
+            }
             Message::Env(action) => {
                 let state = &mut self.settings;
                 state.env.perform(action);
@@ -658,6 +666,7 @@ impl InstancePage {
     fn setting<'a>(&'a self, env: &'a Env, data: &'a Data, key: Key) -> Element<'a, Page> {
         let ui = &env.ui;
         let (label, help, default) = key.words();
+        let account_ely = value(&self.settings.draft, Key::Ely) == "true";
         let value = value(&self.settings.draft, key);
         let set = move |v: String| Page::Settings(Message::Set(key, v));
         let choose = |choices: &[(&'static str, &'static str)]| {
@@ -697,22 +706,20 @@ impl InstancePage {
                 })
             }
             Key::Profile if !data.profiles.is_empty() => {
-                let mut names = vec![words::no_account().to_string()];
-                names.extend(data.profiles.iter().map(|p| sanitize(p)));
-                if !value.is_empty() && !names.iter().any(|n| n == value) {
-                    names.push(value.to_string());
-                }
-                let chosen = if value.is_empty() {
-                    names[0].clone()
-                } else {
-                    value.to_string()
+                let none = Account {
+                    name: String::new(),
+                    ely: false,
                 };
-                select(ui, names, Some(chosen), move |name| {
-                    set(if name == words::no_account() {
-                        String::new()
-                    } else {
-                        name
-                    })
+                let chosen = match value {
+                    "" => none.clone(),
+                    name => Account {
+                        name: name.to_string(),
+                        ely: account_ely,
+                    },
+                };
+                let accounts = std::iter::once(none).chain(data.profiles.iter().cloned());
+                select(ui, accounts.collect(), Some(chosen), |account| {
+                    Page::Settings(Message::Account(account))
                 })
             }
             Key::Env => {

@@ -11,6 +11,7 @@ pub mod instance;
 pub mod java;
 pub mod launch_args;
 pub mod login;
+pub mod menu_entry;
 #[cfg(any(feature = "fabric", feature = "quilt", feature = "neoforge"))]
 pub mod modloaders;
 #[cfg(feature = "modrinth")]
@@ -41,6 +42,7 @@ pub mod resman;
 pub mod run;
 #[cfg(feature = "server")]
 pub mod server;
+pub mod update_check;
 pub mod verify;
 pub mod versions;
 
@@ -119,6 +121,16 @@ pub enum Commands {
     #[cfg(feature = "instances")]
     /// Remove shared files that no version or instance needs
     Clean(clean::CleanArgs),
+    /// Say whether a newer release of rml is published; nothing is downloaded
+    UpdateCheck {
+        #[arg(short = 'j', long, help = "Print machine-readable JSON")]
+        json: bool,
+    },
+    /// Add rml to the application menu (Linux and BSD)
+    MenuEntry {
+        #[arg(long, help = "Remove the entry that rml made")]
+        remove: bool,
+    },
     #[cfg(feature = "tui")]
     /// Do everything here in a full-screen interface
     Tui(crate::tui::args::TuiArgs),

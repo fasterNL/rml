@@ -84,6 +84,11 @@ impl App {
             self.overlay = Overlay::Form(before);
             return Vec::new();
         }
+        if self.offline && form.spec.title() == "update-check" {
+            before.error = Some("offline mode is on: GitHub is not asked".into());
+            self.overlay = Overlay::Form(before);
+            return Vec::new();
+        }
         #[cfg(feature = "ely")]
         if self.lists_skins(&form, &invocation) {
             return self.search_skins(before);
@@ -101,6 +106,11 @@ impl App {
         #[cfg(feature = "server")]
         if ["server create", "server adopt"].contains(&form.spec.title().as_str()) {
             self.hosting.wanted = form.value("name");
+        }
+        // Selected once it is there
+        #[cfg(feature = "server")]
+        if ["server rename", "server clone"].contains(&form.spec.title().as_str()) {
+            self.hosting.wanted = form.value("new_name");
         }
         let name = form.spec.title();
         let effect = if invocation.terminal {

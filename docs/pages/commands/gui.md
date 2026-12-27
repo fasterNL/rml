@@ -57,9 +57,11 @@ Where files are managed, **Open folder** shows them in the file manager and **Co
 
 **Your own jar** on the page of a new server runs [a server jar that you bring](server.md#a-jar-of-your-own), for example of Beta 1.7.3. A directory with a jar that you put into the servers directory yourself is listed under **Not set up**: **Set up** makes it a server and leaves its files as they are. Its mods or plugins have the same tab as those of other servers; if the window cannot tell [what the jar loads](server.md#what-the-jar-loads), it asks there.
 
-A server goes on when the window is closed. **Let friends join** lists the addresses for this computer, the home network and the internet. Your public address is asked for only when you press the button.
+A server goes on when the window is closed. **Let friends join** lists the addresses for this computer, the home network and the internet, each with its network: the local one, or a VPN such as ZeroTier. Your public address is asked for only when you press the button.
 
 ## What is running
+
+A server of yours that runs is shown at the top of every page, also if it was started elsewhere: a click opens its console. If several run, it opens the list of servers.
 
 Installations, deletions and other changes run one after another. The button at the top right lists them with the stage, files, bytes and speed. A download can be stopped there: what is already there stays, and starting again goes on from it. What failed stays in the list until you dismiss it.
 
@@ -110,6 +112,20 @@ Preferences are in `gui.json` in the configuration directory. Keys that `rml` do
 | `navPosition` | `left`, `top`, `icons` |
 | `navOrder`, `navHidden` | Lists of pages |
 | `libraryView` | `grid`, `list` |
+| `checkUpdates` | `true` to look for a newer release when the window opens; off by default |
+
+## Files dropped on the window
+
+On the page of an instance, a mod, resource pack, shader pack or world is added to it. On the page of a server, its mods or plugins and data packs are added, and a world replaces the world of the server after a question; the old one is backed up. A file that is there already is only replaced after a question.
+
+From any page, a modpack or an instance of Prism or MultiMC goes to the import page, and a server jar to a new server.
+
+## Servers, worlds and updates
+
+- The menu of a server renames it, copies it and imports a world. The server has to be stopped.
+- Its settings can back the world up every so many hours while it runs.
+- On the worlds of an instance, "Play with friends" makes a server of a world, and "Import a world" adds one.
+- The settings check for a newer release and add `rml` to the application menu (Linux and BSD).
 
 ## Without a graphics card
 

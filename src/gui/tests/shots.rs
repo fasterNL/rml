@@ -144,7 +144,7 @@ impl Bench {
         }
     }
 
-    async fn shoot(&mut self, name: &str, size: Size) -> image::RgbaImage {
+    pub(super) async fn shoot(&mut self, name: &str, size: Size) -> image::RgbaImage {
         let picture = self.picture(size).await;
         super::save(&picture, name);
         picture

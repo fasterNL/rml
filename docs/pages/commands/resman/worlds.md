@@ -5,7 +5,7 @@ List, back up and restore worlds.
 *Available when `rml` is built with the `resman-worlds` feature (enabled by default).*
 
 ```sh
-rml resman worlds <list|backup|restore|backups> [--instance-name NAME | --game-path DIR] [OPTIONS]
+rml resman worlds <list|backup|restore|backups|import> [--instance-name NAME | --game-path DIR] [OPTIONS]
 ```
 
 Worlds are the folders in `saves`. The game directory is `--game-path DIR`, or the [instance](../instance.md) `--instance-name NAME`; without either, the current directory if it has an instance `rml.json`, else `~/.minecraft`.
@@ -44,6 +44,14 @@ rml resman worlds restore --instance-name fun <WORLD> [BACKUP] [--as NAME] [-y] 
 Restores a backup, by default the newest one not made by a restore. `--as NAME` writes it as another world.
 
 Replacing an existing world needs `-y, --yes` or an answer at the terminal. The world is backed up first (reason `restore`), so a restore can be undone by restoring that id. The archive is checked and unpacked next to the world before anything is touched, then swapped in; if something fails, the old world stays. A world folder that is a link is not replaced.
+
+## import
+
+```sh
+rml resman worlds import <SOURCE> [--name NAME] [--instance-name NAME | --game-path DIR]
+```
+
+Copies the world in a folder or a zip file, a backup too, into `saves`. No world is replaced: a taken `--name` is refused, and without one the next free name is used, such as `name (2)`.
 
 ## Interrupted operations
 

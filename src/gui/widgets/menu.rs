@@ -14,6 +14,8 @@ pub enum Item<'a, M> {
     /// Deletes something: in the colour of errors.
     Danger(Icon, &'a str, M),
     Line,
+    /// What cannot be done now, and why.
+    Off(Icon, &'a str, &'a str),
     /// [`Do`](Self::Do) with words that were made for it.
     Say(Icon, String, M),
 }
@@ -53,6 +55,16 @@ pub fn menu<'a, M: Clone + 'a>(
             entry(shape, label.into(), press, ui.c.error.text, ui.c.error.text)
         }
         Item::Line => container(rule(ui)).padding([4, 0]).into(),
+        Item::Off(shape, label, why) => {
+            let words = column![
+                ui.text(label).color(ui.c.text_quiet),
+                ui.small(why).color(ui.c.text_quiet)
+            ];
+            let content = row![icon(shape, 16.0, ui.c.text_quiet), words]
+                .spacing(12)
+                .align_y(Center);
+            container(content).width(Fill).padding([4, 12]).into()
+        }
     });
     panel(
         ui,

@@ -16,7 +16,7 @@ use super::super::text::sanitize;
 use super::list::moved;
 use super::modrinth::ServerTarget;
 use super::*;
-use crate::shared::hosting::loads_label;
+use crate::shared::hosting::{Reach, loads_label};
 
 /// How many lines of a console are kept.
 const KEPT: usize = 5000;
@@ -37,7 +37,7 @@ pub struct HostRow {
     pub address: String,
     pub port: u16,
     /// Where others on the local network reach it.
-    pub lan: Vec<String>,
+    pub lan: Vec<Reach>,
     /// What a running server has not taken up yet; `None` if that is not known.
     pub waiting: Option<Vec<String>>,
     /// How the last run ended.
@@ -50,6 +50,8 @@ pub struct HostRow {
     pub jvm_args: Option<String>,
     pub auto_restart: bool,
     pub backup_before_start: Option<u32>,
+    pub backup_every: Option<u32>,
+    pub backup_every_keep: Option<u32>,
     /// Who is on which list, with the reason or level.
     pub listed: Vec<(PlayerList, String, String)>,
     /// Those of `server.properties`, in its order; secrets are hidden already.
@@ -238,6 +240,24 @@ fn settings_of(row: &HostRow) -> Vec<PropRow> {
                 .map(|keep| keep.to_string())
                 .unwrap_or_default(),
             "off",
+        ),
+        (
+            "backup-every",
+            "backup-every",
+            "Backup every (hours)",
+            row.backup_every
+                .map(|hours| hours.to_string())
+                .unwrap_or_default(),
+            "off",
+        ),
+        (
+            "backup-every-keep",
+            "backup-every-keep",
+            "Scheduled backups kept",
+            row.backup_every_keep
+                .map(|keep| keep.to_string())
+                .unwrap_or_default(),
+            "5",
         ),
         (
             "difficulty",
@@ -833,6 +853,12 @@ impl App {
             ("Back up the world", Act::Host(HostMenu::Backup)),
             ("Open the log", Act::Host(HostMenu::Log)),
             ("Send a command", Act::Form("server send", Vec::new())),
+            ("Rename", Act::Form("server rename", Vec::new())),
+            ("Make a copy", Act::Form("server clone", Vec::new())),
+            (
+                "Import a world",
+                Act::Form("server world import", Vec::new()),
+            ),
         ];
         if row_core != ServerCore::Custom {
             items.push(("Builds of its core", Act::Form("server builds", Vec::new())));

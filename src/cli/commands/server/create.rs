@@ -4,7 +4,7 @@ use clap::Args;
 use clap_complete::engine::ArgValueCompleter;
 use musutils::types::Status;
 use rmlib::extra::server::{
-    CoreChoice, Properties, ServerConfig, ServerCore, ServerError, guess_version,
+    CoreChoice, Properties, Server, ServerConfig, ServerCore, ServerError, Servers, guess_version,
 };
 
 #[derive(Args, Debug)]
@@ -15,11 +15,30 @@ pub struct CreateArgs {
     #[arg(
         long = "version",
         value_name = "VERSION",
-        required_unless_present = "jar",
+        required_unless_present_any = ["jar", "from_instance"],
         help = "Minecraft version ID, 1.2.5 or newer; older ones need --jar (default with --jar: guessed from it)",
         add = ArgValueCompleter::new(crate::cli::completion::installed_versions)
     )]
     pub version_id: Option<String>,
+
+    #[arg(
+        long,
+        value_name = "INSTANCE",
+        requires = "world",
+        conflicts_with_all = ["version_id", "core", "core_version", "jar", "loads", "seed"],
+        help = "Play a world of this instance with others: its version, loader, mods and a copy of the world",
+        add = ArgValueCompleter::new(crate::cli::completion::instance_names)
+    )]
+    pub from_instance: Option<String>,
+
+    #[arg(
+        long,
+        value_name = "WORLD",
+        requires = "from_instance",
+        help = "With --from-instance: the world that is copied",
+        add = ArgValueCompleter::new(crate::cli::completion::from_instance_worlds)
+    )]
+    pub world: Option<String>,
 
     #[arg(
         long,
@@ -77,6 +96,9 @@ pub async fn handle(mut args: CreateArgs) {
         crate::icons::check(icon);
     }
     let servers = super::servers();
+    if args.from_instance.is_some() {
+        return from_instance(&servers, args, icon).await;
+    }
     let core: ServerCore = match (args.core, &args.jar) {
         (None | Some(super::Core::Custom), Some(_)) => ServerCore::Custom,
         (Some(_), Some(_)) => crate::cli::fail("--jar is a core of its own: leave out --core"),
@@ -167,5 +189,79 @@ pub async fn handle(mut args: CreateArgs) {
         super::word(&server.name),
     );
     super::warn_if_folia(core);
+    super::warn_if_open(&server);
+}
+
+async fn from_instance(servers: &Servers, args: CreateArgs, icon: Option<String>) {
+    // Both, as clap requires each with the other
+    let (Some(instance), Some(world)) = (&args.from_instance, &args.world) else {
+        crate::cli::fail("--from-instance needs --world");
+    };
+    let instance = crate::cli::commands::instance::instances()
+        .get(instance)
+        .unwrap_or_else(|e| crate::cli::fail(e));
+    // Not after the question
+    if servers.get(&args.name).is_ok() {
+        super::fail(ServerError::AlreadyExists(args.name));
+    }
+    super::ask_eula(args.accept_eula);
+    let made = servers
+        .create_from_instance(&instance, world, &args.name, super::launch::progress())
+        .await
+        .unwrap_or_else(|e| super::fail(e));
+    let name = made.server.name.clone();
+    let settings = || -> Result<Server, ServerError> {
+        let mut server = servers.get(&name)?;
+        let mut properties = server.properties()?;
+        args.settings
+            .clone()
+            .store(&mut server.config, &mut properties);
+        properties.port()?;
+        server.config.check()?;
+        servers.save(&server)?;
+        server.save_properties(&properties)?;
+        server.accept_eula()?;
+        Ok(server)
+    };
+    let installed = match settings() {
+        Ok(_) => super::launch::install(servers, &name).await,
+        Err(failed) => Err(failed),
+    };
+    let installed = installed.and_then(|()| match &icon {
+        Some(icon) => super::set_icon(servers, &name, Some(icon)),
+        None => Ok(()),
+    });
+    if let Err(e) = installed {
+        // It was never started, and the instance keeps its world
+        let _ = servers.delete(&name);
+        super::fail(e);
+    }
+    let server = servers.get(&name).unwrap_or_else(|e| super::fail(e));
+    let listed = |files: &[String]| {
+        let files: Vec<String> = files.iter().map(|f| super::shown(f)).collect();
+        files.join(", ")
+    };
+    if !made.client_only.is_empty() {
+        println!(
+            "{}: left out, as they are for clients only: {}",
+            Status::Inf.as_colored_str(),
+            listed(&made.client_only)
+        );
+    }
+    if !made.unchecked.is_empty() {
+        super::warn(format!(
+            "copied without knowing whether they run on a server: {}",
+            listed(&made.unchecked)
+        ));
+    }
+    let port = server.properties().and_then(|p| p.port());
+    println!(
+        "{}: created '{name}' (Minecraft {}) with the world '{}' on port {}; start it with `rml server start {}`",
+        Status::Ok.as_colored_str(),
+        server.config.version_id,
+        super::shown(world),
+        port.unwrap_or_else(|e| super::fail(e)),
+        super::word(&name),
+    );
     super::warn_if_open(&server);
 }

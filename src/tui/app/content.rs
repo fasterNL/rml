@@ -74,6 +74,7 @@ impl App {
                 ("Back up with options", form("resman worlds backup")),
                 ("Restore with options", form("resman worlds restore")),
                 ("List all backups", form("resman worlds backups")),
+                ("Import a folder or zip", form("resman worlds import")),
                 ("Install a datapack", form("modrinth install-datapack")),
             ],
             #[cfg(feature = "resman-servers")]
@@ -88,6 +89,19 @@ impl App {
                 ("Delete several", form("resman screenshots remove")),
                 ("List them", form("resman screenshots list")),
             ],
+        };
+        #[cfg(all(feature = "server", feature = "resman-worlds"))]
+        let items = {
+            let mut items = items;
+            let world = self.content.current().map(|row| row.file.clone());
+            if self.kind.is_worlds()
+                && let (Some(instance), Some(world)) = (self.instance(), world)
+            {
+                let values = vec![("from_instance", instance), ("world", world)];
+                let form = Act::Form("server create", values);
+                items.insert(0, ("Play with friends (make a server)", form));
+            }
+            items
         };
         self.open_menu(self.kind.title(), items);
     }

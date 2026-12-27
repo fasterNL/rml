@@ -262,12 +262,25 @@ fn load_local(env: &Env, asked: u64) -> Task<Message> {
     })
 }
 
+/// The servers that run, start or stop, wherever they were started.
 #[cfg(feature = "server")]
-fn own_servers() -> Outcome<Vec<OwnServer>> {
+pub fn active_servers() -> Vec<OwnServer> {
+    let mut servers = own_servers(usize::MAX).unwrap_or_default();
+    servers.retain(|s| {
+        matches!(
+            s.state,
+            ServerWord::Starting | ServerWord::Running | ServerWord::Stopping
+        )
+    });
+    servers
+}
+
+#[cfg(feature = "server")]
+fn own_servers(few: usize) -> Outcome<Vec<OwnServer>> {
     use rmlib::extra::server::{ServerState, Servers};
     let servers = Servers::load().map_err(error)?;
     let names = servers.names().map_err(error)?;
-    let rows = names.into_iter().take(FEW).map(|name| {
+    let rows = names.into_iter().take(few).map(|name| {
         let server = servers.get(&name).ok();
         let status = servers.status(&name).ok();
         let mut about = server.as_ref().map_or_else(String::new, |s| {
@@ -370,7 +383,7 @@ impl Home {
         if env.fixed.is_none() {
             let asked = self.servers.ask();
             return Do::Run(Task::future(async move {
-                Message::Servers(asked, blocking(own_servers).await)
+                Message::Servers(asked, blocking(|| own_servers(FEW)).await)
             }))
             .into();
         }

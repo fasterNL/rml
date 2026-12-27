@@ -2,6 +2,7 @@ use rmlib::extra::server::ServerState;
 
 use rmlib::extra::server::{PlayerAction, PlayerList, ServerContent, ServerCore};
 
+use super::super::form::Form;
 use super::super::ui::Colors;
 use super::draw::{frame, text};
 use super::*;
@@ -920,4 +921,107 @@ fn modrinth_needs_the_loader_of_a_jar() {
 
     let (app, _) = on_setting(own(Some(ServerContent::Mods)), "loads");
     assert_eq!(menu_of(&app).len(), 1 + ServerContent::ALL.len());
+}
+
+/// Chooses the entry of the menu `m` of the selected server.
+fn menu_form(app: &mut App, label: &str) -> Box<Form> {
+    press(app, KeyCode::Char('m'));
+    let at = menu_of(app).iter().position(|l| l == label).unwrap();
+    for _ in 0..at {
+        press(app, KeyCode::Down);
+    }
+    press(app, KeyCode::Enter);
+    match std::mem::take(&mut app.overlay) {
+        Overlay::Form(form) => form,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn submitted(app: &mut App, mut form: Box<Form>, field: &str, value: &str) -> Vec<Effect> {
+    form.set(field, value);
+    app.overlay = Overlay::Form(form);
+    press(app, KeyCode::Enter)
+}
+
+#[test]
+fn a_server_is_renamed_from_its_menu() {
+    let mut app = running();
+    let form = menu_form(&mut app, "Rename");
+    assert_eq!(form.spec.title(), "server rename");
+    assert_eq!(form.value("name").as_deref(), Some("my"));
+    let effects = submitted(&mut app, form, "new_name", "new");
+    assert_eq!(words(&effects), ["server", "rename", "my", "new"]);
+    assert_eq!(app.hosting.wanted.as_deref(), Some("new"));
+}
+
+#[test]
+fn a_server_is_copied_from_its_menu() {
+    let mut app = running();
+    let form = menu_form(&mut app, "Make a copy");
+    let effects = submitted(&mut app, form, "new_name", "two");
+    assert_eq!(words(&effects), ["server", "clone", "my", "two"]);
+    assert_eq!(app.hosting.wanted.as_deref(), Some("two"));
+}
+
+#[test]
+fn a_world_is_imported_into_a_server_after_a_yes() {
+    let mut app = running();
+    let form = menu_form(&mut app, "Import a world");
+    assert_eq!(form.spec.title(), "server world import");
+    assert!(submitted(&mut app, form, "source", "/worlds/a").is_empty());
+    let effects = press(&mut app, KeyCode::Char('y'));
+    let words = words(&effects);
+    assert_eq!(words[..3], ["server", "world", "import"]);
+    assert!(words.contains(&"--yes".to_string()), "{words:?}");
+}
+
+#[test]
+fn the_schedule_of_backups_is_a_setting() {
+    let mut server = row("my", ServerState::Running);
+    server.backup_every = Some(6);
+    let (mut app, _) = on_setting(server, "backup-every");
+    app.on_key(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL));
+    press(&mut app, KeyCode::Char('2'));
+    let effects = press(&mut app, KeyCode::Enter);
+    assert_eq!(
+        words(&effects),
+        ["server", "edit", "--backup-every=2", "--", "my"]
+    );
+}
+
+#[cfg(feature = "resman-worlds")]
+#[test]
+fn a_world_of_an_instance_is_played_with_friends() {
+    let mut app = app();
+    press(&mut app, KeyCode::Char('2'));
+    let worlds = ContentKind::ALL.iter().position(|k| k.is_worlds()).unwrap();
+    let mut effects = Vec::new();
+    for _ in 0..worlds {
+        effects = press(&mut app, KeyCode::Right);
+        if let [Effect::LoadContent(n, ..)] = effects[..] {
+            app.on_reply(Reply::Content(n, Ok(Vec::new())));
+        }
+    }
+    let [Effect::LoadContent(n, _, ContentKind::Worlds)] = effects[..] else {
+        panic!("{effects:?}");
+    };
+    let world = ContentRow {
+        file: "home".into(),
+        enabled: true,
+        ..Default::default()
+    };
+    app.on_reply(Reply::Content(n, Ok(vec![world])));
+    let form = menu_form(&mut app, "Play with friends (make a server)");
+    assert_eq!(form.spec.title(), "server create");
+    assert_eq!(form.value("from_instance").as_deref(), Some("fun"));
+    assert_eq!(form.value("world").as_deref(), Some("home"));
+}
+
+#[test]
+fn a_newer_release_is_not_asked_about_offline() {
+    let mut app = app();
+    app.offline = true;
+    app.overlay = Overlay::Form(Box::new(Form::of("update-check").unwrap()));
+    assert!(press(&mut app, KeyCode::Enter).is_empty());
+    assert!(matches!(&app.overlay, Overlay::Form(f) if f.error.is_some()));
 }

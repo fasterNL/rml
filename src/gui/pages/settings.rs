@@ -13,6 +13,7 @@ use crate::gui::effect::{Do, Effect};
 use crate::gui::icons::Icon;
 use crate::gui::pick::NoPicker;
 use crate::gui::pick::{self, Ask};
+use crate::gui::prefs::Change;
 use crate::gui::route::{Route, Section};
 use crate::gui::strings::path as paths;
 use crate::gui::strings::size;
@@ -26,6 +27,8 @@ use crate::gui::widgets::feedback::{self, Kind};
 use crate::gui::widgets::input::{self, switch};
 use crate::gui::widgets::path::{self, Act};
 use crate::shared::library::short;
+use crate::shared::menu_entry;
+use crate::shared::release;
 use crate::shared::setup::{self, Check, Directory};
 use crate::shared::text::{clean, sanitize};
 use crate::shared::{Outcome, error};
@@ -46,6 +49,10 @@ pub struct Settings {
     network: bool,
     checking: bool,
     checks: Option<Outcome<Vec<Check>>>,
+    asking_release: bool,
+    release: Option<Outcome<release::Check>>,
+    /// Whether `rml` is in the application menu.
+    entry: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -68,6 +75,13 @@ pub enum Message {
     Go(Route),
     AskRestore,
     Restore,
+    CheckUpdates,
+    Release(Outcome<release::Check>),
+    CheckOnOpen(bool),
+    OpenRelease(String),
+    /// Add `rml` to the application menu, or take it out.
+    Entry(bool),
+    EntryThere(bool),
 }
 
 async fn background<T: Send + 'static>(
@@ -140,11 +154,21 @@ impl Settings {
             return Effect::none();
         }
         let asked = self.asked;
+        let entry = Task::future(async {
+            let there =
+                background(|| Ok(menu_entry::SUPPORTED && menu_entry::installed().is_some()));
+            Message::EntryThere(there.await.unwrap_or(false))
+        });
         let rows =
             Task::future(
                 async move { Message::Loaded(asked, background(setup::directories).await) },
             );
-        Do::Run(Task::batch([rows, count(asked, self.cancel.clone())])).into()
+        Do::Run(Task::batch([
+            rows,
+            entry,
+            count(asked, self.cancel.clone()),
+        ]))
+        .into()
     }
 
     fn directory(&self, key: &str) -> Option<&Directory> {
@@ -331,6 +355,41 @@ impl Page for Settings {
                     .and(Do::Run(iced::clipboard::write(text)));
             }
             Message::Go(route) => return Do::Go(route).into(),
+            Message::CheckUpdates => {
+                if env.offline {
+                    return Effect::toast(Kind::Warning, words::offline_no_check());
+                }
+                // Tests ask nothing of the network
+                if env.fixed.is_some() {
+                    return Effect::none();
+                }
+                self.asking_release = true;
+                return Do::Run(Task::perform(release::check(), Message::Release)).into();
+            }
+            Message::Release(found) => {
+                self.asking_release = false;
+                self.release = Some(found.map_err(|e| clean(&e)));
+            }
+            Message::CheckOnOpen(on) => return Do::Set(Change::CheckUpdates(on)).into(),
+            Message::OpenRelease(url) => return Do::Open(url.into()).into(),
+            Message::Entry(add) => {
+                // Tests leave the menu of the user alone
+                if env.fixed.is_some() {
+                    return Effect::none();
+                }
+                let title = words::app_menu();
+                let job = Job::files(title, Changed::Library, move || {
+                    if add {
+                        menu_entry::install()?;
+                        Ok(words::menu_added().into())
+                    } else {
+                        menu_entry::remove()?;
+                        Ok(words::menu_removed().into())
+                    }
+                });
+                return Do::Start(job).into();
+            }
+            Message::EntryThere(there) => self.entry = there,
             Message::AskRestore => {
                 return Do::Confirm(Confirm {
                     title: words::restore_title().into(),
@@ -431,6 +490,43 @@ impl Page for Settings {
         ]
         .spacing(12);
 
+        let check = text_button(ui, words::check_updates())
+            .icon(Icon::Refresh)
+            .on_press_maybe((!self.asking_release).then_some(Message::CheckUpdates));
+        let found: Option<Element<'a, Message>> = match &self.release {
+            _ if self.asking_release => Some(ui.muted(words::checking_updates()).into()),
+            None => None,
+            Some(Err(e)) => Some(ui.muted(e.as_str()).color(ui.c.error.text).into()),
+            Some(Ok(found)) if found.newer => {
+                let open = text_button(ui, words::open_release())
+                    .primary()
+                    .on_press(Message::OpenRelease(found.url.clone()));
+                let text = ui.text(words::newer_release(sanitize(&found.latest)));
+                Some(row![text, open].spacing(12).align_y(Center).into())
+            }
+            Some(Ok(_)) => Some(ui.text(words::up_to_date(release::CURRENT)).into()),
+        };
+        let updates = column![
+            row![check, found].spacing(16).align_y(Center).wrap(),
+            switch(
+                ui,
+                words::check_on_open(),
+                env.prefs.check_updates,
+                Message::CheckOnOpen
+            ),
+        ]
+        .spacing(12);
+        let entry = menu_entry::SUPPORTED.then(|| {
+            let button = if self.entry {
+                text_button(ui, words::menu_remove()).on_press(Message::Entry(false))
+            } else {
+                text_button(ui, words::menu_add())
+                    .icon(Icon::Plus)
+                    .on_press(Message::Entry(true))
+            };
+            section(ui, words::app_menu(), None, None, row![button])
+        });
+
         let path = musutils::fs::config::config_path("rml", "paths.json");
         let path = if env.fixed.is_some() {
             env.dir.join("paths.json")
@@ -465,6 +561,8 @@ impl Page for Settings {
             section(ui, words::folders(), None, Some(note.into()), folders),
             section(ui, words::check_setup(), None, None, checks),
             section(ui, words::network_part(), None, None, other),
+            section(ui, words::updates(), None, None, updates),
+            entry,
             section(ui, words::file(), None, None, file),
             section(
                 ui,

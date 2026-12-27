@@ -8,6 +8,7 @@ use rmlib::extra::server::{Server, ServerContent, Servers};
 
 use super::command::Invocation;
 use super::content::{self, ContentRow};
+pub use super::reach::{Reach, reach};
 use super::text::clean_lines;
 use super::{Outcome, error, process};
 

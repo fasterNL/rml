@@ -26,7 +26,17 @@ mod welcome;
 
 use std::time::Instant;
 
+#[cfg(feature = "server")]
+pub use home::active_servers;
+pub use home::{OwnServer, ServerWord};
+pub use hosting::{from_instance, names as server_names, of as servers_of};
 pub use welcome::first_run;
+
+/// Asks the page of this server to import a world.
+pub fn import_world(server: String, path: String) -> Message {
+    let ask = hosting::manage::Message::AskImport(server, path);
+    Message::Server(hosting::server::Message::Manage(ask))
+}
 
 use iced::keyboard::Key;
 use rmlib::extra::instances::Instances;
@@ -317,7 +327,7 @@ pages! {
     Welcome(welcome: welcome::Welcome) = Route::Welcome,
     Servers(servers: hosting::list::Servers) = Route::Section(Section::Servers),
     Server(server: hosting::server::ServerPage) = Route::Server { .. },
-    ServerNew(server_new: hosting::new::ServerNew) = Route::ServerNew,
+    ServerNew(server_new: hosting::new::ServerNew) = Route::ServerNew | Route::ServerFrom(_),
     Settings(settings: settings::Settings) = Route::Section(Section::Settings),
     Commands(commands: commands::Commands) = Route::Section(Section::Commands),
     Appearance(appearance: appearance::Appearance) = Route::Section(Section::Appearance),
@@ -345,8 +355,12 @@ pub mod testing {
 
     pub use super::home::{Message as HomeMessage, OwnServer, Project, ServerWord, Update};
     pub use super::instance_import::Message as ImportMessage;
+    pub use super::instance_new::Account as SavedAccount;
     pub use super::instance_new::{Message as NewMessage, Start as NewStart, Step, Version};
-    pub use super::launch::{Field, Message as LaunchMessage, Start as LaunchStart};
+    pub use super::launch::{
+        Account as LaunchAccount, Field, Message as LaunchMessage, Start as LaunchStart,
+    };
+    pub use super::settings::Message as SettingsPageMessage;
 
     impl super::Pages {
         pub fn servers_unset(&self) -> Vec<String> {
@@ -400,7 +414,7 @@ pub mod testing {
 /// For the tests of the pages of accounts, skins, logs, cleaning and first run.
 #[cfg(test)]
 pub mod testing_rest {
-    pub use super::accounts::{Entry, Loaded as AccountsLoaded};
+    pub use super::accounts::{Entry, Loaded as AccountsLoaded, Message as AccountsMessage};
     pub use super::clean::{Item as CleanItem, Plan};
     pub use super::logs::{Cause, Tab as LogsTab, Verdict};
     pub use super::skins::Detail as SkinDetail;

@@ -6,10 +6,13 @@ use iced::widget::{
 };
 use iced::{Center, Fill, FillPortion, Padding};
 
+use rmlib::extra::profiles::{DefaultAccount, ProfileKind};
+
 use super::app::{App, Message};
 use super::icons::{self, Icon};
+use super::pages::ServerWord;
 use super::prefs::{Backdrop, NavPosition};
-use super::route::{Route, Section};
+use super::route::{Route, Section, ServerTab};
 use super::strings;
 use super::tasks::{Entry, State};
 use super::theme::{TIGHT, Ui, XXL};
@@ -131,7 +134,7 @@ fn bar(app: &App) -> Element<'_, Message> {
         icon_button(ui, Icon::ArrowLeft, strings::back(), true, Message::Back)
     };
     let left = row![logo, back].spacing(12).align_y(Center).width(Fill);
-    let right = row![space().width(Fill), account(app), running(app)]
+    let right = row![space().width(Fill), hosted(app), account(app), running(app)]
         .spacing(12)
         .align_y(Center)
         .width(Fill);
@@ -174,11 +177,28 @@ fn quick(ui: &Ui) -> Element<'_, Message> {
         .into()
 }
 
+fn kind_icon(kind: ProfileKind) -> Icon {
+    match kind {
+        ProfileKind::Ms => Icon::Microsoft,
+        ProfileKind::Ely => Icon::Spruce,
+    }
+}
+
+fn kind_word(kind: ProfileKind) -> &'static str {
+    match kind {
+        ProfileKind::Ms => strings::microsoft(),
+        ProfileKind::Ely => strings::ely(),
+    }
+}
+
 /// The account shown in the title bar, and the menu of them.
 fn account(app: &App) -> Element<'_, Message> {
     let ui = &app.env.ui;
     let current = app.default_account.as_ref();
-    let name: String = current.map_or_else(|| strings::account::none().into(), |a| sanitize(a));
+    let name: String = current.map_or_else(
+        || strings::account::none().into(),
+        |account| sanitize(account.username()),
+    );
     // What does not fit would push the running things out of the window
     let short: String = if name.chars().count() > 20 {
         name.chars().take(19).chain(['…']).collect()
@@ -186,7 +206,10 @@ fn account(app: &App) -> Element<'_, Message> {
         name
     };
     let button = text_button(ui, short)
-        .icon(Icon::User)
+        .icon(match current {
+            Some(DefaultAccount::Profile { kind, .. }) => kind_icon(*kind),
+            _ => Icon::User,
+        })
         .small()
         .ghost()
         .on_press(Message::AccountMenu(!app.account_menu));
@@ -203,12 +226,22 @@ fn account(app: &App) -> Element<'_, Message> {
             .accounts
             .iter()
             .map(|(name, kind)| {
-                let shape = if Some(name) == current {
-                    Icon::Check
-                } else {
-                    Icon::User
-                };
-                item(sanitize(name), shape, Message::Account(name.clone(), *kind))
+                let chosen = matches!(
+                    current,
+                    Some(DefaultAccount::Profile { kind: k, username }) if k == kind && username == name
+                );
+                let words = column![
+                    clamp(ui, sanitize(name), 1),
+                    ui.small(kind_word(*kind)).color(ui.c.text_quiet)
+                ]
+                .width(Fill);
+                let mark = chosen.then(|| icon(Icon::Check, 16.0, ui.c.accent_text));
+                let content = row![icon(kind_icon(*kind), 18.0, ui.c.text_muted), words, mark]
+                    .spacing(10)
+                    .align_y(Center);
+                let content = container(content).padding([6, 12]);
+                let press = Message::Account(name.clone(), *kind);
+                surface(ui, content, None, ui.size.radius_small(), Some(press)).into()
             })
             .collect();
         if !items.is_empty() {
@@ -225,13 +258,54 @@ fn account(app: &App) -> Element<'_, Message> {
             Icon::Shirt,
             go(Section::Skins),
         ));
-        let height = (items.len() as f32 * 34.0 + 12.0).min(360.0);
+        let accounts = app.accounts.len() as f32 * 54.0;
+        let height = (accounts + 3.0 * 34.0 + 12.0).min(420.0);
         let list = scroll(ui, column(items).padding(6));
         panel(ui, 240.0, height, list.into())
     });
     popup(button, menu, Place::End, Message::AccountMenu(false))
         .stays()
         .into()
+}
+
+/// The server that runs, or how many do: a click goes there.
+fn hosted(app: &App) -> Option<Element<'_, Message>> {
+    let ui = &app.env.ui;
+    let (label, go) = match &app.hosted[..] {
+        [] => return None,
+        [server] => (sanitize(&server.name), to_server(&server.name)),
+        servers => (
+            strings::servers_running(servers.len()),
+            Message::Go(Route::Section(Section::Servers)),
+        ),
+    };
+    // In a small window the account needs the room
+    let words = (ui.window.width >= 1100.0).then(|| {
+        let words = clamp(ui, label.clone(), 1).tight();
+        container(words).max_width(160)
+    });
+    let content = row![icon(Icon::Server, 18.0, ui.c.success.text), words]
+        .spacing(8)
+        .align_y(Center);
+    let (hover, radius) = (ui.c.hover, ui.size.radius_small());
+    let button = button(container(content).center_y(30).padding([0, 7]))
+        .padding(0)
+        .on_press(go)
+        .style(move |_, status| button::Style {
+            background: matches!(status, button::Status::Hovered | button::Status::Pressed)
+                .then(|| hover.into()),
+            border: rounded(radius),
+            ..button::Style::default()
+        });
+    let hint = strings::server_runs(&label);
+    Some(tip(ui, button, hint, tooltip::Position::Left))
+}
+
+fn to_server(name: &str) -> Message {
+    Message::Go(Route::Server {
+        name: name.to_string(),
+        tab: ServerTab::Console,
+    })
 }
 
 /// How much runs, and the list of it.
@@ -242,7 +316,7 @@ fn running(app: &App) -> Element<'_, Message> {
         !matches!(game.state, super::games::State::Preparing(_))
     });
     let games: Vec<_> = games.collect();
-    let count = app.env.tasks.active() + games.len();
+    let count = app.env.tasks.active() + games.len() + app.hosted.len();
     let failed = app
         .env
         .tasks
@@ -253,7 +327,17 @@ fn running(app: &App) -> Element<'_, Message> {
     } else {
         ui.c.text_muted
     };
-    let words = (count > 0).then(|| ui.small(strings::running(count)).line_height(TIGHT));
+    // In a small window next to the server there is only room for the number
+    let words = (count > 0).then(|| {
+        let words = if ui.window.width < 1100.0 {
+            count.to_string()
+        } else {
+            strings::running(count)
+        };
+        ui.small(words)
+            .line_height(TIGHT)
+            .wrapping(iced::widget::text::Wrapping::None)
+    });
     let content = row![icon(Icon::Tasks, 18.0, ink), words]
         .spacing(8)
         .align_y(Center);
@@ -317,7 +401,19 @@ fn tray<'a>(app: &'a App, games: &[&'a super::games::Game]) -> Element<'a, Messa
         )
     });
     let tasks = app.env.tasks.entries().map(|entry| task(ui, entry));
-    let mut lines: Vec<Element<'a, Message>> = games.chain(tasks).collect();
+    let servers = app.hosted.iter().map(|server| {
+        let word = match server.state {
+            ServerWord::Starting => strings::state_starting(),
+            ServerWord::Stopping => strings::state_stopping(),
+            _ => strings::state_running(),
+        };
+        let detail = format!("{word} · {}", server.about);
+        let show = to_server(&server.name);
+        let end = link(ui, strings::open_server(), ui.sm(), ui.c.accent_text, show);
+        let (title, ink) = (server.name.as_str(), ui.c.text_muted);
+        line(ui, Icon::Server, title, detail, ink, None, Some(end))
+    });
+    let mut lines: Vec<Element<'a, Message>> = games.chain(servers).chain(tasks).collect();
     if lines.is_empty() {
         lines.push(
             container(
