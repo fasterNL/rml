@@ -37,7 +37,9 @@ Current Chrome versions on Windows lock their cookies to the browser, so import 
 
 #### Entering the key yourself
 
-The key is the value of the `identity` cookie of `https://ely.by`. In the browser, open the developer tools (F12), then **Application** (Chrome) or **Storage** (Firefox), then **Cookies**.
+The key is the value of the `identity` cookie of `https://ely.by`. In the browser, open the developer tools (F12), then **Application** (Chrome) or **Storage** (Firefox), then **Cookies**. A script in the console of the browser is unlikely to help: the site hides its login cookies from scripts.
+
+There is a shorter way in [`rml gui`](gui.md#skins-and-accounts): on the **Network** tab copy a request to ely.by with **Copy as cURL** and paste all of it as the key. `rml` finds the key in it.
 
 ```sh
 rml ely session set --stdin     # asks for the key without showing it, then saves it

@@ -414,7 +414,7 @@ pub mod testing {
 /// For the tests of the pages of accounts, skins, logs, cleaning and first run.
 #[cfg(test)]
 pub mod testing_rest {
-    pub use super::accounts::{Entry, Loaded as AccountsLoaded};
+    pub use super::accounts::{Entry, Loaded as AccountsLoaded, Message as AccountsMessage};
     pub use super::clean::{Item as CleanItem, Plan};
     pub use super::logs::{Cause, Tab as LogsTab, Verdict};
     pub use super::skins::Detail as SkinDetail;

@@ -1856,6 +1856,12 @@ pub mod accounts {
         forget,
         key,
         key_help,
+        key_step_open,
+        key_step_tools,
+        key_step_copy,
+        key_step_paste,
+        key_secret,
+        open_site,
         save,
         browser_title,
         browser_text,
@@ -1882,6 +1888,10 @@ pub mod accounts {
         patched,
         not_used,
         delete_offline_text,
+    }
+
+    pub fn browser_failed(error: String) -> String {
+        lang::fill("accounts.browser_failed", &[("error", &error)])
     }
     pub fn forget_site(name: &str) -> String {
         lang::fill("accounts.forget_site", &[("name", &name)])

@@ -327,7 +327,17 @@ fn running(app: &App) -> Element<'_, Message> {
     } else {
         ui.c.text_muted
     };
-    let words = (count > 0).then(|| ui.small(strings::running(count)).line_height(TIGHT));
+    // In a small window next to the server there is only room for the number
+    let words = (count > 0).then(|| {
+        let words = if ui.window.width < 1100.0 {
+            count.to_string()
+        } else {
+            strings::running(count)
+        };
+        ui.small(words)
+            .line_height(TIGHT)
+            .wrapping(iced::widget::text::Wrapping::None)
+    });
     let content = row![icon(Icon::Tasks, 18.0, ink), words]
         .spacing(8)
         .align_y(Center);
