@@ -32,7 +32,6 @@ pub struct CreateArgs {
     #[arg(
         long,
         value_name = "BUILD",
-        requires = "core",
         conflicts_with = "jar",
         help = "A build of the core (default: the newest stable one)"
     )]
@@ -78,6 +77,14 @@ pub async fn handle(mut args: CreateArgs) {
         }
         (core, None) => core.unwrap_or_default().into(),
     };
+    // Not a rule of clap: with one, a form could not tell that --version is missing too
+    if args.core_version.is_some() && args.core.is_none() {
+        use clap::{CommandFactory, error::ErrorKind};
+        let text = "--core-version needs a --core";
+        crate::cli::Cli::command()
+            .error(ErrorKind::MissingRequiredArgument, text)
+            .exit();
+    }
     if args.core_version.is_some() && matches!(core, ServerCore::Vanilla | ServerCore::Custom) {
         crate::cli::fail("--core-version needs a --core other than vanilla and custom");
     }
