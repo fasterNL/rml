@@ -65,6 +65,23 @@ pub fn fail(error: impl std::fmt::Display) -> ! {
     eprintln!("error: {error}");
     std::process::exit(1)
 }
+
+pub fn warn_not_encrypted(file: &std::path::Path) {
+    if !matches!(rmlib::core::secret::is_encrypted(file), Ok(false)) {
+        return;
+    }
+    let advice = if cfg!(target_os = "linux") {
+        "; a password store such as GNOME Keyring or KWallet protects it"
+    } else {
+        ""
+    };
+    eprintln!(
+        "{}: {} is not encrypted: anyone who copies it can use the login{advice}",
+        musutils::types::Status::Warn.for_stderr(),
+        text::sanitize(&file.display().to_string())
+    );
+}
+
 #[test]
 fn clap_schema() {
     use clap::CommandFactory;

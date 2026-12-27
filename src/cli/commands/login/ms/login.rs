@@ -52,6 +52,7 @@ pub async fn handler(args: LoginArgs, auth_path: Option<std::path::PathBuf>) {
             crate::cli::fail(format_args!("Microsoft authentication failed: {}", e));
         }
     };
+    super::warn_open_tokens(auth_path.as_deref());
 
     #[cfg(feature = "profiles")]
     if args.save {

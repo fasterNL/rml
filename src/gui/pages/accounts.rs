@@ -94,7 +94,8 @@ fn load(dir: Option<&Path>, instances: Outcome<Instances>) -> Outcome<Loaded> {
         entries: entries.collect(),
         instances: configs.into_iter().map(|(name, _)| name).collect(),
         machine: auth::load_tokens_at(dir).ok().flatten().is_some(),
-        sites: site_accounts_at(dir).map_err(error)?,
+        // One that cannot be read must not hide the game accounts
+        sites: site_accounts_at(dir).unwrap_or_default(),
     })
 }
 
@@ -1390,6 +1391,19 @@ mod tests {
             let shown = format!("{message:?}");
             assert!(!shown.contains("hunter2") && !shown.contains("424242"));
         }
+    }
+
+    #[test]
+    fn unreadable_site_accounts_do_not_hide_the_others() {
+        let dir = tempfile::tempdir().unwrap();
+        let auth = Some(dir.path());
+        let foreign = r#"{"encrypted":"elsewhere","data":"AAAA"}"#;
+        std::fs::write(dir.path().join("ely-sites.json"), foreign).unwrap();
+        profiles::add_offline_player_at(auth, "Alex").unwrap();
+        let instances = Instances::at(dir.path().join("instances"));
+        let data = load(auth, Ok(instances)).unwrap();
+        assert_eq!(data.entries.len(), 1);
+        assert_eq!(data.sites, SiteAccounts::default());
     }
 
     #[test]

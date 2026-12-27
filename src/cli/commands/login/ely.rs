@@ -191,11 +191,14 @@ pub async fn handler(mut args: ElyArgs) {
             expires_at: None,
         };
         match save_profile_at(args.auth_path.as_deref(), ProfileKind::Ely, &profile) {
-            Ok(path) => eprintln!(
-                "{}: profile saved to {}",
-                Status::Ok.as_auto_colored_str(),
-                path.display()
-            ),
+            Ok(path) => {
+                eprintln!(
+                    "{}: profile saved to {}",
+                    Status::Ok.as_auto_colored_str(),
+                    path.display()
+                );
+                crate::cli::warn_not_encrypted(&path);
+            }
             Err(e) => crate::cli::fail(format_args!("failed to save profile: {}", e)),
         }
     }

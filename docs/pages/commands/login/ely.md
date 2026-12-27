@@ -69,7 +69,7 @@ Store the profile in a custom auth directory:
 rml login ely --ask --save --auth-path ./my-auth
 ```
 
-The profile contains the access token and client token, so treat the file as sensitive.
+The profile contains the access token and client token, and is [encrypted](../profiles.md#encryption). If that is not possible, a warning is printed; treat such a file as sensitive.
 
 ### Authlib Patch
 

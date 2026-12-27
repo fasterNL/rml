@@ -1,5 +1,7 @@
 use clap::Args;
 use musutils::types::Status;
+#[cfg(feature = "profiles")]
+use rmlib::extra::profiles::{self, Profile, ProfileError, ProfileKind, load_profile_at};
 
 use super::confirm::confirm;
 
@@ -22,12 +24,10 @@ pub struct RefreshArgs {
 
 #[cfg(feature = "profiles")]
 async fn renew(name: &str, dir: Option<&std::path::Path>, json: bool) {
-    use rmlib::extra::profiles::{ProfileKind, load_profile_at, refresh_ms_profile_at};
-
     let before = load_profile_at(dir, ProfileKind::Ms, name)
         .unwrap_or_else(|e| crate::cli::fail(e))
         .map(|p| p.access_token);
-    let profile = refresh_ms_profile_at(dir, name)
+    let profile = profiles::refresh_ms_profile_at(dir, name)
         .await
         .unwrap_or_else(|e| crate::cli::fail(format_args!("failed to renew {name:?}: {e}")));
     let renewed = before.is_some_and(|token| token != profile.access_token);
@@ -48,6 +48,30 @@ async fn renew(name: &str, dir: Option<&std::path::Path>, json: bool) {
         Status::Ok.as_auto_colored_str(),
         crate::cli::text::sanitize(&profile.username)
     );
+}
+
+/// One that cannot be decrypted is left out with a warning, so that the others are renewed.
+#[cfg(feature = "profiles")]
+fn profiles_of(
+    uuid: &str,
+    names: Vec<String>,
+    dir: Option<&std::path::Path>,
+) -> impl Iterator<Item = Result<Profile, ProfileError>> {
+    names.into_iter().filter_map(move |name| {
+        match load_profile_at(dir, ProfileKind::Ms, &name).transpose()? {
+            Ok(p) if p.uuid.as_deref() == Some(uuid) && p.username == name => Some(Ok(p)),
+            Ok(_) => None,
+            Err(e @ ProfileError::Unreadable(_)) => {
+                eprintln!(
+                    "{}: failed to renew {name:?}: {}",
+                    Status::Warn.for_stderr(),
+                    crate::cli::text::sanitize(&e.to_string())
+                );
+                None
+            }
+            Err(e) => Some(Err(e)),
+        }
+    })
 }
 
 pub async fn handler(args: RefreshArgs, auth_path: Option<std::path::PathBuf>) {
@@ -75,7 +99,6 @@ pub async fn handler(args: RefreshArgs, auth_path: Option<std::path::PathBuf>) {
 
     #[cfg(feature = "profiles")]
     {
-        use rmlib::extra::profiles::{self, ProfileKind};
         let dir = auth_path.as_deref();
         let names = profiles::list_profiles_at(dir, ProfileKind::Ms)
             .unwrap_or_else(|e| crate::cli::fail(e));
@@ -84,18 +107,13 @@ pub async fn handler(args: RefreshArgs, auth_path: Option<std::path::PathBuf>) {
                 .await
                 .unwrap_or_else(|e| crate::cli::fail(e));
             if fresh.has_license {
-                for name in names {
-                    if let Some(mut p) = profiles::load_profile_at(dir, ProfileKind::Ms, &name)
-                        .unwrap_or_else(|e| crate::cli::fail(e))
-                        && p.uuid.as_deref() == Some(&fresh.uuid)
-                        && p.username == name
-                    {
-                        p.access_token = fresh.access_token.clone();
-                        p.xuid = Some(fresh.xuid.clone());
-                        p.has_license = Some(true);
-                        profiles::save_profile_at(dir, ProfileKind::Ms, &p)
-                            .unwrap_or_else(|e| crate::cli::fail(e));
-                    }
+                for found in profiles_of(&fresh.uuid, names, dir) {
+                    let mut p = found.unwrap_or_else(|e| crate::cli::fail(e));
+                    p.access_token = fresh.access_token.clone();
+                    p.xuid = Some(fresh.xuid.clone());
+                    p.has_license = Some(true);
+                    profiles::save_profile_at(dir, ProfileKind::Ms, &p)
+                        .unwrap_or_else(|e| crate::cli::fail(e));
                 }
             }
         }
@@ -134,4 +152,42 @@ pub async fn handler(args: RefreshArgs, auth_path: Option<std::path::PathBuf>) {
         tokens.refresh_token
     );
     println!("{line}");
+}
+
+#[cfg(all(test, feature = "profiles"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_profile_that_cannot_be_decrypted_does_not_stop_the_others() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("profiles/ms");
+        std::fs::create_dir_all(&dir).unwrap();
+        let foreign = r#"{"encrypted":"elsewhere","data":"AAAA"}"#;
+        for (name, text) in [
+            ("Foreign", foreign),
+            (
+                "Musek",
+                r#"{"username":"Musek","access_token":"t","uuid":"1"}"#,
+            ),
+            (
+                "Other",
+                r#"{"username":"Other","access_token":"t","uuid":"2"}"#,
+            ),
+        ] {
+            std::fs::write(dir.join(format!("{name}.json")), text).unwrap();
+        }
+        let found = || {
+            let names = profiles::list_profiles_at(Some(root.path()), ProfileKind::Ms).unwrap();
+            profiles_of("1", names, Some(root.path()))
+                .map(|p| p.map(|p| p.username))
+                .collect::<Result<Vec<_>, _>>()
+        };
+        assert_eq!(found().unwrap(), ["Musek"]);
+        let kept = std::fs::read_to_string(dir.join("Foreign.json")).unwrap();
+        assert_eq!(kept, foreign);
+
+        std::fs::write(dir.join("Damaged.json"), "not json").unwrap();
+        assert!(matches!(found(), Err(ProfileError::Json(_))));
+    }
 }

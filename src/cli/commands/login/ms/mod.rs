@@ -4,9 +4,16 @@ pub mod login;
 pub mod logout;
 pub mod refresh;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use clap::{Args, Subcommand};
+
+/// A profile saved along with `ms.json` is not encrypted for the same reason.
+fn warn_open_tokens(auth_path: Option<&Path>) {
+    if let Ok(file) = rmlib::core::auth::tokens_file_at(auth_path) {
+        crate::cli::warn_not_encrypted(&file);
+    }
+}
 
 #[derive(Args, Debug)]
 pub struct MsArgs {

@@ -13,8 +13,8 @@ use super::{RunArgs, file_arg, warn_missing_libraries};
 
 #[cfg(feature = "profiles")]
 use rmlib::extra::profiles::{
-    Account, DEFAULT_USERNAME, InstanceConfig, ProfileKind, default_account_at, find_profile,
-    instance_default_path, load_instance, save_instance,
+    Account, AccountWarning, DEFAULT_USERNAME, InstanceConfig, ProfileError, ProfileKind,
+    default_account_at, find_profile, instance_default_path, load_instance, save_instance,
 };
 
 #[allow(dead_code)]
@@ -296,7 +296,17 @@ async fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
             kind,
             &lookup_username,
             true,
-            |warning| eprintln!("{}: {warning}", Status::Warn.as_colored_str()),
+            |warning| match warning {
+                AccountWarning::LoadFailed {
+                    error: ProfileError::Unreadable(why),
+                    ..
+                } => crate::cli::fail(super::unreadable(&why, kind)),
+                _ => eprintln!(
+                    "{}: {}",
+                    Status::Warn.as_colored_str(),
+                    crate::cli::text::sanitize(&warning.to_string())
+                ),
+            },
         )
         .await
     } else {
