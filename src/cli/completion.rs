@@ -311,6 +311,18 @@ pub fn world_names(current: &OsStr) -> Vec<CompletionCandidate> {
         .unwrap_or_default()
 }
 
+/// The worlds of the instance of a typed `--from-instance`.
+#[cfg(feature = "server")]
+pub fn from_instance_worlds(current: &OsStr) -> Vec<CompletionCandidate> {
+    typed_value(&typed_words(), "--from-instance")
+        .and_then(|name| typed_instances()?.get(&name).ok())
+        .map(|instance| {
+            let worlds = rmlib::extra::resman::worlds::Worlds::of(&instance);
+            world_names_in(&worlds, current)
+        })
+        .unwrap_or_default()
+}
+
 #[cfg(feature = "resman-worlds")]
 pub fn backup_ids(current: &OsStr) -> Vec<CompletionCandidate> {
     let words = typed_words();

@@ -65,6 +65,22 @@ pub struct EditArgs {
     )]
     pub loads: Option<super::Loads>,
 
+    #[arg(
+        long,
+        value_name = "HOURS|off",
+        value_parser = parse_every,
+        help = "Back up the world of the running server every so many hours, 1 to 720; off ends it"
+    )]
+    pub backup_every: Option<Every>,
+
+    #[arg(
+        long,
+        value_name = "N",
+        value_parser = clap::value_parser!(u32).range(1..),
+        help = "How many of these scheduled backups to keep (default 5)"
+    )]
+    pub backup_every_keep: Option<u32>,
+
     #[command(flatten)]
     pub settings: super::settings::SettingsArgs,
 
@@ -84,14 +100,30 @@ pub struct EditArgs {
     pub set_stdin: Option<String>,
 }
 
+/// `--backup-every`: hours, or `None` for off.
+#[derive(Clone, Copy, Debug)]
+pub struct Every(Option<u32>);
+
+fn parse_every(text: &str) -> Result<Every, String> {
+    match text {
+        "off" => Ok(Every(None)),
+        text => match text.parse() {
+            Ok(hours @ 1..=720) => Ok(Every(Some(hours))),
+            _ => Err("expected hours from 1 to 720, or off".into()),
+        },
+    }
+}
+
 /// What `--unset` takes besides the properties.
-const SETTINGS: [&str; 6] = [
+const SETTINGS: [&str; 8] = [
     "icon",
     "ram",
     "java",
     "jvm-args",
     "auto-restart",
     "backup-before-start",
+    "backup-every",
+    "backup-every-keep",
 ];
 
 pub async fn handle(mut args: EditArgs) {
@@ -146,12 +178,20 @@ pub async fn handle(mut args: EditArgs) {
                 "jvm-args" => server.config.jvm_args = None,
                 "auto-restart" => server.config.auto_restart = false,
                 "backup-before-start" => server.config.backup_before_start = None,
+                "backup-every" => server.config.backup_every_hours = None,
+                "backup-every-keep" => server.config.backup_every_keep = None,
                 key => {
                     properties.remove(key);
                 }
             }
         }
         // Modes are written as the new version reads them
+        if let Some(Every(hours)) = args.backup_every {
+            server.config.backup_every_hours = hours;
+        }
+        if args.backup_every_keep.is_some() {
+            server.config.backup_every_keep = args.backup_every_keep;
+        }
         let current = server.config.version_id.clone();
         if let Some(version) = &args.version_id {
             server.config.version_id.clone_from(version);
@@ -240,8 +280,20 @@ pub async fn handle(mut args: EditArgs) {
     }
     println!("{}: saved '{}'", Status::Ok.as_colored_str(), server.name);
     super::warn_if_open(&server);
-    // What the jar loads is nothing a running server has to take up
-    let waits = args.loads.is_none()
+    let scheduled = args.backup_every.is_some() || args.backup_every_keep.is_some();
+    if scheduled
+        && server.config.backup_every_hours.is_some()
+        && servers
+            .core(&server.name)
+            .is_ok_and(|c| c.core == ServerCore::Folia)
+    {
+        super::warn("Folia cannot be backed up while it runs: the scheduled backups are skipped");
+    }
+    // What the jar loads and the schedule of backups are nothing a running server
+    // has to take up with a restart
+    let waits = (args.loads.is_none()
+        && !scheduled
+        && !args.unset.iter().any(|k| k.starts_with("backup-every")))
         || !matches!(
             servers.pending_restart(&server.name),
             Ok(PendingRestart::Changes { properties, settings })

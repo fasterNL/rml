@@ -5,6 +5,13 @@
 
 #[cfg(feature = "profiles")]
 pub mod accounts;
+#[cfg(all(
+    feature = "resman-mods",
+    feature = "resman-resourcepacks",
+    feature = "resman-shaders",
+    feature = "resman-worlds"
+))]
+pub mod adding;
 pub mod command;
 pub mod config;
 #[cfg(feature = "instances")]
@@ -18,11 +25,13 @@ pub mod images;
 pub mod input;
 pub mod library;
 pub mod logs;
+pub mod menu_entry;
 #[cfg(feature = "modrinth")]
 pub mod modrinth;
 pub mod process;
 #[cfg(unix)]
 pub mod pty;
+pub mod release;
 pub mod setup;
 #[cfg(any(feature = "tui", feature = "gui"))]
 pub mod suggest;

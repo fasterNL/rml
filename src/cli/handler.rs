@@ -138,6 +138,8 @@ pub async fn handle_cli() -> bool {
             Commands::Instance { command } => commands::instance::handle(command).await,
             #[cfg(feature = "server")]
             Commands::Server { command } => commands::server::handle(command).await,
+            Commands::UpdateCheck { json } => commands::update_check::handle(json).await,
+            Commands::MenuEntry { remove } => commands::menu_entry::handle(remove),
             #[cfg(feature = "tui")]
             Commands::Tui(args) => crate::tui::run(args).await,
             #[cfg(feature = "gui")]
@@ -182,6 +184,13 @@ pub async fn handle_cli() -> bool {
                 feature = "resman-plugins"
             ))]
             Commands::Resman(r) => match r.subcommand {
+                #[cfg(all(
+                    feature = "resman-mods",
+                    feature = "resman-resourcepacks",
+                    feature = "resman-shaders",
+                    feature = "resman-worlds"
+                ))]
+                ResmanCommands::Add(a) => commands::resman::detected::handle(a),
                 #[cfg(feature = "resman-mods")]
                 ResmanCommands::Mods(m) => match m.subcommand {
                     ModsCommands::Add(a) => commands::resman::mods::add(a),

@@ -11,9 +11,11 @@ pub mod install;
 mod launch;
 pub mod list;
 pub mod players;
+pub mod relocate;
 pub(crate) mod settings;
 pub mod start;
 pub mod stop;
+pub mod world;
 
 use std::path::PathBuf;
 
@@ -63,6 +65,15 @@ pub enum ServerCommands {
         #[command(subcommand)]
         command: datapack::DatapackCommands,
     },
+    /// The world of a server
+    World {
+        #[command(subcommand)]
+        command: world::WorldCommands,
+    },
+    /// Give a stopped server another name
+    Rename(relocate::RelocateArgs),
+    /// Copy a stopped server, with a port of its own
+    Clone(relocate::RelocateArgs),
     /// Change the settings of a server
     Edit(edit::EditArgs),
     /// Delete a server with its worlds
@@ -234,6 +245,9 @@ pub async fn handle(command: ServerCommands) {
         ServerCommands::Backups(args) => backup::list(args),
         ServerCommands::Restore(args) => backup::restore(args),
         ServerCommands::Datapack { command } => datapack::handle(command).await,
+        ServerCommands::World { command } => world::handle(command).await,
+        ServerCommands::Rename(args) => relocate::rename(args),
+        ServerCommands::Clone(args) => relocate::copy(args),
         ServerCommands::Edit(args) => edit::handle(args).await,
         ServerCommands::Delete(args) => delete::handle(args),
         // It writes to the log of the server: nobody reads its output

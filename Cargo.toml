@@ -29,7 +29,7 @@ tui = ["instances", "modrinth", "resman-mods", "dep:ratatui", "dep:ratatui-image
 gui = ["instances", "ely", "modrinth", "resman-mods", "resman-resourcepacks", "resman-shaders", "resman-worlds", "resman-screenshots", "resman-servers", "resman-plugins", "server", "dep:iced", "dep:iced_runtime", "dep:rml-raster", "dep:sys-locale", "dep:image", "dep:reqwest", "dep:rfd", "dep:windows-sys"]
 
 [dependencies]
-musutils = { path = "../musutils", features = ["vec", "types", "color"] }
+musutils = { path = "../musutils", features = ["vec", "types", "color", "http"] }
 rmlib = { path = "../rmlib", default-features = false, features = ["core", "clap"] }
 clap = { version = "4.6", features = ["derive"] }
 clap_complete = { version = "4.6", features = ["unstable-dynamic"] }

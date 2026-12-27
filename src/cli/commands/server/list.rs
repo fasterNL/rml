@@ -192,6 +192,13 @@ fn describe(servers: &Servers, server: &Server, status: &ServerStatus, public: O
             SocketAddr::new(*ip, status.port)
         );
     }
+    if let Some(hours) = server.config.backup_every_hours {
+        let keep = match server.config.backup_every_keep {
+            Some(keep) => format!(", keeping {keep}"),
+            None => ", keeping 5".into(),
+        };
+        println!("  backups: every {hours} h while it runs{keep}");
+    }
     if let Ok(Some(icon)) = servers.icon(&server.name) {
         println!("  icon: {}", super::shown(&icon));
     }

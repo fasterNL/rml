@@ -1,5 +1,6 @@
 pub mod backup;
 pub mod backups;
+pub mod import;
 pub mod list;
 pub mod restore;
 
@@ -48,6 +49,8 @@ pub enum WorldCommands {
     Restore(restore::RestoreArgs),
     /// List the backups
     Backups(backups::BackupsArgs),
+    /// Copy a world from a folder or a zip file into the worlds
+    Import(import::ImportArgs),
 }
 
 pub fn handle(command: WorldCommands) {
@@ -56,6 +59,7 @@ pub fn handle(command: WorldCommands) {
         WorldCommands::Backup(args) => backup::handle(args),
         WorldCommands::Restore(args) => restore::handle(args),
         WorldCommands::Backups(args) => backups::handle(args),
+        WorldCommands::Import(args) => import::handle(args),
     }
 }
 

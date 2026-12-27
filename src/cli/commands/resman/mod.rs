@@ -5,6 +5,13 @@
     feature = "resman-plugins"
 ))]
 pub mod add;
+#[cfg(all(
+    feature = "resman-mods",
+    feature = "resman-resourcepacks",
+    feature = "resman-shaders",
+    feature = "resman-worlds"
+))]
+pub mod detected;
 #[cfg(any(feature = "resman-mods", feature = "resman-resourcepacks"))]
 pub mod manage;
 #[cfg(feature = "resman-mods")]
@@ -47,6 +54,14 @@ pub struct ResmanArgs {
 
 #[derive(Subcommand, Debug, Clone)]
 pub enum ResmanCommands {
+    #[cfg(all(
+        feature = "resman-mods",
+        feature = "resman-resourcepacks",
+        feature = "resman-shaders",
+        feature = "resman-worlds"
+    ))]
+    /// Add files to where they belong, told by what is in them
+    Add(detected::DetectedArgs),
     #[cfg(feature = "resman-mods")]
     /// Manage installed mods
     Mods(mods::ModsArgs),
