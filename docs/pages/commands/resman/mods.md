@@ -118,7 +118,7 @@ rml resman mods list --game-path ./game --priority modrinth --fallback-fields ic
 
 `--priority` controls where mod metadata comes from:
 
-- `local` — read the JAR manifest (`META-INF/neoforge.mods.toml` / `fabric.mod.json` / `quilt.mod.json`).
+- `local` — read the JAR manifest (`META-INF/neoforge.mods.toml` / `META-INF/mods.toml` / `fabric.mod.json` / `quilt.mod.json` / `mcmod.info`).
 - `modrinth` — look the JAR up by SHA-1 in the Modrinth API (requires the `modrinth` feature).
 
 Sources are tried in order; the first that resolves a mod wins. **With `modrinth,local`, empty fields from Modrinth are filled from the local JAR.** With `--priority modrinth` alone, nothing is filled from the local JAR and, if Modrinth has no match, the local JAR is not consulted.

@@ -19,6 +19,7 @@ rml instance create <NAME> --version <VERSION> [OPTIONS]
 | `--fabric [LOADER]` | Use Fabric. Without a value, the latest loader at the first launch. |
 | `--quilt [LOADER]` | Use Quilt, which also runs most Fabric mods. Without a value, the latest loader that is not a beta at the first launch. |
 | `--neoforge [VERSION]` | Use NeoForge. Without a value, the latest release at the first launch. |
+| `--forge [VERSION]` | Use Forge, for Minecraft 1.6 and newer. Without a value, the latest release at the first launch. |
 | `-r, --ram <RAM>` | Memory for the JVM. Default `4G`. |
 | `--java <RUNTIME_OR_PATH>` | Java to use instead of the one matching the version. |
 | `-p, --profile <NAME>` | Play with a saved account profile (conflicts with `-u`). |
@@ -52,7 +53,7 @@ rml instance show <NAME> [-j]
 rml instance edit <NAME> [OPTIONS]
 ```
 
-Takes the options of `create` (`--version` is optional) and `--unset <FIELD,...>`, where a field is one of `ram`, `java`, `profile`, `username`, `ely`, `jvm-args`, `game-args`, `loader`, `backup-worlds`, `wrapper`, `env`, `window`, `betafix`, `spawn-path`, `versions`, `assets`, `libs`, `auth-path`, `icon`. `--env` adds to the stored variables, and `--wrapper ""` removes the wrapper. An instance has one mod loader: a new one takes the place of the other. Changing the version of a NeoForge instance selects the latest NeoForge for the new version.
+Takes the options of `create` (`--version` is optional) and `--unset <FIELD,...>`, where a field is one of `ram`, `java`, `profile`, `username`, `ely`, `jvm-args`, `game-args`, `loader`, `backup-worlds`, `wrapper`, `env`, `window`, `betafix`, `spawn-path`, `versions`, `assets`, `libs`, `auth-path`, `icon`. `--env` adds to the stored variables, and `--wrapper ""` removes the wrapper. An instance has one mod loader: a new one takes the place of the other. Changing the version of a NeoForge or Forge instance selects the latest NeoForge or Forge for the new version.
 
 ## icon
 
@@ -99,7 +100,7 @@ rml instance install fabulously-optimized
 rml instance install fabulously-optimized --version 14.2.0
 ```
 
-Without `--version` the newest release is taken; `--channel beta` and `--channel alpha` also take less stable versions. If several versions share the number given with `--version`, for example one for each loader, `rml` lists them: name one by its id. The instance gets the pack's Minecraft version and loader, its mods, then `overrides` and `client-overrides`. The name defaults to the pack name. A pack that needs Forge is refused before anything is downloaded, and a failed installation leaves no instance behind. An `rml.json` inside the pack is ignored.
+Without `--version` the newest release is taken; `--channel beta` and `--channel alpha` also take less stable versions. If several versions share the number given with `--version`, for example one for each loader, `rml` lists them: name one by its id. The instance gets the pack's Minecraft version and loader, its mods, then `overrides` and `client-overrides`. The name defaults to the pack name. A pack for a loader that `rml` does not have is refused before anything is downloaded, and a failed installation leaves no instance behind. An `rml.json` inside the pack is ignored.
 
 A modpack can contain any mod: install packs only from sources you trust.
 
