@@ -25,6 +25,7 @@ use crate::gui::widgets::menu::{Item, menu};
 use crate::gui::widgets::popup::{Place, popup};
 use crate::gui::widgets::tiles::tiles;
 use crate::gui::widgets::{Element, picture, slot};
+use crate::shared::curseforge::Site;
 use crate::shared::images::Source;
 use crate::shared::library::{self, LibraryRow, TargetKind};
 use crate::shared::text::{clean, sanitize};
@@ -771,6 +772,7 @@ impl Home {
                             let mark = slot(ui, 36.0, picture(icon, 36.0));
                             let kind = badge(ui, None, None, strings::modpack());
                             let go = Message::Go(Route::Project {
+                                site: Site::Modrinth,
                                 id: project.id.clone(),
                                 into: None,
                                 install: false,
@@ -782,6 +784,7 @@ impl Home {
                     ),
                 };
                 let find = Message::Go(Route::Find {
+                    site: Site::Modrinth,
                     into: None,
                     kind: rmlib::extra::modrinth::ProjectType::Modpack,
                 });

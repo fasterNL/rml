@@ -216,10 +216,10 @@
     "accounts_folder": "Accounts folder",
     "note_installed": "The version is installed. Ready to play right after.",
     "note_downloads": "The game files download on the first launch.",
-    "import_from": "From a Modrinth modpack or from Prism Launcher and MultiMC",
+    "import_from": "From a modpack of Modrinth or CurseForge, or from Prism Launcher and MultiMC",
     "import_path": "File or instance folder",
     "import_example": "~/.local/share/PrismLauncher/instances/…",
-    "import_help": "A .mrpack, an instance folder or an exported zip. It can also be dropped on the window.",
+    "import_help": "A .mrpack, a .zip of CurseForge, an instance folder or an exported zip. It can also be dropped on the window.",
     "import_read": "Read folder or file",
     "import_no_path": "Enter the path of an instance folder, zip or .mrpack.",
     "reading": "Reading…",
@@ -791,7 +791,7 @@
     "copy_json": "Copy as JSON",
     "copy_command": "Copy as a command",
     "copied": "Copied",
-    "import_pack": "Import a .mrpack file",
+    "import_pack": "Import a .mrpack or .zip file",
     "previous": "Previous",
     "next": "Next",
     "nothing": "Nothing matches",
@@ -853,6 +853,10 @@
     "sorts_follows": "Follows",
     "sorts_newest": "Newest",
     "sorts_updated": "Updated",
+    "sorts_popularity": "Popularity",
+    "sorts_rating": "Rating",
+    "sorts_name": "Name",
+    "sorts_author": "Author",
     "sides_any": "Any",
     "sides_required": "Required",
     "sides_optional": "Optional",
@@ -880,6 +884,57 @@
     "made_instance": "Made the instance {name}",
     "cannot_go": "a {kind} cannot go there",
     "files_row": "Files"
+  },
+  "curseforge": {
+    "search": "Search CurseForge",
+    "no_answer": "CurseForge did not answer",
+    "no_key": "CurseForge needs an API key",
+    "no_key_text": "Get a key at console.curseforge.com, set the variable CURSEFORGE_API_KEY to it and start the launcher again. Everything else works without it.",
+    "get_key": "Open console.curseforge.com",
+    "by_name": "Install by name",
+    "by_name_label": "A slug or a project ID",
+    "by_name_help": "Several mods with spaces between them are installed into an instance at once, with what they need. It gets a snapshot first.",
+    "several_where": "Choose an instance to install several mods into.",
+    "loader_note": "CurseForge asks for the loader only together with a game version.",
+    "likes": "Likes",
+    "page": "CurseForge page",
+    "not_there": "Not on CurseForge",
+    "browser_files": {
+      "one": "{count} file is only for a browser",
+      "other": "{count} files are only for a browser"
+    },
+    "browser_help": "That is up to the author. Download the files from their pages, then press Search the downloads.",
+    "open_page": "Open page",
+    "look": "Search the downloads",
+    "looks_into": "Folder: {folder}",
+    "not_downloaded": "Not in {folder} yet",
+    "only_browser": "Only a browser may download {file}",
+    "pack_blocked": "The modpack becomes a new instance once its file is there. The downloaded file can also be dropped on the window.",
+    "pack_newer": "There is a newer version.",
+    "nothing_without": "Without these files there is nothing to install.",
+    "no_site": "CurseForge was not checked: {error}",
+    "installed_without": {
+      "one": "Installed {name} into {into}, without {count} file for a browser",
+      "other": "Installed {name} into {into}, without {count} files for a browser"
+    },
+    "installed_rest": "{name} is still missing: only a browser may download it. The rest is installed into {into}",
+    "made_unfinished": {
+      "one": "Made the instance {name}. {count} file is still missing: finish it on its page",
+      "other": "Made the instance {name}. {count} files are still missing: finish it on its page"
+    },
+    "unfinished": "Unfinished",
+    "finish": "Finish",
+    "lacks": {
+      "one": "{count} file of the modpack is missing",
+      "other": "{count} files of the modpack are missing"
+    },
+    "lacks_text": "Only a browser may download what is missing. The launcher shows the pages and finds the files among the downloads.",
+    "played_unfinished": {
+      "one": "{name} starts without {count} file of its modpack",
+      "other": "{name} starts without {count} files of its modpack"
+    },
+    "key_for_rest": "The missing files need an API key of CurseForge.",
+    "kind_pack": "CurseForge modpack"
   },
   "versions": {
     "find": "Find a version",
@@ -1898,6 +1953,7 @@
     "env": "Env",
     "window": "Window",
     "problem": "Problem",
+    "unfinished": "Unfinished",
     "runs_in": "Runs in",
     "versions": "Versions",
     "assets": "Assets",
@@ -1941,6 +1997,10 @@
     "on_off": "{on} on, {off} off",
     "and_more": "{names} and {more} more",
     "crashes_value": "{count}, last {last}",
+    "unfinished_value": {
+      "one": "{count} file is missing; download it in a browser and repair the modpack",
+      "other": "{count} files are missing; download them in a browser and repair the modpack"
+    },
     "backups_value": "worlds before launch, {keep} kept",
     "world_saved": {
       "one": "{count} backup, saved {time}",

@@ -7,6 +7,7 @@ mod accounts;
 mod appearance;
 mod clean;
 mod commands;
+mod curseforge;
 mod game;
 mod home;
 mod hosting;
@@ -90,6 +91,21 @@ impl Message {
 }
 
 impl Env {
+    pub fn downloads(&self) -> std::path::PathBuf {
+        // Pages ask while they draw, and on Linux a file is read for it
+        static USUAL: std::sync::LazyLock<std::path::PathBuf> =
+            std::sync::LazyLock::new(rmlib::extra::curseforge::downloads_dir);
+        match self.sandbox() {
+            Some(dir) => dir.join("Downloads"),
+            None => USUAL.clone(),
+        }
+    }
+
+    /// A folder that is not there would fail the whole plan.
+    fn searched(&self, looked: bool) -> Option<std::path::PathBuf> {
+        looked.then(|| self.downloads()).filter(|dir| dir.is_dir())
+    }
+
     /// In tests: the directory that stands in for everything of the user.
     pub fn sandbox(&self) -> Option<std::path::PathBuf> {
         let root = self.fixed.as_ref()?.root();
@@ -345,10 +361,11 @@ fn is_full(text: &str) -> bool {
 pub mod testing {
     pub use super::appearance::Message as AppearanceMessage;
     pub use super::commands::Message as CommandsMessage;
+    pub use super::curseforge::no_key;
     pub use super::hosting::testing::*;
     pub use super::instance::testing::*;
     pub use super::library::{Library, Message as LibraryMessage};
-    pub use super::modrinth::Modrinth;
+    pub use super::modrinth::{Message as FindMessage, Modrinth};
     pub use super::project::{Message as ProjectMessage, ProjectPage, Tab as ProjectTab};
     pub use super::target::Target;
     pub use super::versions::{Message as VersionsMessage, Tab as VersionsTab, Versions};
@@ -403,6 +420,10 @@ pub mod testing {
         /// What the import page would make and did make.
         pub fn import(&self) -> (String, Option<String>) {
             self.instance_import.state()
+        }
+
+        pub fn import_waits(&self) -> Vec<String> {
+            self.instance_import.waits()
         }
 
         pub fn instance(&mut self) -> &mut InstancePage {

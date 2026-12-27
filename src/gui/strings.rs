@@ -744,6 +744,7 @@ pub mod shared {
         env,
         window,
         problem,
+        unfinished,
         runs_in,
         versions,
         assets,
@@ -812,6 +813,7 @@ pub mod shared {
             "Env" => env(),
             "Window" => window(),
             "Problem" => problem(),
+            "Unfinished" => unfinished(),
             "Runs in" => runs_in(),
             "Versions" => versions(),
             "Assets" => assets(),
@@ -848,6 +850,7 @@ pub mod shared {
             ("Mods", _) => on_off(value).map_or(value.into(), Cow::Owned),
             ("Worlds", _) => and_more(value).map_or(value.into(), Cow::Owned),
             ("Crashes", _) => crashed(value).map_or(value.into(), Cow::Owned),
+            ("Unfinished", _) => waits(value).map_or(value.into(), Cow::Owned),
             ("Backups", _) => kept(value).map_or(value.into(), Cow::Owned),
             _ => value.into(),
         }
@@ -909,6 +912,11 @@ pub mod shared {
         let (count, last) = value.split_once(", last ")?;
         let with: [(&str, &dyn Display); 2] = [("count", &count), ("last", &last)];
         Some(lang::fill("shared.crashes_value", &with))
+    }
+    fn waits(value: &str) -> Option<String> {
+        let (count, _) = value.split_once(" for a browser;")?;
+        let count = count.parse().ok()?;
+        Some(lang::count("shared.unfinished_value", count, &[]))
     }
     fn kept(value: &str) -> Option<String> {
         let keep = value.strip_prefix("worlds before launch, ")?;
@@ -1560,6 +1568,10 @@ pub mod catalog {
         sorts_follows,
         sorts_newest,
         sorts_updated,
+        sorts_popularity,
+        sorts_rating,
+        sorts_name,
+        sorts_author,
         sides_any,
         sides_required,
         sides_optional,
@@ -1577,14 +1589,18 @@ pub mod catalog {
             types_worlds(),
         ]
     }
-    pub fn sorts() -> [&'static str; 5] {
-        [
-            sorts_relevance(),
-            sorts_downloads(),
-            sorts_follows(),
-            sorts_newest(),
-            sorts_updated(),
-        ]
+    pub fn sort_by(name: &str) -> &'static str {
+        match name {
+            "downloads" => sorts_downloads(),
+            "follows" => sorts_follows(),
+            "newest" => sorts_newest(),
+            "updated" => sorts_updated(),
+            "popularity" => sorts_popularity(),
+            "rating" => sorts_rating(),
+            "name" => sorts_name(),
+            "author" => sorts_author(),
+            _ => sorts_relevance(),
+        }
     }
     pub fn sides() -> [&'static str; 3] {
         [sides_any(), sides_required(), sides_optional()]
@@ -1634,6 +1650,82 @@ pub mod catalog {
     }
     pub fn cannot_go(kind: &str) -> String {
         lang::fill("catalog.cannot_go", &[("kind", &kind)])
+    }
+}
+
+pub mod curseforge {
+    use crate::gui::lang;
+    super::texts! {
+        "curseforge";
+        search,
+        no_answer,
+        no_key,
+        no_key_text,
+        get_key,
+        by_name,
+        by_name_label,
+        by_name_help,
+        several_where,
+        loader_note,
+        likes,
+        page,
+        not_there,
+        browser_help,
+        open_page,
+        look,
+        pack_blocked,
+        pack_newer,
+        nothing_without,
+        unfinished,
+        finish,
+        lacks_text,
+        key_for_rest,
+        kind_pack,
+    }
+    pub fn browser_files(count: usize) -> String {
+        lang::count("curseforge.browser_files", count as u64, &[])
+    }
+    pub fn looks_into(folder: &str) -> String {
+        lang::fill("curseforge.looks_into", &[("folder", &folder)])
+    }
+    pub fn not_downloaded(folder: &str) -> String {
+        lang::fill("curseforge.not_downloaded", &[("folder", &folder)])
+    }
+    pub fn only_browser(file: &str) -> String {
+        lang::fill("curseforge.only_browser", &[("file", &file)])
+    }
+    pub fn no_site(error: &str) -> String {
+        lang::fill("curseforge.no_site", &[("error", &error)])
+    }
+    pub fn installed_without(count: usize, name: &str, into: &str) -> String {
+        lang::count(
+            "curseforge.installed_without",
+            count as u64,
+            &[("name", &name), ("into", &into)],
+        )
+    }
+    pub fn installed_rest(name: &str, into: &str) -> String {
+        lang::fill(
+            "curseforge.installed_rest",
+            &[("name", &name), ("into", &into)],
+        )
+    }
+    pub fn made_unfinished(count: usize, name: &str) -> String {
+        lang::count(
+            "curseforge.made_unfinished",
+            count as u64,
+            &[("name", &name)],
+        )
+    }
+    pub fn lacks(count: usize) -> String {
+        lang::count("curseforge.lacks", count as u64, &[])
+    }
+    pub fn played_unfinished(count: usize, name: &str) -> String {
+        lang::count(
+            "curseforge.played_unfinished",
+            count as u64,
+            &[("name", &name)],
+        )
     }
 }
 

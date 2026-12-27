@@ -18,6 +18,8 @@ pub mod command;
 pub mod config;
 #[cfg(all(feature = "instances", any(feature = "tui", feature = "gui")))]
 pub mod content;
+#[cfg(all(feature = "curseforge", any(feature = "tui", feature = "gui")))]
+pub mod curseforge;
 #[cfg(any(feature = "tui", feature = "gui"))]
 pub mod form;
 #[cfg(all(feature = "server", any(feature = "tui", feature = "gui")))]

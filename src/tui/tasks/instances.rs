@@ -13,7 +13,7 @@ use tokio::sync::mpsc::UnboundedSender;
 use super::super::app::{Outcome, Page, PlanRequest, PlanView, Planned, Reply, SnapshotRow};
 use super::super::text::clean;
 use super::{date, error};
-use crate::cli::commands::curseforge::key;
+use crate::shared::curseforge;
 
 pub fn snapshot(instances: &Instances, name: &str, message: &str) -> Outcome<String> {
     let message = Some(message).filter(|m| !m.is_empty());
@@ -111,19 +111,7 @@ pub async fn plan_upgrade(
     options.kind = kind;
     options.channel = VersionType::Release;
     options.downloads = downloads;
-    // A key that cannot be sent does not stop the upgrade from Modrinth
-    let bad_key = match key::find() {
-        Ok(client) => {
-            options.curseforge = client;
-            None
-        }
-        Err(e) => Some(e),
-    };
-    let mut plan = instances
-        .plan_upgrade(name, &options)
-        .await
-        .map_err(error)?;
-    plan.curseforge_error = plan.curseforge_error.or(bad_key);
+    let plan = curseforge::plan_upgrade(instances, name, options).await?;
     Ok(plan_view(&format!("Upgrade {kind}"), plan))
 }
 

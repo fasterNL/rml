@@ -4,53 +4,7 @@ use rmlib::extra::instances::UpgradeKind;
 
 use super::super::form::Invocation;
 use super::*;
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Site {
-    #[default]
-    Modrinth,
-    CurseForge,
-}
-
-impl Site {
-    pub fn title(self) -> &'static str {
-        match self {
-            Self::Modrinth => "Modrinth",
-            Self::CurseForge => "CurseForge",
-        }
-    }
-
-    pub fn other(self) -> Self {
-        match self {
-            Self::Modrinth => Self::CurseForge,
-            Self::CurseForge => Self::Modrinth,
-        }
-    }
-
-    /// As the search commands name them.
-    pub fn sorts(self) -> &'static [&'static str] {
-        match self {
-            Self::Modrinth => &["relevance", "downloads", "follows", "newest", "updated"],
-            Self::CurseForge => &[
-                "relevance",
-                "popularity",
-                "downloads",
-                "updated",
-                "newest",
-                "rating",
-                "name",
-                "author",
-            ],
-        }
-    }
-
-    pub fn search_command(self) -> &'static str {
-        match self {
-            Self::Modrinth => "modrinth search",
-            Self::CurseForge => "curseforge search",
-        }
-    }
-}
+pub use crate::shared::curseforge::Site;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlanRequest {

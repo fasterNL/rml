@@ -30,6 +30,7 @@ use crate::gui::widgets::input::{self, check, switch};
 use crate::gui::widgets::path::{self, Act};
 use crate::gui::widgets::{Element, picture, slot};
 use crate::shared::content::{self, ContentRow};
+use crate::shared::curseforge::Site;
 use crate::shared::hosting::{content_rows, restart_note, toggle};
 use crate::shared::images::Source;
 use crate::shared::text::{clean, sanitize};
@@ -323,6 +324,7 @@ impl ServerPage {
             .icon(Icon::Search)
             .ghost()
             .on_press(Page::Go(Route::Find {
+                site: Site::Modrinth,
                 into: Some(Destination::Server(self.name.clone())),
                 kind: if dir == "plugins" {
                     ProjectType::Plugin

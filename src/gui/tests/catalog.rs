@@ -11,6 +11,7 @@ use crate::gui::pages::testing::{
     ProjectMessage, ProjectTab, Target, VersionsMessage, VersionsTab,
 };
 use crate::gui::route::{Destination, Route, Section};
+use crate::shared::curseforge::Site;
 
 const WIDE: Size = Size::new(1280.0, 800.0);
 
@@ -131,6 +132,7 @@ async fn catalog_pictures() {
     shoot(&mut bench, "modrinth").await;
 
     let route = Route::Project {
+        site: Site::Modrinth,
         id: "sodium".into(),
         into: None,
         install: false,

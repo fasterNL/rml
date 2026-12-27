@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use rmlib::extra::curseforge::{self as cf, BlockedFile};
 use rmlib::extra::instances::Instances;
 use rmlib::extra::instances::{UpgradeEvent, UpgradePlan};
 use rmlib::extra::modrinth::{InstallParams, Version, VersionType, install, version};
@@ -22,6 +23,23 @@ pub struct PlanFile {
     pub exists: bool,
 }
 
+#[derive(Debug)]
+pub struct Chosen {
+    pub files: Vec<(cf::Project, cf::ProjectFile)>,
+    pub downloads: Option<PathBuf>,
+}
+
+impl Chosen {
+    pub fn new(
+        files: Vec<(&cf::Project, &cf::ProjectFile)>,
+        downloads: Option<PathBuf>,
+    ) -> Arc<Self> {
+        let files = files.into_iter().map(|(p, f)| (p.clone(), f.clone()));
+        let files = files.collect();
+        Arc::new(Self { files, downloads })
+    }
+}
+
 #[derive(Clone, Debug)]
 pub enum Plan {
     /// Mods or plugins of an instance or server, planned by `rmlib`.
@@ -38,9 +56,26 @@ pub enum Plan {
         skipped: Vec<String>,
         /// The file of the installed version that the first one takes the place of.
         old: Option<PathBuf>,
+        blocked: Vec<BlockedFile>,
+        /// Absent if they are of Modrinth.
+        chosen: Option<Arc<Chosen>>,
     },
     /// A modpack as a new instance.
-    Pack { version: String, name: String },
+    Pack {
+        version: String,
+        name: String,
+        blocked: Vec<BlockedFile>,
+        chosen: Option<Arc<Chosen>>,
+    },
+}
+
+impl Plan {
+    pub fn blocked(&self) -> &[BlockedFile] {
+        match self {
+            Self::Mods { plan, .. } => &plan.blocked,
+            Self::Files { blocked, .. } | Self::Pack { blocked, .. } => blocked,
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -59,6 +94,8 @@ pub struct Request {
     pub folder: String,
     /// The file of this project that is in the target.
     pub have: Option<PathBuf>,
+    /// Searched for files that are only for a browser.
+    pub downloads: Option<PathBuf>,
 }
 
 pub fn fits(version: &Version, fit: &Fit) -> bool {
@@ -75,7 +112,7 @@ pub fn newest<'a>(versions: &'a [Version], fit: &Fit) -> Option<&'a Version> {
     release.or_else(|| all.next())
 }
 
-fn file_of(chosen: &Version, dir: &Path) -> Outcome<PlanFile> {
+pub fn file_of(chosen: &Version, dir: &Path) -> Outcome<PlanFile> {
     let file = chosen.primary_file().ok_or(words::no_file())?;
     Ok(PlanFile {
         version: chosen.id.clone(),
@@ -96,6 +133,32 @@ pub fn worlds(dir: &Path) -> Vec<String> {
     all
 }
 
+pub fn folder(kind: &str, game: &Path, world: Option<&String>, saves: &str) -> Outcome<PathBuf> {
+    Ok(match kind {
+        "mod" => game.join("mods"),
+        "resourcepack" => game.join("resourcepacks"),
+        "shader" => game.join("shaderpacks"),
+        "world" => musutils::fs::expand(saves.trim()),
+        "datapack" => {
+            let world = world.cloned();
+            let world = world.or_else(|| worlds(game).into_iter().next());
+            let world = world.ok_or(words::no_world())?;
+            game.join("saves").join(world).join("datapacks")
+        }
+        other => return Err(words::cannot_go(other)),
+    })
+}
+
+/// The installed file, if `new` does not overwrite it.
+pub fn replaced(have: Option<PathBuf>, dir: &Path, new: Option<&str>) -> Option<PathBuf> {
+    // Another name in the same folder would leave both
+    have.filter(|old| {
+        let name = old.file_name().map(|n| n.to_string_lossy());
+        let name = name.as_deref().map(|n| n.trim_end_matches(".disabled"));
+        old.parent() == Some(dir) && name != new
+    })
+}
+
 /// Changes nothing.
 pub async fn make(
     instances: impl FnOnce() -> Outcome<Instances>,
@@ -114,6 +177,8 @@ pub async fn make(
         return Ok(Plan::Pack {
             version: chosen.id.clone(),
             name: clean(&format!("{} {}", request.title, chosen.version_number)),
+            blocked: Vec::new(),
+            chosen: None,
         });
     }
     let target = request.target.ok_or(words::no_target())?;
@@ -162,35 +227,20 @@ pub async fn make(
                 _ => None,
             };
             let dir = match request.kind.as_str() {
-                "mod" => target.dir.join("mods"),
-                "resourcepack" => target.dir.join("resourcepacks"),
-                "shader" => target.dir.join("shaderpacks"),
-                "world" => musutils::fs::expand(request.folder.trim()),
                 "datapack" if server.is_some() => {
                     let servers = Servers::load().map_err(error)?;
                     let name = server.as_deref().unwrap_or_default();
                     let server = servers.get(name).map_err(error)?;
                     server.datapacks_dir().map_err(error)?
                 }
-                "datapack" => {
-                    let world = request.world.clone();
-                    let world = world.or_else(|| worlds(&target.dir).into_iter().next());
-                    let world = world.ok_or(words::no_world())?;
-                    target.dir.join("saves").join(world).join("datapacks")
-                }
-                other => return Err(crate::gui::strings::catalog::cannot_go(other)),
+                kind => folder(kind, &target.dir, request.world.as_ref(), &request.folder)?,
             };
             if !dir.is_absolute() {
                 return Err(crate::gui::strings::folder_relative().into());
             }
             let mut files = vec![file_of(chosen, &dir)?];
-            // Another name in the same folder would leave both
-            let old = request.have.filter(|old| {
-                let name = old.file_name().map(|n| n.to_string_lossy());
-                let name = name.as_deref().map(|n| n.trim_end_matches(".disabled"));
-                let new = chosen.primary_file().map(|f| f.filename.as_str());
-                old.parent() == Some(dir.as_path()) && name != new
-            });
+            let new = chosen.primary_file().map(|f| f.filename.as_str());
+            let old = replaced(request.have, &dir, new);
             let mut skipped = Vec::new();
             if code {
                 // Required dependencies of a folder, which `rmlib` does not plan
@@ -216,6 +266,8 @@ pub async fn make(
                 server,
                 skipped,
                 old,
+                blocked: Vec::new(),
+                chosen: None,
             })
         }
     }
@@ -229,13 +281,14 @@ pub fn set_aside(file: &Path) -> Outcome<()> {
 }
 
 /// Does it. `replace` allows to overwrite files, `allow` to go on with problems.
+/// Names a new instance and how many files it waits for.
 pub async fn apply(
     instances: impl FnOnce() -> Outcome<Instances>,
     plan: Plan,
     replace: bool,
     allow: bool,
     progress: &Progress,
-) -> Outcome<Option<String>> {
+) -> Outcome<Option<(String, usize)>> {
     let told = progress.clone();
     let report = move |event: UpgradeEvent| match event {
         UpgradeEvent::Downloading { file, .. } => told.stage(clean(&file)),
@@ -255,6 +308,17 @@ pub async fn apply(
             let servers = Servers::load().map_err(error)?;
             let done = servers.apply_content(&plan, allow, report).await;
             done.map_err(error)?;
+        }
+        Plan::Files {
+            dir,
+            old,
+            chosen: Some(chosen),
+            ..
+        } => {
+            super::curseforge::apply_files(&chosen, &dir, replace, progress).await?;
+            if let Some(old) = old {
+                set_aside(&old)?;
+            }
         }
         Plan::Files {
             files,
@@ -290,12 +354,19 @@ pub async fn apply(
                 set_aside(&old)?;
             }
         }
+        Plan::Pack {
+            chosen: Some(chosen),
+            ..
+        } => {
+            let made = super::curseforge::apply_pack(instances()?, &chosen, progress).await?;
+            return Ok(Some(made));
+        }
         Plan::Pack { version, .. } => {
             let told = progress.clone();
             let say = move |text| told.stage(text);
             let instances = instances()?;
             let made = crate::shared::modrinth::install_pack(instances, &version, say).await?;
-            return Ok(Some(made.1));
+            return Ok(Some((made.1, 0)));
         }
     }
     Ok(None)

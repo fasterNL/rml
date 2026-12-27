@@ -40,6 +40,8 @@ pub struct Target {
 pub struct LibraryRow {
     pub target: Target,
     pub pack: String,
+    /// How many files of the modpack are still to be downloaded in a browser.
+    pub waits: usize,
     /// The settings cannot be read.
     pub broken: bool,
     /// Time played, for the row.
@@ -283,8 +285,8 @@ fn instance_row(instances: &Instances, instance: &Instance, only: bool) -> Libra
     if !pack.is_empty() {
         details.push(("Pack", pack.clone()));
     }
-    #[cfg(feature = "curseforge")]
-    if let waits @ 1.. = instances.awaited_files(&instance.name).len() {
+    let waits = instances.awaited_files(&instance.name).len();
+    if waits > 0 {
         let text = format!("{waits} for a browser; repairing the modpack finds them");
         details.push(("Unfinished", text));
     }
@@ -380,6 +382,7 @@ fn instance_row(instances: &Instances, instance: &Instance, only: bool) -> Libra
             saved: true,
         },
         pack,
+        waits,
         broken: false,
         played,
         recent,

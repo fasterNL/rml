@@ -6,8 +6,9 @@ use std::sync::Arc;
 
 use iced::widget::{column, container, row, space};
 use iced::{Center, Fill, Task};
-use rmlib::extra::instances::{ImportPreview, Instances, Skipped};
+use rmlib::extra::instances::{ImportPreview, Instances, Skipped, is_curseforge_pack};
 
+use super::curseforge::{self, Browser};
 use super::{Env, Header, Page};
 use crate::gui::effect::{Do, Effect};
 use crate::gui::games::Spec;
@@ -17,6 +18,7 @@ use crate::gui::pick::{self, Ask};
 use crate::gui::route::{InstanceTab, Route, Section};
 use crate::gui::rules;
 use crate::gui::strings;
+use crate::gui::strings::curseforge as cf_words;
 use crate::gui::strings::path as paths;
 use crate::gui::strings::size;
 use crate::gui::tasks::{Changed, Job};
@@ -27,6 +29,7 @@ use crate::gui::widgets::feedback::{self, Kind, Toast};
 use crate::gui::widgets::forms;
 use crate::gui::widgets::input;
 use crate::gui::widgets::{Element, picture, rule, slot};
+use crate::shared::curseforge::{Site, key};
 use crate::shared::text::{clean, sanitize};
 use crate::shared::{Outcome, error, file_name};
 
@@ -38,6 +41,8 @@ pub struct InstanceImport {
     path: String,
     asked: u64,
     reading: bool,
+    /// The downloads were searched too.
+    looked: bool,
     preview: Option<Result<Arc<Preview>, String>>,
     name: String,
     /// Optional files of a modpack to leave out.
@@ -52,6 +57,7 @@ pub struct InstanceImport {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Source {
     Mrpack,
+    CurseForge,
     Prism,
 }
 
@@ -72,6 +78,9 @@ pub enum Message {
     Browse(bool),
     Picked(crate::gui::pick::Picked),
     Read,
+    /// Read the shown archive again, with what is among the downloads.
+    Look,
+    Browser(Browser),
     Loaded(u64, Outcome<Arc<Preview>>),
     Name(String),
     Keep(String, bool),
@@ -87,22 +96,48 @@ fn source_of(path: &Path) -> Source {
     let pack = path
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("mrpack"));
-    if pack { Source::Mrpack } else { Source::Prism }
+    if pack {
+        Source::Mrpack
+    } else if is_curseforge_pack(path) {
+        Source::CurseForge
+    } else {
+        Source::Prism
+    }
 }
 
 /// Reads what would be made, and writes nothing.
-fn read(instances: &Instances, path: PathBuf) -> Outcome<Arc<Preview>> {
-    if !path.exists() {
-        return Err(clean(&crate::gui::strings::not_there(
-            &path.display().to_string(),
-        )));
-    }
-    let source = source_of(&path);
-    let made = match source {
-        Source::Mrpack => instances.preview_mrpack(&path).map_err(error),
-        Source::Prism => instances.preview_prism(&path).map_err(error),
-    }?;
-    let taken = instances.names().map_err(error)?;
+async fn read(
+    instances: impl FnOnce() -> Outcome<Instances> + Send + 'static,
+    path: PathBuf,
+    downloads: Option<PathBuf>,
+) -> Outcome<Arc<Preview>> {
+    let work = move || {
+        let instances = instances()?;
+        if !path.exists() {
+            return Err(clean(&crate::gui::strings::not_there(
+                &path.display().to_string(),
+            )));
+        }
+        let source = source_of(&path);
+        let made = match source {
+            Source::Mrpack => Some(instances.preview_mrpack(&path).map_err(error)?),
+            Source::Prism => Some(instances.preview_prism(&path).map_err(error)?),
+            Source::CurseForge => None,
+        };
+        let taken = instances.names().map_err(error)?;
+        Ok((instances, path, source, made, taken))
+    };
+    let done = tokio::task::spawn_blocking(work).await;
+    let done = done.unwrap_or_else(|_| Err(strings::internal_error().into()));
+    let (instances, path, source, made, taken) = done?;
+    let made = match made {
+        Some(made) => made,
+        None => {
+            let (client, downloads) = (key::client()?, downloads.as_deref());
+            let made = instances.preview_curseforge(&client, &path, downloads);
+            made.await.map_err(error)?
+        }
+    };
     Ok(Arc::new(Preview {
         source,
         path,
@@ -137,13 +172,16 @@ impl InstanceImport {
     /// `rml instance install` or `import` for the same.
     fn args(&self, preview: &Preview) -> Vec<String> {
         let verb = match preview.source {
-            Source::Mrpack => "install",
+            Source::Mrpack | Source::CurseForge => "install",
             Source::Prism => "import",
         };
         let path = preview.path.display().to_string();
         let mut args = vec!["instance".into(), verb.into(), path];
         if self.name != preview.made.name {
             args.push(format!("--name={}", self.name));
+        }
+        if self.looked {
+            args.push("--downloads".into());
         }
         args
     }
@@ -162,7 +200,30 @@ impl InstanceImport {
         let title = strings::importing(&sanitize(&name));
         let key = Spec::instance_key(&name);
         let path = preview.path.clone();
+        let downloads = env.searched(self.looked);
         let job = match preview.source {
+            Source::CurseForge => {
+                Job::online(title, Changed::Library, move |progress| async move {
+                    let instances = tokio::task::spawn_blocking(instances)
+                        .await
+                        .map_err(error)??;
+                    progress.stage(strings::stage_pack());
+                    let (client, told) = (key::client()?, progress.clone());
+                    let made = instances.import_curseforge(
+                        &client,
+                        &path,
+                        Some(&name),
+                        downloads.as_deref(),
+                        move |done, all| told.files(done, all),
+                    );
+                    let made = progress.bytes.track(made).await.map_err(error)?;
+                    let name = sanitize(&made.instance.name);
+                    Ok(match made.blocked.len() {
+                        0 => strings::imported(&name),
+                        waits => cf_words::made_unfinished(waits, &name),
+                    })
+                })
+            }
             Source::Prism => Job::files(title, Changed::Library, move || {
                 let done = instances()?.import_prism(&path, Some(&name));
                 let done = done.map_err(error)?;
@@ -239,20 +300,23 @@ impl Page for InstanceImport {
                     self.update(Message::Read, env)
                 });
             }
-            Message::Read => {
+            Message::Browser(act) => return act.effect(),
+            Message::Read | Message::Look => {
+                self.looked = matches!(message, Message::Look);
+                let shown = self.ready().filter(|_| self.looked);
+                let shown = shown.map(|preview| preview.path.clone());
                 let text = self.path.trim();
-                if text.is_empty() {
+                if text.is_empty() && shown.is_none() {
                     return Effect::toast(Kind::Error, strings::import_no_path());
                 }
-                let path = musutils::fs::expand(text);
+                let path = shown.unwrap_or_else(|| musutils::fs::expand(text));
                 self.asked += 1;
                 self.reading = true;
                 (self.preview, self.importing, self.done) = (None, None, None);
                 let (asked, instances) = (self.asked, env.instances());
+                let downloads = env.searched(self.looked);
                 return Do::Run(Task::future(async move {
-                    let work = move || read(&instances()?, path);
-                    let done = tokio::task::spawn_blocking(work).await;
-                    let done = done.unwrap_or_else(|_| Err(strings::internal_error().into()));
+                    let done = read(instances, path, downloads).await;
                     Message::Loaded(asked, done.map_err(|e| clean(&e)))
                 }))
                 .into();
@@ -261,8 +325,11 @@ impl Page for InstanceImport {
             Message::Loaded(_, preview) => {
                 self.reading = false;
                 self.skip.clear();
-                self.trusted = false;
-                if let Ok(preview) = &preview {
+                // The same file again: what was typed for it stays
+                self.trusted &= self.looked;
+                if let Ok(preview) = &preview
+                    && !self.looked
+                {
                     self.name = free(&preview.made.name, &preview.taken);
                 }
                 self.preview = Some(preview);
@@ -318,6 +385,7 @@ impl Page for InstanceImport {
                     .icon(Icon::Compass)
                     .ghost()
                     .on_press(Message::Go(Route::Find {
+                        site: Site::Modrinth,
                         into: None,
                         kind: rmlib::extra::modrinth::ProjectType::Modpack,
                     }))
@@ -361,6 +429,7 @@ impl Page for InstanceImport {
         } else {
             self.preview.as_ref().map(|preview| match preview {
                 Ok(preview) => self.result(env, preview),
+                Err(e) if curseforge::no_key(e) => curseforge::needs_key(ui, Message::Browser),
                 Err(e) => feedback::banner(ui, Kind::Error, strings::import_refused(), e, None),
             })
         };
@@ -416,8 +485,10 @@ impl InstanceImport {
             .filter(|f| f.path.starts_with("mods/") && f.path.ends_with(".jar"))
             .count();
         let downloads = made.files.iter().filter(|f| f.download).count();
+        let downloads = downloads.saturating_sub(made.blocked.len());
         let kind = match preview.source {
             Source::Mrpack => strings::kind_pack(),
+            Source::CurseForge => cf_words::kind_pack(),
             Source::Prism => strings::kind_prism(),
         };
         let about = format!(
@@ -465,10 +536,12 @@ impl InstanceImport {
         } else {
             column![taken, skipped].spacing(24).into()
         };
+        // Those of CurseForge are installed, but turned off
+        let chosen = preview.source == Source::Mrpack;
         let optional: Vec<Element<'a, Message>> = made
             .files
             .iter()
-            .filter(|f| f.optional)
+            .filter(|f| f.optional && chosen)
             .map(|file| {
                 let keep = !self.skip.contains(&file.path);
                 let path = file.path.clone();
@@ -548,10 +621,21 @@ impl InstanceImport {
             ]
             .into()
         };
+        let running = self.importing.is_some() || self.done.is_some();
+        let blocked = curseforge::blocked(
+            ui,
+            &made.blocked,
+            &env.downloads(),
+            self.looked,
+            Message::Browser,
+            Message::Look,
+        );
+        let blocked = blocked.filter(|_| !running);
         column![
             rule(ui),
             head,
             columns,
+            blocked,
             optional,
             name,
             trust,
@@ -565,6 +649,14 @@ impl InstanceImport {
 
 #[cfg(test)]
 impl InstanceImport {
+    pub fn waits(&self) -> Vec<String> {
+        let Some(Ok(preview)) = &self.preview else {
+            return vec![format!("{:?}", self.preview)];
+        };
+        let blocked = preview.made.blocked.iter();
+        blocked.map(|file| file.file_name.clone()).collect()
+    }
+
     pub fn state(&self) -> (String, Option<String>) {
         (self.name.clone(), self.done.clone())
     }

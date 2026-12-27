@@ -1,8 +1,7 @@
 //! Searching CurseForge, and plans with its files.
 
 use rmlib::extra::curseforge::{
-    Asset, FileFilters, Project, ProjectClass, ProjectFile, ReleaseType, SearchOptions, SearchSort,
-    downloads_dir,
+    FileFilters, Project, ProjectClass, ProjectFile, ReleaseType, SearchOptions, downloads_dir,
 };
 use rmlib::extra::instances::Instances;
 use rmlib::extra::modrinth::compatible_loaders;
@@ -16,11 +15,7 @@ use super::super::text::clean;
 use super::{error, instances};
 use crate::cli::commands::curseforge::{key, project};
 use crate::cli::html;
-
-fn number(id: &str) -> Outcome<u32> {
-    let no_number = |_| format!("{id:?} is not the number of a project");
-    id.parse().map_err(no_number)
-}
+use crate::shared::curseforge::{class, number, picture, sort};
 
 fn words(text: &str) -> Vec<String> {
     text.split_whitespace().map(str::to_string).collect()
@@ -38,13 +33,6 @@ pub fn versions(text: &str) -> Vec<String> {
 
 fn day(date: &str) -> String {
     clean(date.get(..10).unwrap_or(""))
-}
-
-fn picture(asset: Option<&Asset>) -> Option<Source> {
-    let asset = asset?;
-    let urls = [&asset.thumbnail_url, &asset.url];
-    let url = urls.into_iter().find(|url| !url.is_empty())?;
-    Some(Source::Url(url.clone()))
 }
 
 fn hit(project: Project) -> Hit {
@@ -67,8 +55,7 @@ fn hit(project: Project) -> Hit {
 pub async fn find(request: &SearchRequest) -> Outcome<(Vec<Hit>, u64)> {
     let mut options = SearchOptions::default();
     options.query = Some(request.query.clone());
-    let mut classes = ProjectClass::ALL.iter().copied();
-    options.class = classes.find(|class| class.as_str() == request.kind);
+    options.class = class(&request.kind);
     options.game_versions = versions(&request.game_version);
     if !options.game_versions.is_empty() {
         options.loaders = words(&request.loader);
@@ -79,17 +66,7 @@ pub async fn find(request: &SearchRequest) -> Outcome<(Vec<Hit>, u64)> {
             .categories
             .push(category.parse().map_err(no_number)?);
     }
-    options.sort = match request.index.as_str() {
-        "relevance" => Some(SearchSort::Relevance),
-        "popularity" => Some(SearchSort::Popularity),
-        "downloads" => Some(SearchSort::Downloads),
-        "updated" => Some(SearchSort::Updated),
-        "newest" => Some(SearchSort::Newest),
-        "rating" => Some(SearchSort::Rating),
-        "name" => Some(SearchSort::Name),
-        "author" => Some(SearchSort::Author),
-        _ => None,
-    };
+    options.sort = sort(&request.index);
     options.page = Some(request.page);
     options.limit = Some(request.limit);
     let found = key::client()?.search(&options).await.map_err(error)?;

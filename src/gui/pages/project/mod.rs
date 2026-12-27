@@ -1,5 +1,6 @@
-//! A project of Modrinth: what it is, its versions and what it needs.
+//! A project of Modrinth or CurseForge: what it is, its versions and what it needs.
 
+mod curseforge;
 mod plan;
 mod text;
 mod view;
@@ -8,23 +9,27 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use iced::Task;
+use rmlib::extra::curseforge::BlockedFile;
 use rmlib::extra::modrinth::{self, Project, TeamMember, Version};
 
+use super::curseforge::Browser;
 use super::target::{self, Fit, Target};
 use super::{Env, Header, Page};
 use crate::gui::effect::{Do, Effect};
 use crate::gui::pick::{self, Ask};
 use crate::gui::route::{Destination, Route};
 use crate::gui::strings::path as paths;
-use crate::gui::strings::{self, catalog as words};
+use crate::gui::strings::{self, catalog as words, curseforge as cf_words};
 use crate::gui::tasks::{Changed, Job};
 use crate::gui::widgets::Element;
 use crate::gui::widgets::dialog::Dialog;
 use crate::gui::widgets::feedback::Kind;
+use crate::shared::curseforge::Site;
 use crate::shared::images::Source;
 use crate::shared::modrinth::Installed;
 use crate::shared::text::{clean, clean_lines, sanitize};
 use crate::shared::{Outcome, error};
+use curseforge::Origin;
 use plan::{Plan, Request};
 
 /// Versions shown at once.
@@ -44,6 +49,8 @@ pub struct Data {
     versions: Arc<Vec<Version>>,
     team: Vec<TeamMember>,
     about: Vec<text::Block>,
+    /// Absent for a project of Modrinth.
+    origin: Option<Arc<Origin>>,
 }
 
 impl Data {
@@ -55,11 +62,35 @@ impl Data {
             versions: Arc::new(versions),
             team,
             about,
+            origin: None,
         }
+    }
+
+    /// Its page on the site.
+    fn page(&self) -> String {
+        let project = &self.project;
+        match &self.origin {
+            Some(origin) => origin.project.links.website_url.clone(),
+            None => format!(
+                "https://modrinth.com/{}/{}",
+                project.project_type, project.slug
+            ),
+        }
+    }
+
+    fn json(&self) -> String {
+        let json = match &self.origin {
+            Some(origin) => serde_json::to_string_pretty(&origin.project),
+            None => serde_json::to_string_pretty(&self.project),
+        };
+        json.unwrap_or_default()
     }
 
     /// The type by which it is installed: Modrinth calls data packs and plugins mods.
     fn kind(&self) -> &str {
+        if self.origin.is_some() {
+            return &self.project.project_type;
+        }
         let loaders = &self.project.loaders;
         let plugin = ["paper", "purpur", "spigot", "bukkit", "folia", "sponge"];
         match self.project.project_type.as_str() {
@@ -74,7 +105,7 @@ impl Data {
 
 #[derive(Clone, Debug)]
 pub struct Dependency {
-    /// `required`, `optional`, `incompatible` or `embedded`.
+    /// `required`, `optional`, `incompatible`, `embedded` or another word of the site.
     kind: String,
     project: Option<String>,
     title: String,
@@ -93,11 +124,13 @@ struct Planned {
     world: Option<String>,
     worlds: Vec<String>,
     folder: String,
+    /// The downloads were searched too.
+    looked: bool,
 }
 
 enum Open {
     Targets(String),
-    Plan(Planned),
+    Plan(Box<Planned>),
     Version(String),
     Picture(Source),
 }
@@ -112,6 +145,7 @@ struct Filters {
 
 #[derive(Default)]
 pub struct ProjectPage {
+    site: Site,
     id: String,
     version: Option<String>,
     /// Show the plan as soon as the project and the targets are there.
@@ -125,7 +159,7 @@ pub struct ProjectPage {
     deps: Option<Outcome<Arc<Vec<Dependency>>>>,
     picked: HashSet<String>,
     installed: HashSet<String>,
-    /// The files of the target that Modrinth knows.
+    /// The files of the target that the site knows.
     present: Vec<Installed>,
     open: Option<Open>,
     asked: u64,
@@ -165,13 +199,24 @@ pub enum Message {
     BrowseFolder,
     PickedFolder(crate::gui::pick::Picked),
     Replan,
+    LookForFiles,
     Replace(bool),
     Allow(bool),
     Apply,
     Close,
 }
 
-async fn load(id: String) -> Outcome<Arc<Data>> {
+fn in_browser(act: Browser) -> Message {
+    match act {
+        Browser::Open(page) => Message::Link(page),
+        Browser::Copy(page) => Message::Copy(page),
+    }
+}
+
+async fn load(site: Site, id: String) -> Outcome<Arc<Data>> {
+    if site == Site::CurseForge {
+        return curseforge::load(&id).await;
+    }
     let project = modrinth::project::get_project(&id).await.map_err(error)?;
     let filters = Default::default();
     let (versions, team) = tokio::join!(
@@ -183,11 +228,16 @@ async fn load(id: String) -> Outcome<Arc<Data>> {
     Ok(Arc::new(data))
 }
 
-async fn dependencies(chosen: Version, dir: Option<std::path::PathBuf>) -> Deps {
+async fn dependencies(site: Site, chosen: Version, dir: Option<std::path::PathBuf>) -> Deps {
     let present = match dir {
-        Some(dir) => target::installed(dir).await,
+        Some(dir) => target::installed(site, dir).await,
         None => Vec::new(),
     };
+    if site == Site::CurseForge {
+        let there: Vec<String> = present.iter().map(|p| p.project.clone()).collect();
+        let found = curseforge::dependencies(&chosen, &there).await;
+        return (found.map(|all| Arc::new(in_order(all))), present);
+    }
     let found = async {
         let mut named = Vec::new();
         for dependency in chosen.dependencies {
@@ -234,11 +284,15 @@ async fn dependencies(chosen: Version, dir: Option<std::path::PathBuf>) -> Deps 
                 title,
             });
         }
-        let order = ["required", "optional", "incompatible"];
-        all.sort_by_key(|d| order.iter().position(|k| *k == d.kind).unwrap_or(9));
-        Ok(Arc::new(all))
+        Ok(Arc::new(in_order(all)))
     };
     (found.await, present)
+}
+
+fn in_order(mut all: Vec<Dependency>) -> Vec<Dependency> {
+    let order = ["required", "optional", "incompatible"];
+    all.sort_by_key(|d| order.iter().position(|k| *k == d.kind).unwrap_or(9));
+    all
 }
 
 type Deps = (Outcome<Arc<Vec<Dependency>>>, Vec<Installed>);
@@ -251,7 +305,8 @@ impl ProjectPage {
     fn target(&self) -> Option<&Target> {
         let chosen = self.target.as_ref()?;
         let targets = self.targets.as_ref()?;
-        targets.iter().find(|t| t.to == *chosen)
+        let mut targets = targets.iter().filter(|t| t.to.takes(self.site));
+        targets.find(|t| t.to == *chosen)
     }
 
     fn fit(&self) -> Fit {
@@ -300,9 +355,9 @@ impl ProjectPage {
             return Effect::none();
         }
         self.deps = None;
-        let dir = self.target().map(|t| t.dir.clone());
+        let (site, dir) = (self.site, self.target().map(|t| t.dir.clone()));
         Do::Run(Task::future(async move {
-            let (deps, present) = dependencies(chosen, dir).await;
+            let (deps, present) = dependencies(site, chosen, dir).await;
             Message::Deps(asked, deps, present)
         }))
         .into()
@@ -329,7 +384,7 @@ impl ProjectPage {
         let folder = self
             .target()
             .map_or_else(String::new, |t| t.dir.join("saves").display().to_string());
-        self.open = Some(Open::Plan(Planned {
+        self.open = Some(Open::Plan(Box::new(Planned {
             version,
             asked: 0,
             plan: None,
@@ -338,7 +393,8 @@ impl ProjectPage {
             world: worlds.first().cloned(),
             worlds,
             folder,
-        }));
+            looked: false,
+        })));
         self.replan(env)
     }
 
@@ -358,14 +414,18 @@ impl ProjectPage {
             world: planned.world.clone(),
             folder: planned.folder.clone(),
             have: self.here().map(|p| p.path.clone()),
+            downloads: env.searched(planned.looked),
         };
         let asked = self.asked_plan;
         if let Some(Open::Plan(planned)) = &mut self.open {
             (planned.asked, planned.plan, planned.replace) = (asked, None, false);
         }
-        let instances = env.instances();
+        let (instances, origin) = (env.instances(), data.origin.clone());
         Do::Run(Task::future(async move {
-            let made = plan::make(instances, request).await;
+            let made = match origin {
+                Some(origin) => curseforge::make(instances, request, &origin).await,
+                None => plan::make(instances, request).await,
+            };
             Message::Planned(asked, made.map_err(|e| clean(&e)))
         }))
         .into()
@@ -381,8 +441,10 @@ impl ProjectPage {
             Plan::Mods { plan, .. } => {
                 !plan.is_empty() && (plan.problems.is_empty() || planned.allow)
             }
-            Plan::Files { files, .. } => planned.replace || files.iter().all(|f| !f.exists),
-            Plan::Pack { .. } => true,
+            Plan::Files { files, .. } => {
+                !files.is_empty() && (planned.replace || files.iter().all(|f| !f.exists))
+            }
+            Plan::Pack { blocked, .. } => blocked.is_empty(),
         };
         fine.then_some(plan)
     }
@@ -395,6 +457,9 @@ impl ProjectPage {
         let pack = matches!(plan, Plan::Pack { .. });
         let target = self.target().filter(|_| !pack);
         let project = self.data().map(|d| d.project.id.clone());
+        let left = plan.blocked().len();
+        let own = |file: &BlockedFile| Some(file.project_id.to_string()) == project;
+        let without_it = plan.blocked().iter().any(own);
         if target.is_some_and(|t| env.games.is_active(&t.key())) {
             return Effect::toast(Kind::Warning, words::running());
         }
@@ -412,7 +477,12 @@ impl ProjectPage {
                 let work = plan::apply(instances, plan, replace, allow, &progress);
                 let made = progress.bytes.track(work).await.map_err(|e| clean(&e))?;
                 Ok(match made {
-                    Some(instance) => words::made_instance(&sanitize(&instance)),
+                    Some((instance, 0)) => words::made_instance(&sanitize(&instance)),
+                    Some((instance, waits)) => {
+                        cf_words::made_unfinished(waits, &sanitize(&instance))
+                    }
+                    None if without_it => cf_words::installed_rest(&name, &into),
+                    None if left > 0 => cf_words::installed_without(left, &name, &into),
                     None => words::installed_into(&name, &into),
                 })
             },
@@ -432,6 +502,7 @@ impl Page for ProjectPage {
 
     fn open(&mut self, route: &Route, env: &Env) -> Effect<Message> {
         let Route::Project {
+            site,
             id,
             into,
             install,
@@ -440,8 +511,9 @@ impl Page for ProjectPage {
         else {
             return Effect::none();
         };
-        if self.id != *id {
+        if self.id != *id || self.site != *site {
             *self = Self {
+                site: *site,
                 id: id.clone(),
                 asked: self.asked,
                 asked_deps: self.asked_deps,
@@ -464,9 +536,14 @@ impl Page for ProjectPage {
         }));
         let mut effect = Effect::from(targets);
         if !fixed {
-            let (asked, id) = (self.asked, self.id.clone());
+            let (asked, site, id) = (self.asked, self.site, self.id.clone());
+            // CurseForge gives the files of a project in many answers
+            let known = self.data().filter(|_| site == Site::CurseForge).cloned();
             effect = effect.and(Do::Run(Task::future(async move {
-                Message::Loaded(asked, load(id).await.map_err(|e| clean(&e)))
+                if let Some(known) = known {
+                    return Message::Loaded(asked, Ok(known));
+                }
+                Message::Loaded(asked, load(site, id).await.map_err(|e| clean(&e)))
             })));
         }
         effect
@@ -500,7 +577,8 @@ impl Page for ProjectPage {
             Message::Targets(targets) => {
                 self.targets = Some(targets);
                 if self.target().is_none() {
-                    let first = self.targets.as_ref().and_then(|t| t.first());
+                    let mut all = self.targets.iter().flatten();
+                    let first = all.find(|t| t.to.takes(self.site));
                     self.target = first.map(|t| t.to.clone());
                 }
                 return self.arrived(env);
@@ -518,6 +596,7 @@ impl Page for ProjectPage {
             Message::Reload => {
                 self.data = None;
                 let route = Route::Project {
+                    site: self.site,
                     id: self.id.clone(),
                     into: self.target.clone(),
                     install: false,
@@ -594,6 +673,12 @@ impl Page for ProjectPage {
                 }
             }
             Message::Replan => return self.replan(env),
+            Message::LookForFiles => {
+                if let Some(Open::Plan(planned)) = &mut self.open {
+                    planned.looked = true;
+                }
+                return self.replan(env);
+            }
             Message::Replace(on) => {
                 if let Some(Open::Plan(planned)) = &mut self.open {
                     planned.replace = on;
@@ -616,13 +701,19 @@ impl Page for ProjectPage {
 
     fn view<'a>(&'a self, env: &'a Env) -> Element<'a, Message> {
         match &self.data {
+            Some(Err(e)) if super::curseforge::no_key(e) => {
+                super::curseforge::needs_key(&env.ui, in_browser)
+            }
             None => crate::gui::widgets::feedback::loading_tiles(&env.ui, 1, 5),
             Some(Err(e)) => {
                 let again = crate::gui::widgets::button::text_button(&env.ui, strings::try_again())
                     .on_press(Message::Reload);
                 crate::gui::widgets::feedback::failed(
                     &env.ui,
-                    words::no_answer(),
+                    match self.site {
+                        Site::Modrinth => words::no_answer(),
+                        Site::CurseForge => cf_words::no_answer(),
+                    },
                     e,
                     vec![again.into()],
                 )
@@ -651,6 +742,42 @@ impl ProjectPage {
         let _ = self.update(Message::Loaded(self.asked, Ok(data)), env);
     }
 
+    pub async fn load_curseforge(&mut self, id: &str, targets: Vec<Target>, env: &Env) {
+        let data = curseforge::load(id).await;
+        let _ = self.update(Message::Targets(targets), env);
+        let _ = self.update(Message::Loaded(self.asked, data), env);
+    }
+
+    pub async fn load_needs(&mut self, env: &Env) {
+        let chosen = self.suggested().cloned().unwrap();
+        let dir = self.target().map(|t| t.dir.clone());
+        let (deps, present) = dependencies(self.site, chosen, dir).await;
+        let _ = self.update(Message::Deps(self.asked_deps, deps, present), env);
+    }
+
+    pub fn description(&self) -> &[text::Block] {
+        &self.data().unwrap().about
+    }
+
+    pub fn needs(&self) -> Vec<(String, String, bool)> {
+        let all = self.deps.iter().flatten().flat_map(|d| d.iter());
+        all.map(|d| (d.title.clone(), d.kind.clone(), d.installed))
+            .collect()
+    }
+
+    pub fn waits_for(&self) -> (Vec<String>, bool) {
+        let planned = match &self.open {
+            Some(Open::Plan(planned)) => planned.plan.as_ref(),
+            _ => None,
+        };
+        let plan = planned.expect("a plan");
+        let names = match plan {
+            Ok(plan) => plan.blocked().iter().map(|f| f.file_name.clone()).collect(),
+            Err(e) => vec![e.clone()],
+        };
+        (names, self.ready().is_some())
+    }
+
     /// As if these files of the target were known.
     pub fn have(&mut self, present: Vec<Installed>, env: &Env) {
         let asked = self.asked_deps;
@@ -670,7 +797,7 @@ impl ProjectPage {
             name: "one.zip".into(),
             exists,
         };
-        self.open = Some(Open::Plan(Planned {
+        self.open = Some(Open::Plan(Box::new(Planned {
             version: None,
             asked: 0,
             plan: Some(Ok(Plan::Files {
@@ -679,13 +806,16 @@ impl ProjectPage {
                 server: None,
                 skipped: Vec::new(),
                 old: None,
+                blocked: Vec::new(),
+                chosen: None,
             })),
             replace,
             allow: false,
             world: None,
             worlds: Vec::new(),
             folder: String::new(),
-        }));
+            looked: false,
+        })));
         self.ready().is_some()
     }
 }
