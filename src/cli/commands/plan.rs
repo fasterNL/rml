@@ -201,7 +201,8 @@ mod server {
     pub fn need_loader(servers: &Servers, name: &str) {
         let content = servers.get(name).and_then(|server| server.content());
         if let Ok(Some(ServerContent::Mods)) = content {
-            let hint = crate::cli::commands::server::loads_hint(name, "fabric|quilt|neoforge");
+            let hint =
+                crate::cli::commands::server::loads_hint(name, "fabric|quilt|neoforge|forge");
             crate::cli::fail(format!(
                 "the loader of server '{name}' is not known\n{hint}"
             ));

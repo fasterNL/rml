@@ -663,6 +663,52 @@ fn instance_quilt_flags() {
     assert!(config("q")["quilt"].is_null());
 }
 
+#[cfg(all(feature = "instances", feature = "forge"))]
+#[test]
+fn instance_forge_flags() {
+    let root = TempDir::new().unwrap();
+    let config = |name: &str| -> serde_json::Value {
+        let shown = run(&root, &["instance", "show", name, "-j"], 0);
+        serde_json::from_slice::<serde_json::Value>(&shown.stdout).unwrap()["config"].clone()
+    };
+    let create = ["instance", "create", "f", "--version", "1.20.1", "--forge"];
+    run(&root, &create, 0);
+    assert_eq!(config("f")["forge"], "latest");
+    run(&root, &["run", "f", "--offline"], 1);
+    run(&root, &["instance", "edit", "f", "--forge", "47.4.32"], 0);
+    assert_eq!(config("f")["forge"], "47.4.32");
+    let edit = ["instance", "edit", "f", "--version", "1.20.1"];
+    run(&root, &edit, 0);
+    assert_eq!(config("f")["forge"], "47.4.32");
+    let edit = ["instance", "edit", "f", "--version", "1.12.2"];
+    let said = String::from_utf8(run(&root, &edit, 0).stderr).unwrap();
+    assert!(said.contains("the latest Forge for 1.12.2"), "{said}");
+    assert_eq!(config("f")["forge"], "latest");
+    #[cfg(feature = "neoforge")]
+    {
+        let both = ["instance", "edit", "f", "--forge", "--neoforge"];
+        run(&root, &both, 2);
+        run(&root, &["instance", "edit", "f", "--neoforge", "21.1.5"], 0);
+        assert!(config("f")["forge"].is_null());
+        run(&root, &["instance", "edit", "f", "--forge"], 0);
+        assert!(config("f")["neoforge"].is_null());
+    }
+    run(&root, &["instance", "edit", "f", "--unset", "loader"], 0);
+    assert!(config("f")["forge"].is_null());
+}
+
+#[cfg(feature = "forge")]
+#[test]
+fn forge_for_an_old_version_is_refused() {
+    let root = TempDir::new().unwrap();
+    for command in ["install", "fetch-list"] {
+        let out = run(&root, &["modloaders", "forge", command, "1.5.2"], 1);
+        let said = String::from_utf8(out.stderr).unwrap();
+        assert!(said.contains("Minecraft 1.6 and newer"), "{said}");
+    }
+    assert!(!root.path().join("rml/versions/1.5.2").exists());
+}
+
 #[cfg(feature = "instances")]
 #[test]
 fn play_just_command() {
@@ -843,7 +889,12 @@ fn instance_names_complete() {
 /// A loader profile that needs no libraries, under the default paths.
 #[cfg(all(
     feature = "instances",
-    any(feature = "fabric", feature = "quilt", feature = "neoforge")
+    any(
+        feature = "fabric",
+        feature = "quilt",
+        feature = "neoforge",
+        feature = "forge"
+    )
 ))]
 fn fake_loader(root: &TempDir, profile: &str) {
     let path = root.path().join("rml/versions/modloaders").join(profile);
@@ -854,7 +905,12 @@ fn fake_loader(root: &TempDir, profile: &str) {
 /// `--just-command` prints the command and nothing else; a launch prints the game only.
 #[cfg(all(
     feature = "instances",
-    any(feature = "fabric", feature = "quilt", feature = "neoforge")
+    any(
+        feature = "fabric",
+        feature = "quilt",
+        feature = "neoforge",
+        feature = "forge"
+    )
 ))]
 fn assert_stdout_is_clean(root: &TempDir, flag: &str) {
     run(
@@ -949,6 +1005,15 @@ fn play_with_neoforge_keeps_stdout_clean() {
     fake_version(&root);
     fake_loader(&root, "neoforge/local/1/1.json");
     assert_stdout_is_clean(&root, "--neoforge");
+}
+
+#[cfg(all(feature = "instances", feature = "forge"))]
+#[test]
+fn play_with_forge_keeps_stdout_clean() {
+    let root = TempDir::new().unwrap();
+    fake_version(&root);
+    fake_loader(&root, "forge/local/1.json");
+    assert_stdout_is_clean(&root, "--forge");
 }
 
 #[cfg(feature = "instances")]
