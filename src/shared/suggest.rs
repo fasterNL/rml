@@ -119,7 +119,7 @@ impl Form {
             // Only a list has several words: a path can contain spaces
             _ if field.path && self.several() => parent(&text[last_word(text)..]).to_string(),
             _ if field.path => parent(text.trim_start()).to_string(),
-            "fabric" | "quilt" | "neoforge" => written("version_id"),
+            "fabric" | "quilt" | "neoforge" | "forge" => written("version_id"),
             "backup" => written("world"),
             "world" if command == "server create" => written("from_instance"),
             // What a modpack keeps depends on the instance and the other version

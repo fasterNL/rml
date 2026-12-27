@@ -40,7 +40,7 @@ fn loader_badge(theme: Theme, loader: &str) -> Span<'static> {
     let tone = match loader {
         "fabric" => Tone::Warn,
         "quilt" => Tone::Special,
-        "neoforge" => Tone::Bad,
+        "neoforge" | "forge" => Tone::Bad,
         _ => Tone::Quiet,
     };
     theme.badge(loader, tone)
@@ -173,7 +173,7 @@ impl Ui<'_> {
                 );
             }
             for badge in &row.badges {
-                let known = matches!(badge.as_str(), "fabric" | "quilt" | "neoforge");
+                let known = matches!(badge.as_str(), "fabric" | "quilt" | "neoforge" | "forge");
                 right.push(match badge.as_str() {
                     _ if known => loader_badge(self.theme, badge),
                     "open" => self.theme.badge(badge, Tone::Warn),

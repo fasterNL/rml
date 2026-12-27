@@ -17,6 +17,8 @@ pub enum VersionTab {
     Quilt,
     #[cfg(feature = "neoforge")]
     Neoforge,
+    #[cfg(feature = "forge")]
+    Forge,
     Java,
 }
 
@@ -29,6 +31,8 @@ impl VersionTab {
         Self::Quilt,
         #[cfg(feature = "neoforge")]
         Self::Neoforge,
+        #[cfg(feature = "forge")]
+        Self::Forge,
         Self::Java,
     ];
 
@@ -41,6 +45,8 @@ impl VersionTab {
             Self::Quilt => "Quilt",
             #[cfg(feature = "neoforge")]
             Self::Neoforge => "NeoForge",
+            #[cfg(feature = "forge")]
+            Self::Forge => "Forge",
             Self::Java => "Java",
         }
     }
@@ -55,6 +61,8 @@ impl VersionTab {
             Self::Quilt => Some("quilt"),
             #[cfg(feature = "neoforge")]
             Self::Neoforge => Some("neoforge"),
+            #[cfg(feature = "forge")]
+            Self::Forge => Some("forge"),
         }
     }
 }

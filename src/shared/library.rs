@@ -30,7 +30,7 @@ pub struct Target {
     /// The game directory.
     pub dir: PathBuf,
     pub version: Option<String>,
-    /// `fabric`, `quilt` or `neoforge`.
+    /// `fabric`, `quilt`, `neoforge` or `forge`.
     pub loader: Option<&'static str>,
     /// The directory has its launch settings in `rml.json`.
     pub saved: bool,
@@ -229,6 +229,7 @@ fn edit_settings(instances: &Instances, instance: &Instance) -> Vec<(&'static st
         ("fabric", config.fabric.clone()),
         ("quilt", config.quilt.clone()),
         ("neoforge", config.neoforge.clone()),
+        ("forge", config.forge.clone()),
         ("ram", config.ram.clone()),
         ("java", path(&config.java)),
         (account, config.username.clone()),
@@ -408,10 +409,16 @@ fn directory_row(dir: PathBuf) -> LibraryRow {
     match settings {
         Some(Ok(config)) => {
             target.saved = true;
-            target.loader = match (&config.fabric, &config.quilt, &config.neoforge) {
+            target.loader = match (
+                &config.fabric,
+                &config.quilt,
+                &config.neoforge,
+                &config.forge,
+            ) {
                 (Some(_), ..) => Some("fabric"),
-                (_, Some(_), _) => Some("quilt"),
-                (.., Some(_)) => Some("neoforge"),
+                (_, Some(_), ..) => Some("quilt"),
+                (.., Some(_), _) => Some("neoforge"),
+                (.., Some(_)) => Some("forge"),
                 _ => None,
             };
             target.version = config.version_id;
