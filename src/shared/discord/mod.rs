@@ -4,6 +4,8 @@ mod card;
 #[cfg(feature = "tui")]
 mod draft;
 mod drawing;
+#[cfg(feature = "tui")]
+mod form;
 mod game;
 mod launcher;
 mod links;
@@ -25,11 +27,11 @@ pub use card::{Facts, card_of};
 #[cfg(feature = "tui")]
 pub use draft::Draft;
 pub use drawing::draw;
+#[cfg(feature = "tui")]
+pub use form::{Cell, Entry, Form};
 pub use game::Game;
 #[cfg(feature = "tui")]
 pub use launcher::{Launcher, touched};
-#[cfg(feature = "tui")]
-pub use settings::NONE;
 pub use settings::{BUTTONS, Change, Field, Key, Look, PICTURES, Settings, State, change};
 pub use template::VARIABLES;
 #[cfg(any(feature = "tui", feature = "gui"))]

@@ -422,11 +422,14 @@ impl Tasks {
             #[cfg(feature = "discord")]
             Effect::LoadDiscord(n) => self.read(
                 move |r| Reply::Discord(n, r),
-                || Ok(Box::new(crate::shared::discord::Draft::read())),
+                || {
+                    let dir = musutils::fs::config::config_dir("rml");
+                    Ok(Box::new(crate::shared::discord::Draft::read(&dir)))
+                },
             ),
             #[cfg(feature = "discord")]
             Effect::SaveDiscord(draft) => self.job(move || {
-                draft.save()?;
+                draft.save(&musutils::fs::config::config_dir("rml"))?;
                 Ok("saved the Discord activity".into())
             }),
             Effect::LoadLog(n, dir, source, stamp) => self.read(

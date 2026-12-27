@@ -1,9 +1,12 @@
 //! Changes of the settings that are tried before they are kept.
 
+use std::path::Path;
+
 use serde_json::Value;
 
-use super::super::Outcome;
-use super::settings::{Change, Settings, change, make, stored};
+use super::super::{Outcome, config};
+use super::launcher::settings_changed;
+use super::settings::{Change, FILE, Settings, make};
 
 #[derive(Clone, Debug)]
 pub struct Draft {
@@ -13,8 +16,9 @@ pub struct Draft {
 }
 
 impl Draft {
-    pub fn read() -> Self {
-        Self::of(stored())
+    /// `dir` is where rml keeps its settings.
+    pub fn read(dir: &Path) -> Self {
+        Self::of(config::read_at(&dir.join(FILE)))
     }
 
     pub fn of(value: Value) -> Self {
@@ -40,7 +44,20 @@ impl Draft {
         !self.changes.is_empty()
     }
 
-    pub fn save(&self) -> Outcome<()> {
-        change(&self.changes)
+    pub fn save(&self, dir: &Path) -> Outcome<()> {
+        config::update_at(&dir.join(FILE), |stored| {
+            for change in &self.changes {
+                let Change::Switch(..) = change else {
+                    make(stored, change);
+                    continue;
+                };
+                // Switched on once more, every state would be on
+                for key in ["enabled", "off"] {
+                    stored[key] = self.value[key].clone();
+                }
+            }
+        })?;
+        settings_changed();
+        Ok(())
     }
 }

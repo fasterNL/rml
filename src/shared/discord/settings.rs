@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use super::super::{Outcome, config};
 use super::template;
 
-const FILE: &str = "discord.json";
+pub(super) const FILE: &str = "discord.json";
 pub const NONE: &str = "none";
 const LINE_LENGTH: usize = 128;
 const LABEL_LENGTH: usize = 32;
