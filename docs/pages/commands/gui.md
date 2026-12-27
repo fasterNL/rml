@@ -5,7 +5,7 @@ rml gui [PAGE]
 rml gui library
 ```
 
-`rml` in a window: instances, modpacks, Modrinth, versions, servers, accounts, skins and logs. Commands that ask questions open in a terminal window: that of the variable `TERMINAL`, or one that is installed.
+`rml` in a window: instances, modpacks, Modrinth and CurseForge, versions, servers, accounts, skins and logs. Commands that ask questions open in a terminal window: that of the variable `TERMINAL`, or one that is installed.
 
 A double click on the file of `rml` in the file manager opens the window too. In a terminal, `rml` without arguments still prints the help.
 
@@ -39,11 +39,11 @@ Play installs and checks what is missing, starts the game and shows its log. The
 
 ## Instances
 
-The page of an instance has its mods, packs, shaders, worlds, servers, screenshots, snapshots, log and settings. **Check for updates** shows a plan first; nothing changes before you accept it.
+The page of an instance has its mods, packs, shaders, worlds, servers, screenshots, snapshots, log and settings. **Check for updates** shows a plan first; nothing changes before you accept it. With [an API key](curseforge.md#the-api-key) it asks CurseForge too, and the plan says where each file is from.
 
-An instance made of a modpack from Modrinth has **Update modpack** and **Repair modpack** in the menu `…`. Both show what would be added, replaced and removed. Files of your own that would be replaced are marked. Worlds are backed up and a snapshot is taken first.
+An instance made of a modpack from Modrinth or CurseForge has **Update modpack** and **Repair modpack** in the menu `…`. Both show what would be added, replaced and removed. Files of your own that would be replaced are marked. Worlds are backed up and a snapshot is taken first.
 
-To import an instance or a `.mrpack`, open **Import** or drop the file on the window.
+To import an instance, a `.mrpack` or a `.zip` from CurseForge, open **Import** or drop the file on the window.
 
 Where files are managed, **Open folder** shows them in the file manager and **Copy path** copies where they are. This is also so for servers.
 
@@ -52,6 +52,14 @@ Where files are managed, **Open folder** shows them in the file manager and **Co
 **Find on Modrinth** on the page of an instance or a server opens the search for it, with the type of content, the Minecraft version and the loader chosen. What is installed there already is marked. The page of a project shows how far an installation is.
 
 **Install by name or hash** takes several names at once, such as `sodium lithium`, and installs them with their dependencies. An instance gets a snapshot first.
+
+## CurseForge
+
+The switch on the page of Modrinth searches [CurseForge](curseforge.md) instead, with the same type, version, loader and instance. Without [an API key](curseforge.md#the-api-key) the page says how to get one, and the rest of the window works. Your own servers take only from Modrinth.
+
+Some files are [for a browser only](curseforge.md#files-for-a-browser). The plan lists them: **Open page** leads to the download, **Search the downloads** plans again with what is in the downloads folder.
+
+An instance whose modpack still lacks such files is marked as **Unfinished** in the library. **Finish** on its page opens the repair of the modpack with what is in the downloads folder. The instance can be played before that; the window warns about it.
 
 ## Servers
 
