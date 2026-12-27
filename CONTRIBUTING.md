@@ -22,6 +22,7 @@ Thanks for your interest in the project!
   - `resman/upgrade.rs` — `upgrade` of mods, resource packs and shaders; needs `instances` and `modrinth`
   - `resman/worlds/` — `rml resman worlds …`, gated behind `resman-worlds`
   - `crash.rs`, `clean.rs` — gated behind `#[cfg(feature = "instances")]`
+  - `discord/` — `rml discord …`, gated behind `discord`; what it shares with the interfaces is in `src/shared/discord/`
   - `login/` — `ely.rs`, `mod.rs` — gated behind `#[cfg(feature = "ely")]`
   - `versions/` — `fetch_list.rs`, `install.rs`, `mod.rs`
   - `modloaders/` — gated behind `#[cfg(any(feature = "fabric", feature = "quilt", feature = "neoforge"))]`
@@ -88,6 +89,7 @@ The CLI is a thin layer on top of `rmlib`. `rml` must not re-implement launcher 
    | `resman` | `rml resman …` command group |
    | `resman-mods` | `rml resman mods …`; `rml resman mods upgrade` also needs `instances` and `modrinth` |
    | `resman-worlds` | `rml resman worlds …` (on by default; implies `resman`) |
+   | `discord` | `rml discord …` and the activity of games in the Discord profile (on by default; implies `instances`) |
    | `tui` | `rml tui` (off by default; implies `instances`, `modrinth` and `resman-mods`) |
    | `gui` | `rml gui` (off by default; implies what its pages need) |
 
@@ -221,6 +223,7 @@ Questions and suggestions — in Issues.
   - `resman/upgrade.rs` — `upgrade` модов, ресурспаков и шейдеров; требует `instances` и `modrinth`
   - `resman/worlds/` — `rml resman worlds …`, под `resman-worlds`
   - `crash.rs`, `clean.rs` — под `#[cfg(feature = "instances")]`
+  - `discord/` — `rml discord …`, под `discord`; общее с интерфейсами лежит в `src/shared/discord/`
   - `login/` — `ely.rs`, `mod.rs` — под `#[cfg(feature = "ely")]`
   - `versions/` — `fetch_list.rs`, `install.rs`, `mod.rs`
   - `modloaders/` — под `#[cfg(any(feature = "fabric", feature = "quilt", feature = "neoforge"))]`
@@ -286,6 +289,7 @@ CLI — тонкий слой над `rmlib`. `rml` не должен занов
    | `resman` | группа команд `rml resman …` |
    | `resman-mods` | `rml resman mods …`; `rml resman mods upgrade` также требует `instances` и `modrinth` |
    | `resman-worlds` | `rml resman worlds …` (по умолчанию; подразумевает `resman`) |
+   | `discord` | `rml discord …` и показ игр в профиле Discord (по умолчанию; подразумевает `instances`) |
    | `tui` | `rml tui` (по умолчанию выключена; подразумевает `instances`, `modrinth` и `resman-mods`) |
    | `gui` | `rml gui` (по умолчанию выключена; подразумевает всё нужное её страницам) |
 
