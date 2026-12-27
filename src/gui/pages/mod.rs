@@ -347,7 +347,7 @@ pub mod testing {
     pub use super::commands::Message as CommandsMessage;
     pub use super::hosting::testing::*;
     pub use super::instance::testing::*;
-    pub use super::library::{Library, Message as LibraryMessage};
+    pub use super::library::{Library, Loader as LibraryLoader, Message as LibraryMessage};
     pub use super::modrinth::Modrinth;
     pub use super::project::{Message as ProjectMessage, ProjectPage, Tab as ProjectTab};
     pub use super::target::Target;
@@ -418,7 +418,7 @@ pub mod testing_rest {
     pub use super::clean::{Item as CleanItem, Plan};
     pub use super::logs::{Cause, Tab as LogsTab, Verdict};
     pub use super::skins::Detail as SkinDetail;
-    pub use super::welcome::Message as WelcomeMessage;
+    pub use super::welcome::{Loader as WelcomeLoader, Message as WelcomeMessage};
 
     impl super::Pages {
         pub fn accounts(&mut self) -> &mut super::accounts::Accounts {

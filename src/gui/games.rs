@@ -308,7 +308,7 @@ pub fn preparation(
     ))
 }
 
-fn report(progress: &Progress, event: PlayEvent) {
+pub(super) fn report(progress: &Progress, event: PlayEvent) {
     match event {
         PlayEvent::ResolvingLoader(_) => progress.stage(strings::stage_loader_find()),
         PlayEvent::InstallingMinecraft { version } => {
@@ -317,7 +317,7 @@ fn report(progress: &Progress, event: PlayEvent) {
         PlayEvent::InstallingLoader { loader, version } => {
             progress.stage(strings::installing_loader(loader.id(), &clean(&version)));
             // Its installer is a program that would go on without us
-            progress.whole(loader == Loader::NeoForge);
+            progress.whole(matches!(loader, Loader::NeoForge | Loader::Forge));
         }
         PlayEvent::InstallingJava { major } => {
             // Steps follow each other: the installer of the loader has ended

@@ -3,6 +3,7 @@
 mod catalog;
 mod drops;
 mod flow;
+mod forge;
 mod forms;
 mod gallery;
 mod hosting;

@@ -339,6 +339,9 @@ fn store(instances: &Instances, name: &str, saved: &Values, draft: &Values) -> O
         if config.neoforge.is_some() && !changed(Key::LoaderVersion) {
             config.neoforge = Some("latest".into());
         }
+        if config.forge.is_some() && !changed(Key::LoaderVersion) {
+            config.forge = Some("latest".into());
+        }
         config.version_id = text(Key::Version);
     }
     if changed(Key::Loader) || changed(Key::LoaderVersion) {
@@ -348,6 +351,7 @@ fn store(instances: &Instances, name: &str, saved: &Values, draft: &Values) -> O
             "fabric" => config.fabric = release,
             "quilt" => config.quilt = release,
             "neoforge" => config.neoforge = release,
+            "forge" => config.forge = release,
             _ => {}
         }
     }
@@ -518,6 +522,14 @@ impl InstancePage {
                 });
             }
             Message::Set(key, value) => {
+                if key == Key::Loader {
+                    // A release belongs to one loader
+                    let saved = &self.settings.saved;
+                    let same = self::value(saved, key) == value;
+                    let release = self::value(saved, Key::LoaderVersion);
+                    let release = if same { release } else { "" }.to_string();
+                    self.settings.draft.insert(Key::LoaderVersion, release);
+                }
                 self.settings.draft.insert(key, value);
             }
             Message::Account(account) => {
@@ -697,6 +709,7 @@ impl InstancePage {
                 ("fabric", "Fabric"),
                 ("quilt", "Quilt"),
                 ("neoforge", "NeoForge"),
+                ("forge", "Forge"),
             ]),
             Key::Ely | Key::Betafix => {
                 let on = value == "true";
@@ -757,7 +770,9 @@ impl InstancePage {
                 }
             }
         };
-        let reset = (!value.is_empty() && key != Key::Version).then(|| {
+        // No room for it beside five loaders, and Vanilla is the default
+        let resets = !matches!(key, Key::Version | Key::Loader);
+        let reset = (!value.is_empty() && resets).then(|| {
             text_button(ui, words::default())
                 .small()
                 .ghost()
