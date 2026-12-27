@@ -843,7 +843,8 @@ impl App {
         }
         if !self.env.games.is_active(&key) {
             self.env.now = Instant::now();
-            if let Some(job) = preparation(&spec, self.env.instances()) {
+            let job = preparation(&spec, self.env.instances(), self.env.fixed.is_some());
+            if let Some(job) = job {
                 let id = self.env.tasks.add(job);
                 self.env.games.add(spec, Some(id));
                 tasks.push(self.env.tasks.next().map(Message::Task));
@@ -1127,7 +1128,24 @@ fn picture(path: &str) -> Outcome<Option<iced::widget::image::Handle>> {
     )))
 }
 
+/// Whether the user did it, not the system or the window itself.
+#[cfg(feature = "discord")]
+fn is_touch(event: &iced::Event) -> bool {
+    match event {
+        iced::Event::Keyboard(_) | iced::Event::Touch(_) => true,
+        iced::Event::Mouse(event) => !matches!(
+            event,
+            mouse::Event::CursorEntered | mouse::Event::CursorLeft
+        ),
+        _ => false,
+    }
+}
+
 fn listen(event: iced::Event, status: iced::event::Status, _: window::Id) -> Option<Message> {
+    #[cfg(feature = "discord")]
+    if is_touch(&event) {
+        crate::shared::discord::touched();
+    }
     let ignored = status == iced::event::Status::Ignored;
     match event {
         iced::Event::Keyboard(keyboard::Event::KeyPressed {

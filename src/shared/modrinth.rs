@@ -260,7 +260,7 @@ pub async fn install_pack(
         .await;
     #[cfg(feature = "discord")]
     if let Some(discord) = discord {
-        let _ = tokio::task::spawn_blocking(move || discord.close()).await;
+        discord.close_later(std::time::Duration::ZERO);
     }
     let made = made.map_err(error)?;
     Ok((clean(&chosen.name), made.instance.name))

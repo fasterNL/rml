@@ -8,6 +8,8 @@ use iced::widget::{Id, column, container, row, space};
 use iced::{Center, Fill, Task};
 use rmlib::core::java::{JavaInstall, JavaKind, JavaProvider};
 use rmlib::core::version::install::{InstallOptions, install_with, resolve_installation_paths};
+#[cfg(feature = "discord")]
+use rmlib::extra::instances::PlayEvent;
 use rmlib::extra::server::{ServerCore, core_builds};
 
 use super::{Env, Header, Page};
@@ -28,6 +30,8 @@ use crate::gui::widgets::dialog::{Confirm, Dialog};
 use crate::gui::widgets::feedback::{self, Kind};
 use crate::gui::widgets::input::{self, Segment, check, segments, select, switch};
 use crate::gui::widgets::path::{self, Act};
+#[cfg(feature = "discord")]
+use crate::shared::discord::Game;
 use crate::shared::text::{clean, sanitize};
 use crate::shared::versions::{installed, installed_loaders, numbers, releases};
 use crate::shared::{Outcome, error};
@@ -464,13 +468,31 @@ impl Versions {
         };
         let name = sanitize(form.id.as_deref().unwrap_or(&form.json));
         let title = words::installing(&name);
+        #[cfg(feature = "discord")]
+        let tested = env.fixed.is_some();
         Do::Start(Job::online(
             title,
             Changed::Library,
             move |progress| async move {
                 let told = progress.clone();
-                let work = install_with(&options, move |event| told.install(event));
+                #[cfg(feature = "discord")]
+                let discord = if tested {
+                    None
+                } else {
+                    Game::of_installation(options.version_id.as_deref())
+                };
+                let work = install_with(&options, |event| {
+                    #[cfg(feature = "discord")]
+                    if let Some(discord) = &discord {
+                        discord.event(&PlayEvent::Install(event));
+                    }
+                    told.install(event);
+                });
                 let done = progress.bytes.track(work).await;
+                #[cfg(feature = "discord")]
+                if let Some(discord) = discord {
+                    discord.close_later(std::time::Duration::ZERO);
+                }
                 done.map_err(|e| clean(&e.to_string()))?;
                 Ok(words::installed(&name))
             },

@@ -120,6 +120,11 @@ fn follow(presence: &Presence) {
         if changed || read.elapsed() >= LOOK {
             settings = Settings::read();
             read = Instant::now();
+            let account = account(&InstanceConfig::default());
+            if facts.account != account {
+                facts.account = account;
+                profile = None;
+            }
         }
     }
     presence.close(GOODBYE);

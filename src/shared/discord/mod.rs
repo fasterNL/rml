@@ -32,7 +32,7 @@ pub use drawing::draw;
 #[cfg(any(feature = "tui", feature = "gui"))]
 pub use form::{Cell, Entry, Form};
 pub use game::Game;
-#[cfg(feature = "tui")]
+#[cfg(any(feature = "tui", feature = "gui"))]
 pub use launcher::{Launcher, touched};
 #[cfg(feature = "gui")]
 pub use settings::NONE;

@@ -358,6 +358,15 @@ impl Game {
         }
         self.0.presence.close(GOODBYE);
     }
+
+    /// For an interface, which does not wait for it.
+    #[cfg(any(feature = "tui", feature = "gui"))]
+    pub fn close_later(self, after: Duration) {
+        std::thread::spawn(move || {
+            std::thread::sleep(after);
+            self.close();
+        });
+    }
 }
 
 impl Drop for Game {
