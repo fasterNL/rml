@@ -25,6 +25,14 @@ use crate::shared::Outcome;
 use crate::shared::discord::{Cell, Draft, Form, NONE, State, obstacles};
 use crate::shared::text::clean;
 
+/// The width of the list of states: the longest name, a mark and a switch.
+const STATES: f32 = 216.0;
+/// Two fields side by side need this.
+const PAIR: f32 = 384.0;
+/// Beside what scrolls, for its bar.
+const BAR: f32 = 12.0;
+const GAP: f32 = 16.0;
+
 /// How often to look whether Discord runs by now.
 const LOOK: Duration = Duration::from_secs(5);
 
@@ -298,27 +306,34 @@ impl Page for Discord {
             return feedback::loading_tiles(ui, 1, 3);
         };
         let states = self.states(ui, form);
-        let fields = self.fields(ui, form);
+        let fields = |pairs| self.fields(ui, form, pairs);
         let card = card::view(ui, form, &loaded.reasons);
         let scrolled = |content: Element<'a, Message>| {
-            let content = container(content).padding(Padding::ZERO.right(16).bottom(16));
+            let content = container(content).padding(Padding::ZERO.right(BAR).bottom(16));
             dialog::scroll(ui, content).width(Fill).height(Fill)
         };
         let width = ui.page_width();
-        let content: Element<'a, Message> = if width > 900.0 {
+        // Whether two fields fit side by side next to what is this wide
+        let fits = |beside: f32| width - beside - BAR >= PAIR;
+        let content: Element<'a, Message> = if fits(STATES + card::WIDTH + 2.0 * GAP) {
             row![
-                container(states).width(220),
-                scrolled(fields),
-                container(card).width(280)
+                container(states).width(STATES),
+                scrolled(fields(true)),
+                container(card).width(card::WIDTH)
             ]
-            .spacing(24)
+            .spacing(GAP)
             .into()
-        } else if width > 640.0 {
+        } else if width > 700.0 {
             let side = column![states, card].spacing(24).into();
-            row![container(scrolled(side)).width(272), scrolled(fields)]
-                .spacing(16)
-                .into()
+            let side_width = card::WIDTH + BAR;
+            row![
+                container(scrolled(side)).width(side_width),
+                scrolled(fields(fits(side_width + GAP)))
+            ]
+            .spacing(GAP)
+            .into()
         } else {
+            let fields = fields(fits(0.0));
             scrolled(column![states, fields, card].spacing(24).into()).into()
         };
         let bar = self.save_bar(ui);

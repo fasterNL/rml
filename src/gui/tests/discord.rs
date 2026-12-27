@@ -3,7 +3,8 @@
 
 use std::path::PathBuf;
 
-use iced::Size;
+use iced::{Rectangle, Size};
+use image::RgbaImage;
 use serde_json::{Value, json};
 
 use super::Bench;
@@ -417,6 +418,26 @@ async fn the_page_is_drawn() {
     }
 }
 
+/// Where the card is, by the colour of its ground.
+fn card_in(picture: &RgbaImage, ground: [u8; 3]) -> Rectangle<u32> {
+    let (width, height) = picture.dimensions();
+    let own = |x: &u32, y| picture.get_pixel(*x, y).0[..3] == ground;
+    // A few pixels of this colour are elsewhere too
+    let full = |y: &u32| (0..width).filter(|x| own(x, *y)).count() > 200;
+    let top = (0..height).find(full).expect("a card");
+    let bottom = (0..height).rfind(full).unwrap();
+    // Below the round corners and above the text
+    let row = top + 12;
+    let x = (0..width - 200).find(|x| (*x..x + 200).all(|x| own(&x, row)));
+    let x = x.expect("a card");
+    Rectangle {
+        x,
+        y: top,
+        width: (x..width).take_while(|x| own(x, row)).count() as u32,
+        height: bottom - top + 1,
+    }
+}
+
 /// It is the card of Discord in every theme, and what is long does not make it larger.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_card_looks_as_in_discord() {
@@ -428,17 +449,12 @@ async fn the_card_looks_as_in_discord() {
             let mut seen = Vec::new();
             for what in ["short", "long"] {
                 // The last is the smallest window at a large scale
-                for (width, height) in [(1280, 800), (960, 800), (560, 1700)] {
+                for (width, height) in [(1280, 800), (960, 800), (560, 2100)] {
                     let size = Size::new(width as f32, height as f32);
                     let picture = bench.picture(size).await;
                     let name = format!("{mode}/discord-card-{density}-{what}");
                     super::save(&picture, &name);
-                    // A few pixels of this colour are elsewhere too
-                    let own = |x, y| picture.get_pixel(x, y).0[..3] == ground;
-                    let full = |y: &u32| (0..width).filter(|x| own(*x, *y)).count() > 200;
-                    let first = (0..height).find(full).expect("a card");
-                    let last = (0..height).rfind(full).unwrap();
-                    seen.push(last - first);
+                    seen.push(card_in(&picture, ground).height);
                 }
                 let state = State::Multiplayer;
                 let long = "Много слов ".repeat(11);
@@ -451,6 +467,29 @@ async fn the_card_looks_as_in_discord() {
             assert_eq!(seen[..3], seen[3..], "{mode} {density}");
         }
     }
+}
+
+/// Rather a column less than a card that is squeezed.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_card_has_its_full_width() {
+    let mut bench = opened(r#"{ "mode": "dark" }"#, &json!({"enabled": true})).await;
+    bench.discord(M::Page(4)).await;
+    let mut squeezed = Vec::new();
+    for width in (720..=1600).step_by(40) {
+        let picture = bench.picture(Size::new(width as f32, 1700.0)).await;
+        let card = card_in(&picture, [35, 36, 40]);
+        if card.width != 360 {
+            squeezed.push((width, card.width));
+        }
+    }
+    assert_eq!(squeezed, []);
+    let picture = bench.picture(WIDE).await;
+    let card = card_in(&picture, [35, 36, 40]);
+    assert_eq!((card.x + card.width, card.width), (1280 - 28, 360));
+    // The fields end before it
+    let ground = picture.get_pixel(card.x - 1, card.y);
+    let mut between = (card.x - 26..card.x).flat_map(|x| (card.y..800).map(move |y| (x, y)));
+    assert!(between.all(|(x, y)| picture.get_pixel(x, y) == ground));
 }
 
 /// The forms of `rml discord` come from its arguments.

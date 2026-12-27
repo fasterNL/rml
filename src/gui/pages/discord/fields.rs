@@ -122,7 +122,13 @@ impl Discord {
         Effect::none()
     }
 
-    pub(super) fn fields<'a>(&'a self, ui: &'a Ui, form: &'a Form) -> Element<'a, Message> {
+    /// With `pairs` there is room for two side by side.
+    pub(super) fn fields<'a>(
+        &'a self,
+        ui: &'a Ui,
+        form: &'a Form,
+        pairs: bool,
+    ) -> Element<'a, Message> {
         let entries = &form.pages[form.page];
         let changed = entries.iter().any(|entry| is_changed(form, entry.cell));
         let defaults = changed.then(|| {
@@ -133,10 +139,16 @@ impl Discord {
                 .on_press(Message::Defaults(false))
                 .into()
         });
+        let (end, last) = if pairs {
+            (defaults, None)
+        } else {
+            (None, defaults)
+        };
         if form.page == 0 {
             let rows = entries.iter().map(|entry| common(ui, form, entry));
             let rows = forms::settings(ui, rows.collect());
-            return section(ui, words::general(), None, defaults, rows);
+            let content = column![rows, last].spacing(16);
+            return section(ui, words::general(), None, end, content);
         }
         let state = form.state();
         use Field::{Button1, Button2, Large, Line1, Line2, Small};
@@ -150,18 +162,19 @@ impl Discord {
                 words::line2(),
                 Some(words::line_help())
             ),
-            row![
+            pair(
+                pairs,
                 picture(ui, form, Cell::Picture(state, Large), words::large()),
                 picture(ui, form, Cell::Picture(state, Small), words::small()),
-            ]
-            .spacing(12),
+            ),
             time(ui, form, state),
-            button(ui, form, state, Button1, words::button1()),
-            button(ui, form, state, Button2, words::button2()),
+            button(ui, form, state, Button1, words::button1(), pairs),
+            button(ui, form, state, Button2, words::button2(), pairs),
             ui.small(words::buttons_help()).color(ui.c.text_quiet),
+            last,
         ]
         .spacing(16);
-        section(ui, words::state(state), None, defaults, content)
+        section(ui, words::state(state), None, end, content)
     }
 
     fn line<'a>(
@@ -182,6 +195,19 @@ impl Discord {
         let end = row![undo(ui, form, cell), insert].spacing(4);
         let field = typed(ui, form, cell, words::no_line());
         labelled_with(ui, label, Some(end.into()), field, help, wrong(form, cell))
+    }
+}
+
+/// Side by side, or one below the other.
+fn pair<'a>(
+    beside: bool,
+    one: Element<'a, Message>,
+    other: Element<'a, Message>,
+) -> Element<'a, Message> {
+    if beside {
+        row![one, other].spacing(12).into()
+    } else {
+        column![one, other].spacing(16).into()
     }
 }
 
@@ -280,18 +306,19 @@ fn button<'a>(
     state: State,
     field: Field,
     label: &'a str,
+    pairs: bool,
 ) -> Element<'a, Message> {
     let (text, opens) = (Cell::Text(state, field), Cell::Opens(state, field));
     let usual = form.draft.settings().look(state).button(field);
     let usual = usual.map_or("", |button| button.opens.text());
     let (list, link) = choices(ui, form, opens);
-    let half = |content| container(content).width(Fill);
+    let half = |content| container(content).width(Fill).into();
     let text = typed(ui, form, text, usual);
     let text = labelled_with(ui, label, None, text, None, None);
     let undo = undo(ui, form, opens);
     let list = labelled_with(ui, words::opens(), undo, list, None, None);
     let wrong = wrong(form, opens).map(|wrong| input::refused(ui, wrong));
-    column![row![half(text), half(list)].spacing(12), link, wrong]
+    column![pair(pairs, half(text), half(list)), link, wrong]
         .spacing(8)
         .into()
 }

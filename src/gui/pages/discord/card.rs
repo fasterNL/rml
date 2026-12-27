@@ -14,6 +14,8 @@ use crate::gui::widgets::{Element, icon, rounded};
 use crate::shared::discord::{Card, Facts, Form, Shown, card_of};
 use crate::shared::text::sanitize;
 
+/// As wide as Discord draws it.
+pub const WIDTH: f32 = 360.0;
 const LARGE: f32 = 72.0;
 const SMALL: f32 = 20.0;
 /// Around the small picture, and how far that lies outside of the large one.
@@ -122,7 +124,7 @@ fn drawn<'a>(ui: &Ui, card: &Card) -> Element<'a, Message> {
     let content = column![head.color(c.quiet), what, buttons].spacing(10);
     container(content)
         .width(Fill)
-        .max_width(360)
+        .max_width(WIDTH)
         .padding([14, 16])
         .style(move |_| filled(c.ground, 10.0))
         .into()
