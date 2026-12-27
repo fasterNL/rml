@@ -200,6 +200,8 @@ fn states() -> Vec<(&'static str, App)> {
         ("library", app()),
         ("content", with_mods()),
         ("modrinth", with_hits("mod")),
+        ("curseforge", super::curseforge::with_files("mod")),
+        ("curseforge plan", super::curseforge::with_plan()),
         ("versions", versions()),
         ("accounts", accounts()),
         ("settings", settings()),

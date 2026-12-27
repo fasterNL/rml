@@ -242,6 +242,7 @@ pub struct Context {
     pub file: Option<(&'static str, PathBuf)>,
     pub world: Option<String>,
     pub project: Option<String>,
+    pub curseforge_project: Option<String>,
     pub skin: Option<String>,
     pub runtime: Option<String>,
     /// Provider and name of the selected account.
@@ -376,15 +377,19 @@ impl Form {
 
     /// Fills in the loaders: an argument that takes several gets all of them.
     pub fn set_loaders(&mut self, loaders: &str) {
-        let Some(at) = self.position("loader") else {
+        self.set_words("loader", loaders);
+    }
+
+    pub fn set_words(&mut self, id: &str, words: &str) {
+        let Some(at) = self.position(id) else {
             return;
         };
         match &mut self.values[at] {
             Value::Text(input) if self.spec.fields[at].kind == Kind::Many => {
-                *input = loaders.into();
+                *input = words.into();
             }
             _ => {
-                self.set("loader", loaders.split(' ').next().unwrap_or(""));
+                self.set(id, words.split(' ').next().unwrap_or(""));
             }
         }
     }
@@ -466,6 +471,13 @@ impl Form {
                 ("game_version", version),
                 ("loader", loader),
                 ("world", context.world.as_deref()),
+            ]),
+            ["curseforge", ..] => wanted.extend([
+                ("id_or_slug", context.curseforge_project.as_deref()),
+                ("targets", context.curseforge_project.as_deref()),
+                ("game_path", dir),
+                ("game_version", version),
+                ("loader", loader),
             ]),
             ["run"] => {
                 wanted.push(("instance_name", instance));
@@ -875,7 +887,7 @@ impl Form {
             // They print their plan and ask about it
             ["instance", "upgrade" | "repair"] => !self.flag("yes") && !self.flag("check"),
             // It prints the plan and asks about it
-            ["modrinth", "install" | "install-version"] => {
+            ["modrinth", "install" | "install-version"] | ["curseforge", "install"] => {
                 self.value("instance").is_some() && !self.flag("yes")
             }
             // It asks and names the instances that use the version
@@ -889,9 +901,10 @@ impl Form {
     /// What to ask before running, for a command that loses something. A command
     /// that would ask by itself is then told not to.
     pub fn confirm(&mut self) -> Option<Vec<String>> {
+        let of_site = |p: &String| matches!(p.as_str(), "modrinth" | "curseforge");
         // `modrinth install` asks only about a server
         let yes = self.position("yes").filter(|_| {
-            self.spec.path.first().is_none_or(|p| p != "modrinth")
+            !self.spec.path.first().is_some_and(of_site)
                 || self.value("server").is_some()
                 || self.value("instance").is_some()
         });
@@ -903,8 +916,7 @@ impl Form {
         let shows_plan = (matches!(last, "upgrade" | "repair")
             && self.spec.path.first().is_some_and(|p| p == "instance")
             || self.spec.path == ["versions", "remove"]
-            || self.spec.path.first().is_some_and(|p| p == "modrinth")
-                && self.value("instance").is_some())
+            || self.spec.path.first().is_some_and(of_site) && self.value("instance").is_some())
             && !self.flag("yes");
         if preview || harmless || shows_plan {
             return None;
@@ -1029,6 +1041,11 @@ fn asks_itself(yes: &Field) -> bool {
 impl Form {
     /// The single value of the argument, as text.
     pub fn value(&self, id: &str) -> Option<String> {
-        self.typed(self.position(id)?).ok()?.into_iter().next()
+        self.values_of(id).into_iter().next()
+    }
+
+    pub fn values_of(&self, id: &str) -> Vec<String> {
+        let typed = self.position(id).and_then(|at| self.typed(at).ok());
+        typed.unwrap_or_default()
     }
 }

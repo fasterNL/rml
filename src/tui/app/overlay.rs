@@ -115,13 +115,14 @@ impl App {
                     match (code, row) {
                         (KeyCode::Esc | KeyCode::Char('q'), _) => return Vec::new(),
                         (KeyCode::Char('i'), _) if !marked.is_empty() => {
-                            return self.install_several(marked);
+                            // The search can be on the other site by now
+                            let mut rows = list.all().iter();
+                            let row = rows.find(|r| marked.contains(&r.hit.id));
+                            let site = row.map(|r| r.hit.site).unwrap_or_default();
+                            return self.install_several(site, marked);
                         }
                         (KeyCode::Char('i'), Some(row)) => return self.install(&row.hit),
-                        (KeyCode::Enter, Some(row)) => {
-                            return self
-                                .fetch("fetching details", |n| Effect::Project(n, row.hit.id));
-                        }
+                        (KeyCode::Enter, Some(row)) => return self.show_project(&row.hit),
                         (KeyCode::Char('o'), _) => {
                             let wanted = list.all().iter().filter(|r| {
                                 r.kind == "optional" && !r.installed && !r.hit.id.is_empty()
@@ -175,6 +176,13 @@ impl App {
                     }
                     self.start_job("applying the changes", Effect::Apply(view.plan))
                 }
+                KeyCode::Char('D') if view.again.is_some() => match view.again {
+                    Some(mut request) => {
+                        request.downloads = true;
+                        self.plan_again(request)
+                    }
+                    None => Vec::new(),
+                },
                 KeyCode::Esc | KeyCode::Char('n' | 'N' | 'q') => {
                     self.info("nothing was changed");
                     Vec::new()
@@ -291,7 +299,10 @@ impl App {
             (KeyCode::Char('d'), _) => return self.dependencies(&view.hit, None),
             (KeyCode::Char('v'), _) => {
                 let id = view.hit.id;
-                return self.open_form("modrinth versions", &[("project_id", &id)]);
+                return match view.hit.site {
+                    Site::Modrinth => self.open_form("modrinth versions", &[("project_id", &id)]),
+                    Site::CurseForge => self.open_form("curseforge files", &[("id_or_slug", &id)]),
+                };
             }
             (KeyCode::Esc | KeyCode::Char('q' | 'g'), Some(_)) => view.picture = None,
             (KeyCode::Esc | KeyCode::Char('q'), None) => return Vec::new(),

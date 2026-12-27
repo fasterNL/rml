@@ -11,6 +11,7 @@ use super::super::images::Source;
 use super::super::input::Input;
 use super::super::suggest::{Ask, Candidate};
 use super::super::text::Output;
+use super::curseforge::{PlanRequest, Site};
 #[cfg(feature = "server")]
 use super::hosting::{HostEffect, HostMenu, HostReply, PropRow};
 use super::list::{List, Row, moved};
@@ -101,6 +102,7 @@ impl Row for ContentRow {
 
 #[derive(Debug, Clone, Default)]
 pub struct Hit {
+    pub site: Site,
     pub id: String,
     pub kind: String,
     pub title: String,
@@ -119,9 +121,10 @@ impl Row for Hit {
     }
 }
 
-/// Filters of a Modrinth search; an empty text filters nothing.
+/// Filters of a search; an empty text filters nothing.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SearchRequest {
+    pub site: Site,
     pub query: String,
     pub kind: String,
     pub game_version: String,
@@ -289,7 +292,7 @@ pub struct DependencyRequest {
 /// Something a version of a project names as its dependency.
 #[derive(Debug, Clone, Default)]
 pub struct DependencyRow {
-    /// Without an id it is not on Modrinth.
+    /// Without an id it is not on the site.
     pub hit: Hit,
     /// `required`, `optional`, `incompatible` or `embedded`.
     pub kind: String,
@@ -306,7 +309,7 @@ impl Row for DependencyRow {
     }
 }
 
-/// A version of a Modrinth project.
+/// A version of a project, for CurseForge a file.
 #[derive(Debug, Clone, Default)]
 pub struct ReleaseRow {
     pub id: String,
@@ -338,6 +341,8 @@ pub struct PlanView {
     pub blocked: bool,
     /// It was made for a server of one's own, not for an instance.
     pub server: bool,
+    /// Asks for it again, if some files are for a browser.
+    pub again: Option<PlanRequest>,
     /// Absent only in tests.
     pub plan: Option<Arc<UpgradePlan>>,
 }
@@ -437,7 +442,7 @@ pub enum Overlay {
     },
     BackgroundPicker(List<BackgroundEffect>),
     Form(Box<Form>),
-    /// The filters of the search, as the arguments of `rml modrinth search`.
+    /// The filters of the search, as the arguments of its command.
     Filters(Box<Form>),
     /// The output of the last command.
     Console,
@@ -488,11 +493,13 @@ pub enum Effect {
     PlanInstalls(u64, String, Vec<String>),
     /// Instance, project and version.
     PlanInstall(u64, String, String, String),
+    PlanCurseforge(u64, Box<PlanRequest>),
     Apply(Option<Arc<UpgradePlan>>),
     /// This version of a modpack as a new instance.
     InstallPack(String),
     Search(u64, SearchRequest),
     Project(u64, String),
+    CurseforgeProject(u64, String),
     /// Drop the plan or details still being fetched.
     CancelFetch,
     CancelSearch,

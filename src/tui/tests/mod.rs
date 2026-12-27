@@ -1,3 +1,4 @@
+mod curseforge;
 mod draw;
 mod forms;
 #[cfg(feature = "server")]
@@ -97,6 +98,7 @@ fn with_mods() -> App {
 
 fn hit(id: &str, kind: &str) -> Hit {
     Hit {
+        site: Site::Modrinth,
         id: id.into(),
         kind: kind.into(),
         title: format!("Project {id}"),

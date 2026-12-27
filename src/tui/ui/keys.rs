@@ -47,7 +47,7 @@ fn screen_keys(screen: Screen) -> Keys {
             ("a", "add a mod, pack or shader file from disk"),
             ("d", "remove, keeping a backup"),
             ("u", "check mods, packs or shaders for upgrades"),
-            ("i", "find more on Modrinth"),
+            ("i", "find more on Modrinth or CurseForge"),
             ("p", "play; on a world, open it"),
             ("b", "back up a world"),
             ("r, Enter", "backups of a world"),
@@ -60,6 +60,7 @@ fn screen_keys(screen: Screen) -> Keys {
         ],
         Screen::Modrinth => &[
             ("/", "edit the query; Enter searches"),
+            ("c", "CurseForge; again: Modrinth"),
             ("t / T", "next, previous project type"),
             ("s", "sort"),
             ("f", "all filters"),
@@ -214,6 +215,14 @@ pub fn hints(app: &App) -> Keys {
             ("j/k", "scroll"),
             ("Esc", "close"),
         ],
+        Overlay::Plan(view) if view.again.is_some() && !view.empty && !view.blocked => &[
+            ("y", "apply without them"),
+            ("D", "look in the downloads"),
+            ("n", "cancel"),
+        ],
+        Overlay::Plan(view) if view.again.is_some() => {
+            &[("D", "look in the downloads"), ("Esc", "close")]
+        }
         Overlay::Plan(view) if !view.empty && !view.blocked => &[("y", "apply"), ("n", "cancel")],
         Overlay::Plan(_) | Overlay::Help(_) => &[("j/k", "scroll"), ("Esc", "close")],
         Overlay::Menu { .. } => &[("Enter", "open"), ("/", "find"), ("Esc", "close")],
@@ -365,6 +374,7 @@ pub fn hints(app: &App) -> Keys {
                 ("/", "search"),
                 ("Enter", "details"),
                 ("i", "install"),
+                ("c", "other site"),
                 ("t", "type"),
                 ("s", "sort"),
                 ("f", "filters"),

@@ -1,6 +1,7 @@
-//! Searching Modrinth and installing from it.
+//! Searching Modrinth or CurseForge and installing from them.
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
+use rmlib::extra::curseforge::MAX_RESULTS;
 use rmlib::extra::modrinth::compatible_loaders;
 
 use super::super::form::{Form, Invocation};
@@ -19,8 +20,6 @@ pub const KINDS: &[&str] = &[
     "plugin",
     "world",
 ];
-
-const SORTS: &[&str] = &["relevance", "downloads", "follows", "newest", "updated"];
 
 /// A server of one's own that is searched for, instead of the selection.
 #[cfg(feature = "server")]
@@ -81,6 +80,11 @@ pub struct Search {
 }
 
 impl Search {
+    pub fn selected(&self, site: Site) -> Option<String> {
+        let hit = self.results.current().filter(|hit| hit.site == site);
+        hit.map(|hit| hit.id.clone())
+    }
+
     pub fn set_kind(&mut self, kind: &str) {
         if self.filters.kind != kind {
             self.filters.kind = kind.into();
@@ -94,9 +98,23 @@ impl Search {
         self.filters.page = 1;
     }
 
+    fn change_site(&mut self, site: Site) {
+        self.filters = SearchRequest {
+            site,
+            kind: std::mem::take(&mut self.filters.kind),
+            ..SearchRequest::default()
+        };
+        self.chosen = false;
+        self.stale();
+    }
+
     pub fn pages(&self) -> u32 {
         let limit = u64::from(self.filters.limit.max(1));
-        u32::try_from(self.total.div_ceil(limit))
+        let total = match self.filters.site {
+            Site::Modrinth => self.total,
+            Site::CurseForge => self.total.min(MAX_RESULTS.into()),
+        };
+        u32::try_from(total.div_ceil(limit))
             .unwrap_or(u32::MAX)
             .max(1)
     }
@@ -157,6 +175,10 @@ impl App {
                 self.search.set_kind("mod");
             }
             self.search.of_server.clone_from(&self.search.server);
+            // Servers take only from Modrinth
+            if self.search.server.is_some() && self.search.filters.site != Site::Modrinth {
+                self.search.change_site(Site::Modrinth);
+            }
             other
         };
         #[cfg(not(feature = "server"))]
@@ -195,7 +217,8 @@ impl App {
             self.error("offline mode is on (--offline or Settings)");
             return Vec::new();
         }
-        self.info("searching Modrinth (Esc cancels)");
+        let site = self.search.filters.site.title();
+        self.info(format!("searching {site} (Esc cancels)"));
         self.request_search()
     }
 
@@ -210,7 +233,7 @@ impl App {
     }
 
     fn open_filters(&mut self) {
-        let Some(mut form) = Form::of("modrinth search") else {
+        let Some(mut form) = Form::of(self.search.filters.site.search_command()) else {
             return;
         };
         let f = &self.search.filters;
@@ -235,21 +258,32 @@ impl App {
         if !f.loader.is_empty() {
             form.set_loaders(&f.loader);
         }
+        if f.site == Site::CurseForge {
+            form.set_words("game_version", &f.game_version);
+            form.set_words("category", &f.category);
+        }
         self.overlay = Overlay::Filters(Box::new(form));
     }
 
     /// Takes the filters of the form.
     pub(super) fn apply_filters(&mut self, form: &Form) -> Vec<Effect> {
+        let site = self.search.filters.site;
         let read = |ids: &[&str]| ids.iter().find_map(|id| form.value(id)).unwrap_or_default();
+        // Only CurseForge is asked for several versions and categories
+        let several = |id: &str| match site {
+            Site::Modrinth => read(&[id]),
+            Site::CurseForge => form.values_of(id).join(" "),
+        };
         self.search.query = read(&["query"]).into();
         self.search.filters = SearchRequest {
+            site,
             query: String::new(),
             kind: Some(read(&["type", "project_type"]))
                 .filter(|k| !k.is_empty())
                 .unwrap_or_else(|| "any".into()),
-            game_version: read(&["game_version"]),
-            loader: read(&["loader"]),
-            category: read(&["category"]),
+            game_version: several("game_version"),
+            loader: form.values_of("loader").join(" "),
+            category: several("category"),
             client_side: read(&["client_side"]),
             server_side: read(&["server_side"]),
             index: read(&["index"]),
@@ -264,6 +298,7 @@ impl App {
     /// The query is not a filter and stays.
     fn reset_filters(&mut self) -> Vec<Effect> {
         let none = SearchRequest {
+            site: self.search.filters.site,
             query: self.search.filters.query.clone(),
             kind: "any".into(),
             page: self.search.filters.page,
@@ -274,7 +309,10 @@ impl App {
         self.search.filters = if self.search.chosen {
             none
         } else {
-            SearchRequest::default()
+            SearchRequest {
+                site: none.site,
+                ..SearchRequest::default()
+            }
         };
         self.search.stale();
         let effects = self.run_search();
@@ -286,6 +324,26 @@ impl App {
             });
         }
         effects
+    }
+
+    fn turn_site(&mut self) -> Vec<Effect> {
+        #[cfg(feature = "server")]
+        if self.search.server.is_some() {
+            self.info("servers get their mods and plugins from Modrinth");
+            return Vec::new();
+        }
+        self.search.change_site(self.search.filters.site.other());
+        let target = self.target().cloned();
+        self.search.follow(target.as_ref());
+        self.run_search()
+    }
+
+    pub(super) fn show_project(&mut self, hit: &Hit) -> Vec<Effect> {
+        let (site, id) = (hit.site, hit.id.clone());
+        self.fetch("fetching details", |n| match site {
+            Site::Modrinth => Effect::Project(n, id),
+            Site::CurseForge => Effect::CurseforgeProject(n, id),
+        })
     }
 
     fn modrinth_menu(&mut self) {
@@ -347,6 +405,9 @@ impl App {
         }
         if hit.kind == "datapack" {
             // It belongs to a world, which the form asks for
+            if hit.site == Site::CurseForge {
+                return self.open_form("curseforge install", &[("targets", &hit.id)]);
+            }
             return self.open_form("modrinth install-datapack", &[("id_or_slug", &hit.id)]);
         }
         let hit = Box::new(hit.clone());
@@ -383,13 +444,16 @@ impl App {
     }
 
     /// Installs the newest releases of several projects.
-    pub(super) fn install_several(&mut self, ids: Vec<String>) -> Vec<Effect> {
+    pub(super) fn install_several(&mut self, site: Site, ids: Vec<String>) -> Vec<Effect> {
         #[cfg(feature = "server")]
         if let Some(server) = &self.search.server {
             let name = server.name.clone();
             return self.fetch("planning the installation", |n| {
                 Effect::Host(HostEffect::PlanInstalls(n, name, ids))
             });
+        }
+        if site == Site::CurseForge {
+            return self.install_several_files(&ids);
         }
         let Some(target) = self.target().cloned() else {
             self.error("nothing to install into: make an instance first (1, n)");
@@ -410,6 +474,9 @@ impl App {
 
     /// Installs a version the way its type and the target allow.
     pub(super) fn install_release(&mut self, hit: &Hit, release: &ReleaseRow) -> Vec<Effect> {
+        if hit.site == Site::CurseForge {
+            return self.install_file(hit, release);
+        }
         let (id, number) = (release.id.clone(), &release.number);
         if hit.kind == "modpack" {
             let lines = vec![format!(
@@ -500,7 +567,8 @@ impl App {
                 self.run_search()
             }
             KeyCode::Char('s') => {
-                self.search.filters.index = turn(SORTS, &self.search.filters.index, false);
+                let sorts = self.search.filters.site.sorts();
+                self.search.filters.index = turn(sorts, &self.search.filters.index, false);
                 self.search.filters.page = 1;
                 self.run_search()
             }
@@ -509,18 +577,19 @@ impl App {
                 Vec::new()
             }
             KeyCode::Char('x') => self.reset_filters(),
+            KeyCode::Char('c') => self.turn_site(),
             KeyCode::Char('m') => {
-                self.modrinth_menu();
+                match self.search.filters.site {
+                    Site::Modrinth => self.modrinth_menu(),
+                    Site::CurseForge => self.curseforge_menu(),
+                }
                 Vec::new()
             }
             KeyCode::Char('n' | ']') | KeyCode::Right => self.turn_page(1),
             KeyCode::Char('N' | '[') | KeyCode::Left => self.turn_page(-1),
             KeyCode::Char('R') => self.run_search(),
-            KeyCode::Enter => match self.search.results.current() {
-                Some(hit) => {
-                    let id = hit.id.clone();
-                    self.fetch("fetching details", |n| Effect::Project(n, id))
-                }
+            KeyCode::Enter => match self.search.results.current().cloned() {
+                Some(hit) => self.show_project(&hit),
                 None => Vec::new(),
             },
             KeyCode::Char('d') => match self.search.results.current().cloned() {

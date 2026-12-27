@@ -1,17 +1,19 @@
 //! Changes of instances, and plans of changes.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use rmlib::extra::instances::{
-    Change, Instances, SnapshotEvent, SnapshotKind, UpgradeError, UpgradeEvent, UpgradeKind,
-    UpgradeOptions, UpgradePlan,
+    Change, Instances, ModSource, SnapshotEvent, SnapshotKind, UpgradeError, UpgradeEvent,
+    UpgradeKind, UpgradeOptions, UpgradePlan,
 };
 use rmlib::extra::modrinth::VersionType;
 use tokio::sync::mpsc::UnboundedSender;
 
-use super::super::app::{Outcome, Page, PlanView, Reply, SnapshotRow};
+use super::super::app::{Outcome, Page, PlanRequest, PlanView, Planned, Reply, SnapshotRow};
 use super::super::text::clean;
 use super::{date, error};
+use crate::cli::commands::curseforge::key;
 
 pub fn snapshot(instances: &Instances, name: &str, message: &str) -> Outcome<String> {
     let message = Some(message).filter(|m| !m.is_empty());
@@ -103,13 +105,26 @@ pub async fn plan_upgrade(
     instances: Instances,
     name: &str,
     kind: UpgradeKind,
+    downloads: Option<PathBuf>,
 ) -> Outcome<PlanView> {
     let mut options = UpgradeOptions::default();
     options.kind = kind;
     options.channel = VersionType::Release;
-    let plan = instances.plan_upgrade(name, &options).await;
-    plan.map(|p| plan_view(&format!("Upgrade {kind}"), p))
-        .map_err(error)
+    options.downloads = downloads;
+    // A key that cannot be sent does not stop the upgrade from Modrinth
+    let bad_key = match key::find() {
+        Ok(client) => {
+            options.curseforge = client;
+            None
+        }
+        Err(e) => Some(e),
+    };
+    let mut plan = instances
+        .plan_upgrade(name, &options)
+        .await
+        .map_err(error)?;
+    plan.curseforge_error = plan.curseforge_error.or(bad_key);
+    Ok(plan_view(&format!("Upgrade {kind}"), plan))
 }
 
 pub async fn plan_installs(
@@ -158,6 +173,8 @@ pub async fn apply(
             UpgradeError::Blocked(problems) => {
                 let mut plan = plan.clone();
                 plan.problems = problems;
+                // Without the request it could not be planned again as it was
+                plan.blocked.clear();
                 let title = if plan.upgrades.is_empty() {
                     INSTALL.to_string()
                 } else {
@@ -178,7 +195,7 @@ pub async fn apply(
     })
 }
 
-const INSTALL: &str = "Install mod";
+pub(super) const INSTALL: &str = "Install mod";
 
 pub(super) fn plan_view(title: &str, plan: UpgradePlan) -> PlanView {
     let mut lines = vec![format!("{}: {}", plan.instance, plan.target())];
@@ -188,10 +205,19 @@ pub(super) fn plan_view(title: &str, plan: UpgradePlan) -> PlanView {
     } else {
         "upgrade"
     };
+    // Without CurseForge there is only one site
+    let from = |source: ModSource| match plan.asked_curseforge {
+        true => format!(" from {source}"),
+        false => String::new(),
+    };
     for m in &plan.upgrades {
         lines.push(format!(
-            "{word}  {} ({}) -> {} ({})",
-            m.file, m.from_version, m.new_file, m.to_version
+            "{word}  {} ({}) -> {} ({}){}",
+            m.file,
+            m.from_version,
+            m.new_file,
+            m.to_version,
+            from(m.source)
         ));
     }
     for m in &plan.added {
@@ -200,7 +226,8 @@ pub(super) fn plan_view(title: &str, plan: UpgradePlan) -> PlanView {
         } else {
             format!(", required by {}", m.needed_by)
         };
-        lines.push(format!("add      {} ({}){by}", m.file, m.version));
+        let from = from(m.source);
+        lines.push(format!("add      {} ({}){from}{by}", m.file, m.version));
     }
     for m in &plan.skipped {
         lines.push(format!("kept     {}: {}", m.file, m.reason));
@@ -214,6 +241,12 @@ pub(super) fn plan_view(title: &str, plan: UpgradePlan) -> PlanView {
     for file in &plan.unknown {
         lines.push(format!("unknown  {file}, left alone"));
     }
+    for file in &plan.blocked {
+        lines.push(format!("browser  {}: {}", file.file_name, file.page));
+    }
+    if let Some(e) = &plan.curseforge_error {
+        lines.push(format!("no answer from CurseForge: {e}"));
+    }
     if !plan.up_to_date.is_empty() {
         lines.push(format!("{} up to date", plan.up_to_date.len()));
     }
@@ -224,11 +257,20 @@ pub(super) fn plan_view(title: &str, plan: UpgradePlan) -> PlanView {
     } else if empty {
         lines.push("Nothing to change.".into());
     }
+    let again = (!plan.blocked.is_empty()).then(|| PlanRequest {
+        instance: plan.instance.clone(),
+        what: Planned::Upgrade(plan.kind),
+        downloads: false,
+    });
+    if again.is_some() {
+        lines.push("Get the files for a browser from the pages; D then finds them.".into());
+    }
     PlanView {
         page: Page::new(title, lines.iter().map(|line| clean(line)).collect()),
         empty,
         blocked,
         server: false,
+        again,
         plan: Some(Arc::new(plan)),
     }
 }

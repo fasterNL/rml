@@ -9,7 +9,7 @@ use tokio::sync::mpsc::UnboundedSender;
 
 use super::super::app::{
     DependencyRequest, DependencyRow, Hit, Outcome, Page, ProjectView, ReleaseRow, Reply,
-    SearchRequest,
+    SearchRequest, Site,
 };
 use super::super::images::Source;
 use super::super::text::{clean, clean_lines};
@@ -65,6 +65,7 @@ pub async fn find(request: &SearchRequest) -> Outcome<(Vec<Hit>, u64)> {
         .hits
         .into_iter()
         .map(|hit| Hit {
+            site: Site::Modrinth,
             id: hit.project_id,
             // What was asked for: a datapack is also listed as a mod
             kind: match project_type(&request.kind) {
