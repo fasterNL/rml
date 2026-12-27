@@ -42,6 +42,7 @@ async fn accounts() {
                 name: name.into(),
                 uuid: "6b1d9f04-2a7c-4e53-9d18-c4f0a2b7e965".into(),
                 license: (provider == "ms").then_some(true),
+                open: false,
                 icon: None,
             },
             used_by: used.iter().map(|s| s.to_string()).collect(),

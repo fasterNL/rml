@@ -1408,6 +1408,7 @@ mod tests {
 
     #[test]
     fn delete_takes_only_the_chosen_account() {
+        crate::shared::accounts::hide_password_store();
         let dir = tempfile::tempdir().unwrap();
         let auth = Some(dir.path());
         let profile = |name: &str| Profile {

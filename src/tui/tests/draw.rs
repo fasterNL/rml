@@ -65,6 +65,7 @@ fn accounts() -> App {
             name: name.into(),
             uuid: "0123456789abcdef0123456789abcdef".into(),
             license: Some(true),
+            open: false,
             icon: None,
             default: name == "Alex",
         };
@@ -82,6 +83,44 @@ fn site(row: Option<SiteRow>) -> App {
         }
     }
     app
+}
+
+#[test]
+fn an_open_login_is_marked() {
+    let row = |open| AccountRow {
+        provider: "ms",
+        name: "Steve".into(),
+        open,
+        ..AccountRow::default()
+    };
+    let drawn = |open, width| {
+        let mut app = opened('5', |effect| match effect {
+            Effect::LoadAccounts(n) => Some(Reply::Accounts(*n, Ok(vec![row(open)]))),
+            _ => None,
+        });
+        text(&mut app, width, 30)
+    };
+    let (open, closed) = (drawn(true, 120), drawn(false, 120));
+    assert!(open.contains("not encrypted"), "{open}");
+    assert!(open.contains("anyone who copies"), "{open}");
+    assert!(!closed.contains("encrypted"), "{closed}");
+    let narrow = drawn(true, 60);
+    assert!(narrow.contains("not encrypted"), "{narrow}");
+}
+
+#[cfg(feature = "ely")]
+#[test]
+fn an_open_login_of_the_site_is_marked() {
+    let row = |open| SiteRow {
+        nickname: "Alex".into(),
+        open,
+        ..SiteRow::default()
+    };
+    let open = text(&mut site(Some(row(true))), 120, 30);
+    assert!(open.contains("not encrypted"), "{open}");
+    assert!(open.contains("signed in"), "{open}");
+    let closed = text(&mut site(Some(row(false))), 120, 30);
+    assert!(!closed.contains("encrypted"), "{closed}");
 }
 
 /// Each login says what it is for, and offers only its own ways to sign in.

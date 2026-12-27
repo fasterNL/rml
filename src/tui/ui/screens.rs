@@ -17,6 +17,8 @@ use super::theme::{Theme, Tone};
 use super::widgets::{Card, count, cut, split_top, width, wrap};
 use super::{Ui, target_mark};
 
+const OPEN_LOGIN: &str = "not encrypted: anyone who copies the file can use it";
+
 /// A list and, where there is room, its details.
 fn halves(area: Rect, at_least: u16, percent: u16) -> (Rect, Option<Rect>) {
     if area.width < at_least {
@@ -531,6 +533,9 @@ impl Ui<'_> {
                 if row.default {
                     right.insert(0, self.theme.badge("default", Tone::Accent));
                 }
+                if row.open {
+                    right.insert(0, self.theme.badge("not encrypted", Tone::Warn));
+                }
                 Card {
                     icon: row.icon.as_ref(),
                     title: row.name.clone(),
@@ -552,6 +557,9 @@ impl Ui<'_> {
                     "no license"
                 };
                 facts.push(("License", text.into()));
+            }
+            if row.open {
+                facts.push(("Saved", OPEN_LOGIN.into()));
             }
             facts.push(("Used for", "playing: u sets it for the instance".into()));
             let default = if row.default {
@@ -689,10 +697,16 @@ impl Ui<'_> {
                 } else {
                     row.nickname.clone()
                 },
-                right: vec![match row.problem {
-                    Some(_) => self.theme.badge("not confirmed", Tone::Warn),
-                    None => self.theme.badge("signed in", Tone::Accent),
-                }],
+                right: {
+                    let state = match row.problem {
+                        Some(_) => self.theme.badge("not confirmed", Tone::Warn),
+                        None => self.theme.badge("signed in", Tone::Accent),
+                    };
+                    let open = row
+                        .open
+                        .then(|| self.theme.badge("not encrypted", Tone::Warn));
+                    open.into_iter().chain([state]).collect()
+                },
                 sub: row
                     .problem
                     .clone()
@@ -711,6 +725,9 @@ impl Ui<'_> {
                 "the saved login"
             };
             let mut facts = vec![("Key from", from.into())];
+            if row.open {
+                facts.push(("Saved", OPEN_LOGIN.into()));
+            }
             if let Some(id) = row.id {
                 facts.insert(0, ("Site id", format!("#{id}")));
                 let skin = match &row.skin {
