@@ -25,6 +25,8 @@ Building needs no further packages. On Linux the window uses the libraries of th
 
 Instances as tiles or as a list, game folders and installed versions. The list of game folders is the one of `rml tui`. The menu of an instance opens with `…` or the right mouse button.
 
+A new instance can have Fabric, Quilt, NeoForge or Forge. Those that have no release for the chosen Minecraft version are named below the choice.
+
 Play installs and checks what is missing, starts the game and shows its log. The game goes on when you leave that page. **Play offline** checks nothing.
 
 | Key | What it does |
@@ -63,7 +65,7 @@ A server goes on when the window is closed. **Let friends join** lists the addre
 
 A server of yours that runs is shown at the top of every page, also if it was started elsewhere: a click opens its console. If several run, it opens the list of servers.
 
-Installations, deletions and other changes run one after another. The button at the top right lists them with the stage, files, bytes and speed. A download can be stopped there: what is already there stays, and starting again goes on from it. What failed stays in the list until you dismiss it.
+Installations, deletions and other changes run one after another. The button at the top right lists them with the stage, files, bytes and speed. A download can be stopped there: what is already there stays, and starting again goes on from it. Only the installer of NeoForge or Forge runs to its end. What failed stays in the list until you dismiss it.
 
 Closing the window while something runs asks first, then ends the game and the downloads.
 
