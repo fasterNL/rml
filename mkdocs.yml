@@ -63,6 +63,7 @@ nav:
       - clean: pages/commands/clean.md
       - verify: pages/commands/verify.md
       - modrinth: pages/commands/modrinth.md
+      - curseforge: pages/commands/curseforge.md
       - resman:
           - mods: pages/commands/resman/mods.md
           - plugins: pages/commands/resman/plugins.md
