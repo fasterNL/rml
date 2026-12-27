@@ -8,6 +8,8 @@ use rmlib::core::cancellation::CancellationToken;
 use rmlib::core::config::set_path;
 use rmlib::core::dir_size::{DirSize, data_dirs, dir_size};
 
+#[cfg(feature = "discord")]
+use super::discord::part as discord;
 use super::{Env, Header, Page};
 use crate::gui::effect::{Do, Effect};
 use crate::gui::icons::Icon;
@@ -53,6 +55,8 @@ pub struct Settings {
     release: Option<Outcome<release::Check>>,
     /// Whether `rml` is in the application menu.
     entry: bool,
+    #[cfg(feature = "discord")]
+    discord: discord::Part,
 }
 
 #[derive(Clone, Debug)]
@@ -82,6 +86,8 @@ pub enum Message {
     /// Add `rml` to the application menu, or take it out.
     Entry(bool),
     EntryThere(bool),
+    #[cfg(feature = "discord")]
+    Discord(discord::Message),
 }
 
 async fn background<T: Send + 'static>(
@@ -251,7 +257,20 @@ impl Page for Settings {
 
     fn open(&mut self, _: &Route, env: &Env) -> Effect<Message> {
         (self.change, self.wrong) = (None, None);
-        self.load(env)
+        let effect = self.load(env);
+        #[cfg(feature = "discord")]
+        let effect = effect.and_all(self.discord.load(env).map(Message::Discord));
+        effect
+    }
+
+    #[cfg(feature = "discord")]
+    fn every(&self) -> Option<std::time::Duration> {
+        self.discord.every()
+    }
+
+    #[cfg(feature = "discord")]
+    fn poll(&mut self, env: &Env) -> Effect<Message> {
+        self.discord.load(env).map(Message::Discord)
     }
 
     fn close(&mut self) {
@@ -410,6 +429,10 @@ impl Page for Settings {
                     return Effect::from(Do::Start(job)).and(Do::ForgetImages);
                 }
             }
+            #[cfg(feature = "discord")]
+            Message::Discord(message) => {
+                return self.discord.update(message, env).map(Message::Discord);
+            }
         }
         Effect::none()
     }
@@ -527,6 +550,11 @@ impl Page for Settings {
             section(ui, words::app_menu(), None, None, row![button])
         });
 
+        #[cfg(feature = "discord")]
+        let discord = Some(self.discord.view(env).map(Message::Discord));
+        #[cfg(not(feature = "discord"))]
+        let discord: Option<Element<'a, Message>> = None;
+
         let path = musutils::fs::config::config_path("rml", "paths.json");
         let path = if env.fixed.is_some() {
             env.dir.join("paths.json")
@@ -563,6 +591,7 @@ impl Page for Settings {
             section(ui, words::network_part(), None, None, other),
             section(ui, words::updates(), None, None, updates),
             entry,
+            discord,
             section(ui, words::file(), None, None, file),
             section(
                 ui,
@@ -592,5 +621,12 @@ impl Page for Settings {
             (words::save(), Message::Save),
             Message::Close,
         ))
+    }
+}
+
+#[cfg(all(test, feature = "discord"))]
+impl Settings {
+    pub fn discord(&mut self) -> &mut discord::Part {
+        &mut self.discord
     }
 }

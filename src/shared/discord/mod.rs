@@ -1,10 +1,10 @@
 //! What Discord shows while rml or a game of it runs.
 
 mod card;
-#[cfg(feature = "tui")]
+#[cfg(any(feature = "tui", feature = "gui"))]
 mod draft;
 mod drawing;
-#[cfg(feature = "tui")]
+#[cfg(any(feature = "tui", feature = "gui"))]
 mod form;
 mod game;
 mod launcher;
@@ -23,15 +23,19 @@ use rmlib::extra::discord::{Presence, discord_is_open};
 
 use super::Outcome;
 
+#[cfg(feature = "gui")]
+pub use card::{Card, Shown};
 pub use card::{Facts, card_of};
-#[cfg(feature = "tui")]
+#[cfg(any(feature = "tui", feature = "gui"))]
 pub use draft::Draft;
 pub use drawing::draw;
-#[cfg(feature = "tui")]
+#[cfg(any(feature = "tui", feature = "gui"))]
 pub use form::{Cell, Entry, Form};
 pub use game::Game;
 #[cfg(feature = "tui")]
 pub use launcher::{Launcher, touched};
+#[cfg(feature = "gui")]
+pub use settings::NONE;
 pub use settings::{BUTTONS, Change, Field, Key, Look, PICTURES, Settings, State, change};
 pub use template::VARIABLES;
 #[cfg(any(feature = "tui", feature = "gui"))]

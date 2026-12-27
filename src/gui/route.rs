@@ -145,6 +145,9 @@ pub enum Route {
     ServerNew,
     /// The same for the jar of this path.
     ServerFrom(String),
+    /// What Discord shows.
+    #[cfg(feature = "discord")]
+    Discord,
 }
 
 impl Route {
@@ -164,6 +167,8 @@ impl Route {
             Self::SkinsOf(_) => Section::Skins,
             Self::Welcome => Section::Home,
             Self::Server { .. } | Self::ServerNew | Self::ServerFrom(_) => Section::Servers,
+            #[cfg(feature = "discord")]
+            Self::Discord => Section::Settings,
         }
     }
 }
