@@ -28,7 +28,10 @@ pub struct ImportArgs {
     )]
     pub source: PathBuf,
 
-    #[arg(long, help = "Also a world of a newer Minecraft version, which may damage it")]
+    #[arg(
+        long,
+        help = "Also a world of a newer Minecraft version, which may damage it"
+    )]
     pub allow_newer: bool,
 
     #[arg(short, long, help = "Replace the world without asking")]

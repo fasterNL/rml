@@ -13,7 +13,11 @@ const LOGO: &[u8] = include_bytes!("../../assets/gui/logo.svg");
 /// Whether this system has such a menu.
 pub const SUPPORTED: bool = cfg!(all(
     unix,
-    not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "android"
+    ))
 ));
 
 fn data_home() -> Outcome<PathBuf> {
@@ -47,7 +51,8 @@ fn is_ours(entry: &Path) -> bool {
 }
 
 /// The entry, if it is there and was made by `rml`.
-#[cfg_attr(not(feature = "gui"), allow(dead_code))]
+// For the window
+#[allow(dead_code)]
 pub fn installed() -> Option<PathBuf> {
     let entry = entry_in(&data_home().ok()?);
     is_ours(&entry).then_some(entry)
@@ -164,7 +169,10 @@ mod tests {
 
     #[test]
     fn the_program_is_quoted() {
-        assert_eq!(exec_word("/opt/my apps/rml").unwrap(), r#""/opt/my apps/rml""#);
+        assert_eq!(
+            exec_word("/opt/my apps/rml").unwrap(),
+            r#""/opt/my apps/rml""#
+        );
         assert_eq!(exec_word(r#"/a"b$c`d"#).unwrap(), r#""/a\\"b\\$c\\`d""#);
         assert_eq!(exec_word(r"/a\b%f").unwrap(), r#""/a\\\\b%%f""#);
         assert!(exec_word("/a=b").is_err());

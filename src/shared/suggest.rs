@@ -121,6 +121,7 @@ impl Form {
             _ if field.path => parent(text.trim_start()).to_string(),
             "fabric" | "quilt" | "neoforge" => written("version_id"),
             "backup" => written("world"),
+            "world" if command == "server create" => written("from_instance"),
             // What a modpack keeps depends on the instance and the other version
             "take" if command == "instance upgrade" => {
                 format!("{}\n{}", written("name"), written("archive"))

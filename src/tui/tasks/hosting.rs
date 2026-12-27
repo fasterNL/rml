@@ -369,6 +369,8 @@ fn row(servers: &Servers, name: &str) -> Result<HostRow, ServerError> {
         jvm_args: shown(&config.jvm_args),
         auto_restart: config.auto_restart,
         backup_before_start: config.backup_before_start,
+        backup_every: config.backup_every_hours,
+        backup_every_keep: config.backup_every_keep,
         listed: PlayerList::ALL
             .into_iter()
             .flat_map(|list| {

@@ -78,16 +78,16 @@ fn folder(kind: FileKind, place: &Place) -> Outcome<PathBuf> {
                 .map_err(error)?;
             match kind {
                 FileKind::Mod | FileKind::Plugin => {
-                    let wanted = if kind == FileKind::Mod { "mods" } else { "plugins" };
+                    let wanted = if kind == FileKind::Mod {
+                        "mods"
+                    } else {
+                        "plugins"
+                    };
                     let content = server.content().map_err(error)?;
                     match content.map(|content| content.dir()) {
                         Some(dir) if dir == wanted => Ok(server.dir.join(dir)),
-                        Some(dir) => Err(format!(
-                            "server '{name}' loads {dir}, not {wanted}"
-                        )),
-                        None => Err(format!(
-                            "nothing tells that server '{name}' loads {wanted}"
-                        )),
+                        Some(dir) => Err(format!("server '{name}' loads {dir}, not {wanted}")),
+                        None => Err(format!("nothing tells that server '{name}' loads {wanted}")),
                     }
                 }
                 FileKind::Datapack => {
@@ -136,7 +136,10 @@ pub fn plan(source: &Path, place: &Place) -> Outcome<Plan> {
         return Err(refused.unwrap_or_else(|| "it cannot be added".into()));
     };
     if kind != FileKind::World && !source.is_file() {
-        return Err(format!("a {} is added as a file, not a folder", kind_name(kind)));
+        return Err(format!(
+            "a {} is added as a file, not a folder",
+            kind_name(kind)
+        ));
     }
     let name = match kind {
         FileKind::World => source.file_stem(),
@@ -147,8 +150,7 @@ pub fn plan(source: &Path, place: &Place) -> Outcome<Plan> {
         .ok_or("its name cannot be read")?
         .to_string();
     let taken = |name: &str| folder.join(name).symlink_metadata().is_ok();
-    let replaces =
-        kind != FileKind::World && (taken(&name) || taken(&format!("{name}.disabled")));
+    let replaces = kind != FileKind::World && (taken(&name) || taken(&format!("{name}.disabled")));
     Ok(Plan {
         source: source.to_path_buf(),
         place: place.clone(),
@@ -169,7 +171,10 @@ fn copy(plan: &Plan, folder: &Path) -> Outcome<PathBuf> {
         FileKind::Plugin => rmlib::extra::resman::plugins::add(source, folder).map_err(error),
         FileKind::Resourcepack => resourcepacks::add(source, folder).map_err(error),
         FileKind::Shader => shaders::add(source, folder).map_err(error),
-        kind => Err(format!("a {} cannot be added by this build", kind_name(kind))),
+        kind => Err(format!(
+            "a {} cannot be added by this build",
+            kind_name(kind)
+        )),
     }
 }
 
@@ -239,8 +244,7 @@ pub fn carry_out(plan: Plan, replace: bool) -> Outcome<String> {
 fn in_directory(plan: &Plan) -> Outcome<PathBuf> {
     if plan.kind == FileKind::World {
         #[cfg_attr(not(feature = "server"), allow(irrefutable_let_patterns))]
-        let Place::Directory(dir) = &plan.place
-        else {
+        let Place::Directory(dir) = &plan.place else {
             return Err("a world cannot be added there".into());
         };
         let world = Worlds::at(dir).import(&plan.source, None).map_err(error)?;

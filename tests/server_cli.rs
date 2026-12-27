@@ -38,6 +38,11 @@ const TESTS: &[(&str, fn())] = &[
         "what_a_jar_of_your_own_loads_is_chosen",
         what_a_jar_loads_is_chosen,
     ),
+    (
+        "a_server_is_renamed_copied_and_given_a_world",
+        renamed_copied_and_given_a_world,
+    ),
+    ("a_server_is_made_of_an_instance", made_of_an_instance),
 ];
 
 fn main() {
@@ -1047,4 +1052,124 @@ fn what_a_jar_loads_is_chosen() {
     let args = ["--version", "b1.7.3", "--loads", "paper"];
     home.run(&[&adopt[..], &args].concat(), 1);
     assert_eq!(home.json(&["status", "found", "--json"])["loads"], "paper");
+}
+
+fn renamed_copied_and_given_a_world() {
+    let home = Home::new();
+    home.create();
+    let edit = [
+        "edit",
+        "my",
+        "--backup-every",
+        "6",
+        "--backup-every-keep",
+        "3",
+    ];
+    home.run(&edit, 0);
+    let config = |name: &str| home.json(&["status", name, "--json"])["config"].clone();
+    assert_eq!(config("my")["backup_every_hours"], 6);
+    assert_eq!(config("my")["backup_every_keep"], 3);
+    let status = text(&home.run(&["status", "my"], 0).stdout);
+    assert!(status.contains("every 6 h") && status.contains("keeping 3"));
+    home.run(&["edit", "my", "--backup-every", "off"], 0);
+    home.run(&["edit", "my", "--unset", "backup-every-keep"], 0);
+    assert_eq!(config("my")["backup_every_hours"], Value::Null);
+    assert_eq!(config("my")["backup_every_keep"], Value::Null);
+    home.run(&["edit", "my", "--backup-every", "721"], 2);
+
+    // A world from a folder, asked about unless --yes
+    let world = home.path("elsewhere/nice");
+    std::fs::create_dir_all(&world).unwrap();
+    std::fs::write(world.join("level.dat"), "new").unwrap();
+    let level = home.path("own servers/my/world/level.dat");
+    std::fs::create_dir_all(level.parent().unwrap()).unwrap();
+    std::fs::write(&level, "old").unwrap();
+    let import = ["world", "import", "my", world.to_str().unwrap()];
+    let refused = home.run(&import, 1);
+    assert!(text(&refused.stderr).contains("--yes"), "{refused:?}");
+    assert_eq!(std::fs::read(&level).unwrap(), b"old");
+    let done = home.run(&[&import[..], &["--yes"]].concat(), 0);
+    assert!(text(&done.stdout).contains("replaced world is backup"));
+    assert_eq!(std::fs::read(&level).unwrap(), b"new");
+
+    home.run(&["rename", "my", "other"], 0);
+    assert!(home.path("own servers/other/rml-server.json").is_file());
+    assert!(!home.path("own servers/my").exists());
+    let copied = text(&home.run(&["clone", "other", "my"], 0).stdout);
+    let port = home.json(&["status", "my", "--json"])["status"]["port"]
+        .as_u64()
+        .unwrap();
+    assert_ne!(port, u64::from(home.port));
+    assert!(copied.contains(&format!("port {port}")), "{copied}");
+    let taken = home.run(&["rename", "my", "other"], 1);
+    assert!(text(&taken.stderr).contains("already exists"));
+
+    #[cfg(all(
+        feature = "resman-mods",
+        feature = "resman-resourcepacks",
+        feature = "resman-shaders",
+        feature = "resman-worlds"
+    ))]
+    {
+        // Files are put where they belong in a server
+        let pack = home.path("pack.zip");
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&pack).unwrap());
+        for name in ["pack.mcmeta", "data/a/b.json"] {
+            zip.start_file(name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            zip.write_all(b"{}").unwrap();
+        }
+        zip.finish().unwrap();
+        let add = ["add", "pack.zip", "--server", "my"];
+        let output = home.rml().arg("resman").args(add).output().unwrap();
+        assert!(output.status.success(), "{output:?}");
+        assert!(
+            home.path("own servers/my/world/datapacks/pack.zip")
+                .is_file()
+        );
+        let add = ["add", world.to_str().unwrap(), "--server", "my"];
+        let output = home.rml().arg("resman").args(add).output().unwrap();
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        assert!(text(&output.stderr).contains("server world import"));
+    }
+}
+
+fn made_of_an_instance() {
+    let home = Home::new();
+    let rml = |args: &[&str], code: i32| {
+        let output = home
+            .rml()
+            .env("RML_MODRINTH_API", "http://127.0.0.1:9")
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(code), "{args:?} {output:?}");
+        output
+    };
+    rml(&["instance", "create", "fun", "--version", "1.20.4"], 0);
+    let world = home.path("rml/instances/fun/saves/nice");
+    std::fs::create_dir_all(&world).unwrap();
+    std::fs::write(world.join("level.dat"), "mine").unwrap();
+    let java = std::env::current_exe().unwrap();
+    let port = home.port.to_string();
+    let create = [
+        "server",
+        "create",
+        "my",
+        "--from-instance",
+        "fun",
+        "--world",
+        "nice",
+        "--accept-eula",
+        "--port",
+        &port,
+        "--java",
+        java.to_str().unwrap(),
+    ];
+    rml(&[&create[..], &["--version", "1.20.4"]].concat(), 2);
+    let made = rml(&create, 0);
+    assert!(text(&made.stdout).contains("created 'my'"), "{made:?}");
+    let dir = home.path("own servers/my");
+    assert_eq!(std::fs::read(dir.join("world/level.dat")).unwrap(), b"mine");
+    assert_eq!(std::fs::read(dir.join("server.jar")).unwrap(), b"abc");
 }

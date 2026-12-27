@@ -85,12 +85,12 @@ pub fn rule<'a, M: 'a>(ui: &Ui) -> Element<'a, M> {
 pub fn tip<'a, M: 'a>(
     ui: &Ui,
     content: impl Into<Element<'a, M>>,
-    label: &'a str,
+    label: impl iced::widget::text::IntoFragment<'a>,
     side: tooltip::Position,
 ) -> Element<'a, M> {
     let (background, line, radius) = (ui.c.overlay, ui.c.line, ui.size.radius_small());
     let shadow = shadow(ui, 8.0);
-    let hint = container(ui.sized(label, ui.sm()))
+    let hint = container(ui.sized(label.into_fragment(), ui.sm()))
         .padding([5, 9])
         .style(move |_| container::Style {
             background: Some(background.into()),

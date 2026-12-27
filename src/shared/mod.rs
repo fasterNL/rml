@@ -1,9 +1,9 @@
 //! What the terminal and the window interface have in common: nothing here draws.
 
-// Each of them uses only a part of it
+// Each of them uses only a part of it, and the commands less
 #![cfg_attr(not(all(feature = "tui", feature = "gui")), allow(dead_code))]
 
-#[cfg(feature = "profiles")]
+#[cfg(all(feature = "profiles", any(feature = "tui", feature = "gui")))]
 pub mod accounts;
 #[cfg(all(
     feature = "resman-mods",
@@ -12,35 +12,47 @@ pub mod accounts;
     feature = "resman-worlds"
 ))]
 pub mod adding;
+#[cfg(any(feature = "tui", feature = "gui"))]
 pub mod command;
+#[cfg(any(feature = "tui", feature = "gui"))]
 pub mod config;
-#[cfg(feature = "instances")]
+#[cfg(all(feature = "instances", any(feature = "tui", feature = "gui")))]
 pub mod content;
 #[cfg(any(feature = "tui", feature = "gui"))]
 pub mod form;
-#[cfg(feature = "server")]
+#[cfg(all(feature = "server", any(feature = "tui", feature = "gui")))]
 pub mod hosting;
+#[cfg(any(feature = "tui", feature = "gui"))]
 pub mod images;
 #[cfg(any(feature = "tui", feature = "gui"))]
 pub mod input;
+#[cfg(any(feature = "tui", feature = "gui"))]
 pub mod library;
+#[cfg(any(feature = "tui", feature = "gui"))]
 pub mod logs;
 pub mod menu_entry;
-#[cfg(feature = "modrinth")]
+#[cfg(all(feature = "modrinth", any(feature = "tui", feature = "gui")))]
 pub mod modrinth;
+#[cfg(any(feature = "tui", feature = "gui"))]
 pub mod process;
-#[cfg(unix)]
+#[cfg(all(unix, any(feature = "tui", feature = "gui")))]
 pub mod pty;
+#[cfg(feature = "server")]
+pub mod reach;
 pub mod release;
+#[cfg(any(feature = "tui", feature = "gui"))]
 pub mod setup;
 #[cfg(any(feature = "tui", feature = "gui"))]
 pub mod suggest;
 #[cfg(any(feature = "tui", feature = "gui"))]
 pub mod suggest_find;
+#[cfg(any(feature = "tui", feature = "gui"))]
 pub mod tail;
 pub mod text;
+#[cfg(any(feature = "tui", feature = "gui"))]
 pub mod versions;
 
+#[cfg(any(feature = "tui", feature = "gui"))]
 use std::path::Path;
 
 use text::clean;
@@ -51,20 +63,24 @@ pub fn error(e: impl std::fmt::Display) -> String {
     clean(&e.to_string())
 }
 
+#[cfg(any(feature = "tui", feature = "gui"))]
 pub fn file_name(path: &Path) -> String {
     clean(&path.file_name().unwrap_or_default().to_string_lossy())
 }
 
+#[cfg(any(feature = "tui", feature = "gui"))]
 /// `seconds` since the epoch as `YYYY-MM-DD HH:MM` in UTC.
 pub fn date(seconds: u64) -> String {
     crate::cli::commands::instance::snapshot::date(seconds)
 }
 
+#[cfg(any(feature = "tui", feature = "gui"))]
 pub fn date_of(time: std::time::SystemTime) -> String {
     let since = time.duration_since(std::time::UNIX_EPOCH);
     since.map_or_else(|_| "?".into(), |d| date(d.as_secs()))
 }
 
+#[cfg(any(feature = "tui", feature = "gui"))]
 /// Bytes for people.
 pub fn size(bytes: u64) -> String {
     const UNITS: [&str; 4] = ["KiB", "MiB", "GiB", "TiB"];

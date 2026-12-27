@@ -6,7 +6,6 @@ mod cli;
 mod gui;
 mod icons;
 mod langs;
-#[cfg(any(feature = "tui", feature = "gui"))]
 mod shared;
 mod themes;
 #[cfg(feature = "tui")]

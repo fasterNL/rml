@@ -248,7 +248,7 @@ fn hosted(app: &App) -> Option<Element<'_, Message>> {
     };
     // In a small window the account needs the room
     let words = (ui.window.width >= 1100.0).then(|| {
-        let words = clamp(ui, label.clone(), 1).line_height(TIGHT);
+        let words = clamp(ui, label.clone(), 1).tight();
         container(words).max_width(160)
     });
     let content = row![icon(Icon::Server, 18.0, ui.c.success.text), words]
@@ -265,7 +265,7 @@ fn hosted(app: &App) -> Option<Element<'_, Message>> {
             ..button::Style::default()
         });
     let hint = strings::server_runs(&label);
-    Some(tip(ui, button, hint, tooltip::Position::Left).into())
+    Some(tip(ui, button, hint, tooltip::Position::Left))
 }
 
 fn to_server(name: &str) -> Message {

@@ -46,8 +46,7 @@ fn read(text: &str, current: &str) -> Outcome<Check> {
     let found = numbers(latest).ok_or_else(odd)?;
     let url = json["html_url"].as_str().ok_or_else(odd)?;
     // Shown to be opened: only a page of this project, in plain characters
-    if !url.starts_with(PAGES) || !url.chars().all(|c| c.is_ascii_graphic()) || url.contains("..")
-    {
+    if !url.starts_with(PAGES) || !url.chars().all(|c| c.is_ascii_graphic()) || url.contains("..") {
         return Err("the release names a page outside of the project".into());
     }
     // A build before its release has the number only, as `1.2.3-dev` has
@@ -87,7 +86,9 @@ mod tests {
         assert!(!newer("v0.9.0", "0.18.1"));
         assert!(!newer("v0.18", "0.18.0"));
         assert_eq!(
-            read(&answer("v0.19.0-0.19.0-0.9.0", url), "0.18.0").unwrap().latest,
+            read(&answer("v0.19.0-0.19.0-0.9.0", url), "0.18.0")
+                .unwrap()
+                .latest,
             "0.19.0"
         );
     }

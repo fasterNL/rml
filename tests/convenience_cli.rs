@@ -645,3 +645,92 @@ fn config_show_counts_sizes_only_when_asked() {
     assert_eq!(shown["sizes"]["libs"]["files"], 1);
     assert_eq!(shown["sizes"]["versions"]["bytes"], 0);
 }
+
+#[cfg(all(unix, not(target_os = "macos"), any(feature = "gui", feature = "tui")))]
+#[test]
+fn the_menu_entry_is_made_and_removed() {
+    let home = Home::new();
+    let entry = home.path("data/applications/rml.desktop");
+    let icon = home.path("data/icons/hicolor/scalable/apps/rml.svg");
+    home.run(&["menu-entry"], 0);
+    home.run(&["menu-entry"], 0);
+    let text = std::fs::read_to_string(&entry).unwrap();
+    assert!(text.contains("X-RML-Launcher=true"), "{text}");
+    assert!(text.contains(env!("CARGO_BIN_EXE_rml")), "{text}");
+    assert!(icon.is_file());
+    home.run(&["menu-entry", "--remove"], 0);
+    assert!(!entry.exists() && !icon.exists());
+    home.run(&["menu-entry", "--remove"], 0);
+    // Of someone else
+    let foreign = home.write("data/applications/rml.desktop", "[Desktop Entry]\n");
+    home.run(&["menu-entry"], 1);
+    home.run(&["menu-entry", "--remove"], 1);
+    assert_eq!(
+        std::fs::read_to_string(foreign).unwrap(),
+        "[Desktop Entry]\n"
+    );
+}
+
+#[cfg(all(
+    feature = "resman-mods",
+    feature = "resman-resourcepacks",
+    feature = "resman-shaders",
+    feature = "resman-worlds"
+))]
+#[test]
+fn files_of_any_kind_are_added() {
+    use std::io::Write;
+    let home = Home::new();
+    let zip = |name: &str, files: &[&str]| {
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(home.path(name)).unwrap());
+        for file in files {
+            zip.start_file(*file, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            zip.write_all(b"{}").unwrap();
+        }
+        zip.finish().unwrap();
+    };
+    zip("mod.jar", &["fabric.mod.json"]);
+    zip("look.zip", &["pack.mcmeta", "assets/a/b.json"]);
+    zip("light.zip", &["shaders/final.fsh"]);
+    zip("world.zip", &["nice/level.dat"]);
+    zip("data.zip", &["pack.mcmeta", "data/a/b.json"]);
+    home.write("notes.txt", "hello");
+    let files = ["mod.jar", "look.zip", "light.zip", "world.zip"];
+    let add = ["resman", "add", "--game-path", "game"];
+    home.run(&[&add[..], &files].concat(), 0);
+    for path in [
+        "game/mods/mod.jar",
+        "game/resourcepacks/look.zip",
+        "game/shaderpacks/light.zip",
+        "game/saves/nice/level.dat",
+    ] {
+        assert!(home.path(path).is_file(), "{path}");
+    }
+    let refused = [&add[..], &["notes.txt", "data.zip", "mod.jar", "--json"]].concat();
+    let json = home.json(&refused, 1);
+    let errors: Vec<&str> = json["failed"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|one| one["error"].as_str().unwrap())
+        .collect();
+    assert!(errors[0].contains("nothing tells"), "{errors:?}");
+    assert!(errors[1].contains("--server"), "{errors:?}");
+    assert!(errors[2].contains("already"), "{errors:?}");
+    // A second world of the name gets a number
+    home.run(
+        &[
+            "resman",
+            "worlds",
+            "import",
+            "world.zip",
+            "--game-path",
+            "game",
+        ],
+        0,
+    );
+    assert!(home.path("game/saves/nice (2)/level.dat").is_file());
+    let taken = ["resman", "worlds", "import", "world.zip", "--name", "nice"];
+    home.run(&[&taken[..], &["--game-path", "game"]].concat(), 1);
+}

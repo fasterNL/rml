@@ -128,7 +128,7 @@ fn screen_keys(screen: Screen) -> Keys {
             ("d", "delete a stopped server"),
             ("w", "why a crashed server crashed"),
             ("i", "public IP: asks api.ipify.org"),
-            ("m", "edit, backup, log, send, force"),
+            ("m", "edit, backup, log, send, rename, copy, world, force"),
             ("a", "players: add; world: add data pack"),
             ("b", "world: back up"),
             ("Enter", "players: change the list"),

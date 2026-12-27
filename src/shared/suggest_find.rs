@@ -205,6 +205,18 @@ fn servers(dir: &std::path::Path, ask: &Ask) -> Vec<Candidate> {
 }
 
 fn local(ask: &Ask) -> Vec<Candidate> {
+    // Of the instance in the form, not of the directory of the interface
+    #[cfg(feature = "server")]
+    if ask.command == "server create" && ask.id == "world" {
+        let found = rmlib::extra::instances::Instances::load()
+            .and_then(|instances| instances.get(&ask.about));
+        let names = found.ok().and_then(|instance| {
+            let worlds = rmlib::extra::resman::worlds::Worlds::of(&instance);
+            worlds.names().ok()
+        });
+        let names = names.unwrap_or_default().into_iter();
+        return names.map(|name| Candidate::new(name, "")).collect();
+    }
     #[cfg(feature = "resman-worlds")]
     if let Some(dir) = &ask.game_dir
         && matches!(ask.id.as_str(), "world" | "backup")
