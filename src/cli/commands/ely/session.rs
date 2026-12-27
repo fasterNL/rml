@@ -4,7 +4,9 @@ use std::path::PathBuf;
 use clap::{Subcommand, ValueEnum};
 use musutils::types::Status;
 use rmlib::extra::ely::skins::browser::{self, import_session};
-use rmlib::extra::ely::skins::{ElyAccount, ElySession, ElySkins, add_site_at, delete_session_at};
+use rmlib::extra::ely::skins::{
+    ElyAccount, ElySession, ElySkins, add_site_at, delete_session_at, remember_site_id_at,
+};
 use serde_json::json;
 
 use super::{Context, clean};
@@ -78,6 +80,8 @@ async fn verify_and_save(session: &ElySession, context: &Context) -> ElyAccount 
         .unwrap_or_else(|e| fail(e));
     let path = add_site_at(context.auth_path.as_deref(), &account.nickname, session)
         .unwrap_or_else(|e| fail(e));
+    // Only spares asking for it later
+    let _ = remember_site_id_at(context.auth_path.as_deref(), &account.nickname, account.id);
     eprintln!(
         "{}: session saved to {}",
         Status::Ok.as_auto_colored_str(),
