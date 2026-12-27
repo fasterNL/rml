@@ -1,4 +1,5 @@
-//! A new server: from a version and core, or from an .mrpack.
+//! A new server: from a version and core, from an .mrpack, or with a jar of the
+//! user's own.
 
 use std::path::PathBuf;
 
@@ -6,7 +7,7 @@ use iced::widget::{column, container, row, text_editor};
 use iced::{Fill, Task};
 use rmlib::extra::server::{
     Address, CoreBuild, CoreChoice, EULA_URL, Properties, ServerConfig, ServerCore, Servers,
-    core_builds,
+    core_builds, guess_version,
 };
 
 use super::settings::CoreName;
@@ -37,6 +38,8 @@ pub enum Want {
     Mods,
     Plugins,
     Pack,
+    /// A jar of the user's own.
+    Own,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -51,6 +54,7 @@ pub enum Who {
 pub enum Field {
     Version,
     Pack,
+    Jar,
     Name,
     Address,
     Port,
@@ -72,7 +76,9 @@ pub enum Message {
     Picked(Field, crate::gui::pick::Picked),
     /// A version of the list.
     Version(String),
-    Versions(Outcome<Vec<String>>),
+    Versions(Outcome<Vec<Listed>>),
+    /// The version the jar of this path seems to be of.
+    Guessed(String, Option<String>),
     Build(String),
     Builds(u64, Outcome<Vec<CoreBuild>>),
     Icon(Option<String>),
@@ -88,6 +94,13 @@ pub enum Message {
     Eula(bool),
     CopyEula,
     Create,
+}
+
+/// A version of Mojang.
+#[derive(Clone, Debug)]
+pub struct Listed {
+    id: String,
+    release: bool,
 }
 
 macro_rules! named {
@@ -126,6 +139,8 @@ struct Form {
     offline: bool,
     auto_restart: bool,
     eula: bool,
+    /// The version filled in from the jar; it gives way to that of another jar.
+    guessed: String,
 }
 
 impl Form {
@@ -138,7 +153,7 @@ impl Form {
 pub struct ServerNew {
     form: Form,
     other: text_editor::Content,
-    versions: Option<Outcome<Vec<String>>>,
+    versions: Option<Outcome<Vec<Listed>>>,
     builds: Option<Outcome<Vec<CoreBuild>>>,
     icons: Icons,
     asked: u64,
@@ -151,6 +166,7 @@ pub struct ServerNew {
 struct Order {
     name: String,
     pack: Option<PathBuf>,
+    jar: Option<PathBuf>,
     config: ServerConfig,
     properties: Properties,
     core: CoreChoice,
@@ -165,6 +181,16 @@ fn order(form: &Form, other: &str) -> Result<Order, &'static str> {
             let path = musutils::fs::expand(form.text(Field::Pack));
             let fits = path.is_absolute() && path.extension().is_some_and(|e| e == "mrpack");
             fits.then_some(path).ok_or(words::bad_pack())
+        })
+        .transpose()?;
+    let jar = (form.want == Want::Own)
+        .then(|| {
+            let path = musutils::fs::expand(form.text(Field::Jar));
+            let fits = path.is_absolute()
+                && path
+                    .extension()
+                    .is_some_and(|e| e.eq_ignore_ascii_case("jar"));
+            fits.then_some(path).ok_or(words::not_jar())
         })
         .transpose()?;
     let name = form.text(Field::Name).to_string();
@@ -223,7 +249,7 @@ fn order(form: &Form, other: &str) -> Result<Order, &'static str> {
         set,
     };
     let core = match form.want {
-        Want::Plain | Want::Pack => CoreChoice::default(),
+        Want::Plain | Want::Pack | Want::Own => CoreChoice::default(),
         _ => {
             let build =
                 Some(form.build.as_str()).filter(|b| !b.is_empty() && *b != words::newest());
@@ -237,6 +263,7 @@ fn order(form: &Form, other: &str) -> Result<Order, &'static str> {
     Ok(Order {
         name,
         pack,
+        jar,
         config: ServerConfig::new(version),
         properties,
         core,
@@ -264,6 +291,7 @@ async fn create(servers: Servers, order: Order, progress: Progress) -> Outcome<S
     let Order {
         name,
         pack,
+        jar,
         mut config,
         mut properties,
         core,
@@ -284,9 +312,11 @@ async fn create(servers: Servers, order: Order, progress: Progress) -> Outcome<S
         }
         None => {
             args.clone().store(&mut config, &mut properties);
-            servers
-                .create_with_core(&name, &config, &properties, &core)
-                .map_err(error)?
+            match &jar {
+                Some(jar) => servers.create_custom(&name, &config, &properties, jar),
+                None => servers.create_with_core(&name, &config, &properties, &core),
+            }
+            .map_err(error)?
         }
     };
     let mut unfinished = Unfinished {
@@ -316,6 +346,15 @@ async fn create(servers: Servers, order: Order, progress: Progress) -> Outcome<S
     Ok(words::created(&sanitize(&server.name)))
 }
 
+#[cfg(test)]
+impl ServerNew {
+    /// The jar and version that Create would use now.
+    pub fn ordered(&self) -> Result<(Option<PathBuf>, String), &'static str> {
+        let order = order(&self.form, "")?;
+        Ok((order.jar, order.config.version_id))
+    }
+}
+
 impl ServerNew {
     fn builds(&mut self) -> Effect<Message> {
         self.asked += 1;
@@ -323,7 +362,7 @@ impl ServerNew {
         let modded = matches!(self.form.want, Want::Mods | Want::Plugins);
         let version = self.form.text(Field::Version).to_string();
         let listed = match &self.versions {
-            Some(Ok(all)) => all.contains(&version),
+            Some(Ok(all)) => all.iter().any(|v| v.id == version),
             _ => !version.is_empty(),
         };
         if !modded || !listed {
@@ -348,6 +387,17 @@ fn cores(want: Want) -> Vec<CoreName> {
         .filter(|c| c.content_dir() == Some(dir))
         .map(CoreName)
         .collect()
+}
+
+/// Looks into the jar at `typed` for its Minecraft version.
+fn guess(typed: String) -> Effect<Message> {
+    Do::Run(Task::future(async move {
+        let jar = musutils::fs::expand(typed.trim());
+        let found = tokio::task::spawn_blocking(move || guess_version(&jar)).await;
+        let found = found.ok().flatten().map(|v| sanitize(&v));
+        Message::Guessed(typed, found)
+    }))
+    .into()
 }
 
 /// Minecraft 1.7 to 1.18.
@@ -376,8 +426,13 @@ impl Page for ServerNew {
             let list = rmlib::core::version::fetch_list().await.map_err(error);
             Message::Versions(list.map(|all| {
                 all.iter()
-                    .filter(|v| v["type"] == "release")
-                    .filter_map(|v| v["id"].as_str().map(sanitize))
+                    .filter_map(|v| {
+                        let kind = v["type"].as_str()?;
+                        let release = kind == "release";
+                        (release || kind == "old_beta" || kind == "old_alpha").then_some(())?;
+                        let id = sanitize(v["id"].as_str()?);
+                        Some(Listed { id, release })
+                    })
                     .collect()
             }))
         })))
@@ -403,6 +458,9 @@ impl Page for ServerNew {
                     Field::Pack => {
                         Ask::file(words::pack_file()).filter((paths::archives(), &["mrpack"]))
                     }
+                    Field::Jar => {
+                        Ask::file(words::server_jar()).filter((words::server_jar(), &["jar"]))
+                    }
                     _ => Ask::file(words::java()),
                 };
                 let typed = self.form.text.get(&field).map_or("", String::as_str);
@@ -414,8 +472,13 @@ impl Page for ServerNew {
                 return pick::then(picked, |path| self.update(Message::Text(field, path), env));
             }
             Message::Text(field, text) => {
+                let jar = (field == Field::Jar && text.trim().to_lowercase().ends_with(".jar"))
+                    .then(|| text.clone());
                 self.form.text.insert(field, text);
                 self.wrong = None;
+                if let Some(jar) = jar {
+                    return guess(jar);
+                }
                 if field == Field::Version {
                     return self.builds();
                 }
@@ -426,6 +489,16 @@ impl Page for ServerNew {
                 return self.builds();
             }
             Message::Versions(found) => self.versions = Some(found),
+            Message::Guessed(jar, found) => {
+                let same = self.form.text.get(&Field::Jar) == Some(&jar);
+                let version = self.form.text(Field::Version);
+                if same && (version.is_empty() || version == self.form.guessed) {
+                    self.form.guessed = found.unwrap_or_default();
+                    let guessed = self.form.guessed.clone();
+                    self.form.text.insert(Field::Version, guessed);
+                    return self.builds();
+                }
+            }
             Message::Build(build) => self.form.build = build,
             Message::Builds(asked, found) if asked == self.asked => self.builds = Some(found),
             Message::Builds(..) => {}
@@ -512,6 +585,7 @@ impl Page for ServerNew {
                 (Want::Mods, Segment::Word(words::mods())),
                 (Want::Plugins, Segment::Word(words::plugins())),
                 (Want::Pack, Segment::Word(words::from_pack())),
+                (Want::Own, Segment::Word(words::own())),
             ],
             form.want,
             Message::Want,
@@ -527,12 +601,25 @@ impl Page for ServerNew {
                 None,
             ));
         } else {
+            let own = form.want == Want::Own;
+            if own {
+                let path = field(Field::Jar, "jar", "~/Downloads/server.jar");
+                what = what.push(labelled(
+                    ui,
+                    words::server_jar(),
+                    path::with_browse(ui, path, Message::Browse(Field::Jar)),
+                    Some(words::own_help()),
+                    None,
+                ));
+            }
             let typed = field(Field::Version, "version", "1.21.1");
             let version: Element<_> = match &self.versions {
                 Some(Ok(all)) => {
                     let chosen = Some(form.text(Field::Version).to_string());
                     let chosen = chosen.filter(|v| !v.is_empty());
-                    let list = select(ui, all.clone(), chosen, Message::Version);
+                    let ids = all.iter().filter(|v| own || v.release);
+                    let ids: Vec<String> = ids.map(|v| v.id.clone()).collect();
+                    let list = select(ui, ids, chosen, Message::Version);
                     row![typed, list].spacing(8).into()
                 }
                 _ => typed.into(),

@@ -69,6 +69,15 @@ fn words(effects: &[Effect]) -> Vec<String> {
     args.map(|a| a.to_string_lossy().into_owned()).collect()
 }
 
+fn found(name: &str) -> HostRow {
+    HostRow {
+        name: name.into(),
+        version: "b1.7.3".into(),
+        found: Some(vec!["beta.jar".into()]),
+        ..HostRow::default()
+    }
+}
+
 pub(super) fn states() -> Vec<(&'static str, App)> {
     let empty = hosting(Vec::new(), &[]);
     let mut crashed = row("my", ServerState::Crashed);
@@ -119,6 +128,7 @@ pub(super) fn states() -> Vec<(&'static str, App)> {
         ("server setting", editing),
         ("players", players),
         ("server badge", badge),
+        ("not set up", hosting(vec![found("beta 1.7.3")], &[])),
     ]
 }
 
@@ -791,4 +801,47 @@ fn the_settings_say_what_waits_for_a_restart() {
     assert!(changed.contains("Waits for a restart (r): ram, motd."));
     assert!(drawn(None).contains("A change needs a restart"));
     assert!(!drawn(Some(Vec::new())).contains("restart (r)"));
+}
+
+#[test]
+fn a_directory_that_is_no_server_only_offers_to_be_set_up() {
+    let mut app = hosting(vec![found("beta 1.7.3")], &[]);
+    let shown = text(&mut app, 100, 30);
+    assert!(
+        shown.contains("not set up") && shown.contains("b1.7.3"),
+        "{shown}"
+    );
+    assert!(!shown.contains("Console"), "{shown}");
+    for key in "srpdmiwabu/".chars() {
+        let effects = press(&mut app, KeyCode::Char(key));
+        assert!(effects.is_empty(), "{key}: {effects:?}");
+        assert!(matches!(app.overlay, Overlay::None), "{key}");
+    }
+    assert!(press(&mut app, KeyCode::Right).is_empty() && !app.hosting.focus);
+    press(&mut app, KeyCode::Enter);
+    let Overlay::Form(form) = &app.overlay else {
+        panic!("no form");
+    };
+    assert_eq!(form.spec.title(), "server adopt");
+    assert_eq!(form.value("name").as_deref(), Some("beta 1.7.3"));
+    assert_eq!(form.value("version_id").as_deref(), Some("b1.7.3"));
+    assert_eq!(form.value("jar").as_deref(), Some("beta.jar"));
+    assert!(form.build().unwrap().terminal);
+}
+
+#[test]
+fn choosing_a_jar_of_your_own_opens_the_form_for_it() {
+    let (mut app, _) = on_setting(row("my", ServerState::Stopped), "core");
+    let at = ServerCore::ALL
+        .iter()
+        .position(|c| *c == ServerCore::Custom);
+    for _ in 0..at.unwrap() {
+        press(&mut app, KeyCode::Down);
+    }
+    press(&mut app, KeyCode::Enter);
+    let Overlay::Form(form) = &app.overlay else {
+        panic!("no form");
+    };
+    assert_eq!(form.spec.title(), "server edit");
+    assert_eq!(form.value("core").as_deref(), Some("custom"));
 }

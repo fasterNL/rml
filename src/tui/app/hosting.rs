@@ -63,6 +63,10 @@ pub struct HostRow {
     pub build: Option<String>,
     /// The build that was chosen, not the newest stable one.
     pub chosen: Option<String>,
+    /// The jar of a custom server.
+    pub jar: Option<String>,
+    /// Not a server yet, but a directory with these jars that can become one.
+    pub found: Option<Vec<String>>,
 }
 
 impl HostRow {
@@ -75,6 +79,10 @@ impl HostRow {
         let core = self.core.title();
         match (self.core, &self.build) {
             (ServerCore::Vanilla, _) => None,
+            (ServerCore::Custom, _) => Some(match &self.jar {
+                Some(jar) => format!("{core} ({jar})"),
+                None => core.into(),
+            }),
             (_, Some(build)) => Some(format!("{core} {build}")),
             (_, None) => Some(core.into()),
         }
@@ -210,7 +218,7 @@ fn settings_of(row: &HostRow) -> Vec<PropRow> {
             "core-version",
             "Core build",
             text(&row.build.clone().or(row.chosen.clone())),
-            if row.core == ServerCore::Vanilla {
+            if matches!(row.core, ServerCore::Vanilla | ServerCore::Custom) {
                 "none"
             } else {
                 "newest stable"
@@ -270,8 +278,11 @@ fn settings_of(row: &HostRow) -> Vec<PropRow> {
         ),
         ("icon", "icon", "Icon", text(&row.icon), "none chosen"),
     ];
+    let jar =
+        (row.core == ServerCore::Custom).then(|| ("jar", "jar", "Jar", text(&row.jar), "none"));
     let mut rows: Vec<PropRow> = known
         .into_iter()
+        .chain(jar)
         .map(|(key, option, label, value, default)| PropRow {
             key: key.into(),
             option: Some(option),
@@ -525,10 +536,15 @@ impl App {
 
     /// Follows the selection: the console and the settings are its own.
     fn select_server(&mut self) -> Vec<Effect> {
-        let rows = self.server().map(settings_of).unwrap_or_default();
-        let players = self.server().map(players_of).unwrap_or_default();
-        let name = self.server().map(|r| r.name.clone()).unwrap_or_default();
-        let core = self.server().map(|r| r.core);
+        // A directory that is no server yet has nothing to read
+        let server = self.server().filter(|r| r.found.is_none());
+        let rows = server.map(settings_of).unwrap_or_default();
+        let players = server.map(players_of).unwrap_or_default();
+        let name = server.map(|r| r.name.clone()).unwrap_or_default();
+        let core = server.map(|r| r.core);
+        if self.server().is_some_and(|r| r.found.is_some()) {
+            self.hosting.focus = false;
+        }
         let hosting = &mut self.hosting;
         // The next server may load nothing
         if hosting.tab == HostTab::Content && core.and_then(content_of_core).is_none() {
@@ -738,8 +754,10 @@ impl App {
             ("Back up the world", Act::Host(HostMenu::Backup)),
             ("Open the log", Act::Host(HostMenu::Log)),
             ("Send a command", Act::Form("server send", Vec::new())),
-            ("Builds of its core", Act::Form("server builds", Vec::new())),
         ];
+        if row_core != ServerCore::Custom {
+            items.push(("Builds of its core", Act::Form("server builds", Vec::new())));
+        }
         if self.hosting.tab == HostTab::Content {
             let server = vec![("server", name.clone())];
             match content_of_core(row_core) {
@@ -777,7 +795,8 @@ impl App {
     }
 
     pub(super) fn server_menu_item(&mut self, item: HostMenu) -> Vec<Effect> {
-        let Some(name) = self.server().map(|r| r.name.clone()) else {
+        let server = self.server().filter(|r| r.found.is_none());
+        let Some(name) = server.map(|r| r.name.clone()) else {
             return Vec::new();
         };
         match item {
@@ -794,7 +813,19 @@ impl App {
                 self.exec(Invocation::new(["server", "edit", &change, "--", &name]))
             }
             HostMenu::Core(server, core) => {
-                if server == name && self.server().is_some_and(|r| r.core != core) {
+                let other = server == name && self.server().is_some_and(|r| r.core != core);
+                // It needs a jar, which the form asks for
+                if other && core == ServerCore::Custom {
+                    let effects = self.open_form("server edit", &[]);
+                    // Over the stored one that the form is filled with
+                    if let Overlay::Form(form) = &mut self.overlay {
+                        form.set("core", core.as_str());
+                        form.follow_core();
+                        form.at = form.position("jar").unwrap_or(form.at);
+                    }
+                    return effects;
+                }
+                if other {
                     let change = format!("--core={core}");
                     let question = format!("Change '{name}' to {}?", core.title());
                     self.ask_core("Another core", &name, question, &change);
@@ -1117,6 +1148,8 @@ impl App {
             self.overlay = Overlay::Menu { title, list };
         } else if present == ServerCore::Vanilla {
             self.info("vanilla has no builds: choose a core first");
+        } else if present == ServerCore::Custom {
+            self.info("your own jar has no builds");
         } else {
             self.info(format!("looking up the builds of {}…", present.title()));
             return vec![Effect::Host(HostEffect::Builds(name, present, version))];
@@ -1216,6 +1249,10 @@ impl App {
             self.info(format!("looking up Minecraft {value}…"));
             return vec![Effect::Host(check)];
         }
+        // There is no default jar to put back
+        if row.key == "jar" && value.is_empty() {
+            return Vec::new();
+        }
         if row.secret {
             // Empty keeps what is stored
             if value.is_empty() {
@@ -1301,6 +1338,9 @@ impl App {
         if let Some(to) = moved(code, list.selected, 1, list.len()) {
             list.select(to);
             return self.select_server();
+        }
+        if let Some(row) = self.server().filter(|r| r.found.is_some()).cloned() {
+            return self.found_key(row, code);
         }
         let tabs = HostTab::of(self.server().map(|r| r.core).unwrap_or_default());
         let count = tabs.len();
@@ -1389,6 +1429,32 @@ impl App {
                 HostTab::Content if self.hosting.content.loading => {}
                 HostTab::Content => return self.search_for_server(),
             },
+            code => return self.other_key(code),
+        }
+        Vec::new()
+    }
+
+    /// The keys on a directory that is no server yet: nothing but setting it up.
+    fn found_key(&mut self, row: HostRow, code: KeyCode) -> Vec<Effect> {
+        match code {
+            KeyCode::Enter => {
+                let jars = row.found.unwrap_or_default();
+                let mut values = vec![("name", row.name.as_str())];
+                if !row.version.is_empty() {
+                    values.push(("version_id", &row.version));
+                }
+                if let [jar] = &jars[..] {
+                    values.push(("jar", jar));
+                }
+                return self.open_form("server adopt", &values);
+            }
+            KeyCode::Char('n') => return self.open_form("server create", &[]),
+            KeyCode::Char('R') => return self.list_servers(),
+            KeyCode::Left | KeyCode::Right => {}
+            KeyCode::Char(
+                's' | 'r' | 'p' | 'd' | 'm' | 'i' | 'w' | 'a' | 'b' | 'u' | 'h' | 'l' | '[' | ']'
+                | '/' | ' ',
+            ) => self.info(format!("{} is not set up: Enter sets it up", row.name)),
             code => return self.other_key(code),
         }
         Vec::new()

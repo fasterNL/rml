@@ -10,6 +10,7 @@ use rmlib::extra::server::ServerState;
 use rmlib::extra::server::PlayerList;
 
 use super::super::app::{ContentRow, HostRow, HostTab, PlayerRow, PropRow, WorldRow};
+use super::super::text::sanitize;
 use super::Ui;
 use super::theme::Tone;
 use super::widgets::{Card, cut, split_top, width, wrap};
@@ -62,6 +63,15 @@ impl Ui<'_> {
             return;
         }
         let tab = self.app.hosting.tab;
+        if let Some(row) = self.app.server().filter(|r| r.found.is_some()) {
+            let inner = self.panel(frame, right, "Not set up");
+            let jars = row.found.as_deref().unwrap_or_default();
+            let jars: Vec<String> = jars.iter().map(|jar| sanitize(jar)).collect();
+            let head = format!("A folder with {}", jars.join(", "));
+            let hint = "Enter makes it a server; its files stay as they are";
+            self.empty(frame, inner, &head, hint, Tone::Quiet);
+            return;
+        }
         let core = self.app.server().map(|r| r.core).unwrap_or_default();
         let tabs = HostTab::of(core);
         let names: Vec<&str> = tabs.iter().map(|t| t.title(core)).collect();
@@ -104,6 +114,17 @@ impl Ui<'_> {
             Some((_, action)) => self.theme.badge(action.doing(), Tone::Warn),
             None => self.theme.badge(row.state.as_str(), state_tone(row.state)),
         };
+        if row.found.is_some() {
+            return Card {
+                title: row.name.clone(),
+                right: vec![self.theme.badge("not set up", Tone::Quiet)],
+                sub: match row.version.as_str() {
+                    "" => "unknown version".into(),
+                    version => format!("Minecraft {version}"),
+                },
+                ..Card::default()
+            };
+        }
         let sub = match row.players.len() {
             0 if row.state == ServerState::Running => "nobody online".into(),
             0 => row.join_address(),

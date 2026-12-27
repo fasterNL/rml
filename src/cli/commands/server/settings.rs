@@ -135,10 +135,13 @@ fn parse_property(text: &str) -> Result<(String, String), String> {
 
 /// Before 1.14 modes and difficulties are numbers.
 fn wants_numbers(version: &str) -> bool {
-    version
-        .strip_prefix("1.")
-        .and_then(|rest| rest.split(['.', '-']).next()?.parse::<u32>().ok())
-        .is_some_and(|minor| minor < 14)
+    // Alpha and beta are older still
+    version.starts_with("a1.")
+        || version.starts_with("b1.")
+        || version
+            .strip_prefix("1.")
+            .and_then(|rest| rest.split(['.', '-']).next()?.parse::<u32>().ok())
+            .is_some_and(|minor| minor < 14)
 }
 
 fn word<T: ValueEnum>(value: T, number: usize, version: &str) -> String {
@@ -149,6 +152,19 @@ fn word<T: ValueEnum>(value: T, number: usize, version: &str) -> String {
 }
 
 impl SettingsArgs {
+    /// Whether [`Self::store`] writes to `server.properties`.
+    pub fn touches_properties(&self) -> bool {
+        self.address.is_some()
+            || self.port.is_some()
+            || self.online_mode.is_some()
+            || self.white_list.is_some()
+            || self.max_players.is_some()
+            || self.gamemode.is_some()
+            || self.difficulty.is_some()
+            || self.motd.is_some()
+            || !self.set.is_empty()
+    }
+
     /// Changes what was given and leaves the rest.
     pub fn store(self, config: &mut ServerConfig, properties: &mut Properties) {
         if self.ram.is_some() {

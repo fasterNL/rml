@@ -99,7 +99,7 @@ impl App {
             self.wanted = Some(Wanted::Named(TargetKind::Instance, name));
         }
         #[cfg(feature = "server")]
-        if form.spec.title() == "server create" {
+        if ["server create", "server adopt"].contains(&form.spec.title().as_str()) {
             self.hosting.wanted = form.value("name");
         }
         let name = form.spec.title();

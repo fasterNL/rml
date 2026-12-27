@@ -881,7 +881,7 @@ impl Form {
             // It asks and names the instances that use the version
             ["versions", "remove"] => !self.flag("yes"),
             ["ely", "session", "set" | "import"] => true,
-            ["server", "create" | "console" | "install"] => true,
+            ["server", "create" | "adopt" | "console" | "install"] => true,
             _ => false,
         }
     }
@@ -946,7 +946,7 @@ impl Form {
                 .is_some_and(|at| self.is_set(at) && !self.unchanged(at))
         };
         self.spec.path == ["server", "edit"]
-            && ["version_id", "core", "core_version", "update_core"]
+            && ["version_id", "core", "core_version", "update_core", "jar"]
                 .into_iter()
                 .any(changed)
     }

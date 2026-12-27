@@ -32,6 +32,8 @@ const TESTS: &[(&str, fn())] = &[
     ("server_crash_is_explained", crash_is_explained),
     ("server_addresses_are_shown", addresses_are_shown),
     ("server_waits_for_a_restart", waits_for_a_restart),
+    ("a_server_of_a_jar_of_your_own", a_jar_of_your_own),
+    ("a_server_directory_is_adopted", directories_are_adopted),
 ];
 
 fn main() {
@@ -766,7 +768,7 @@ fn content_is_managed() {
         text(&output.stdout) + &text(&output.stderr)
     };
     let refused = rml(&["resman", "plugins", "list", "--server", "my"], 1);
-    assert!(refused.contains("choose a core first"), "{refused}");
+    assert!(refused.contains("choose another core first"), "{refused}");
 
     let file = home.path("own servers/my/rml-server.json");
     let mut config: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
@@ -836,4 +838,119 @@ fn builds_of_vanilla_are_none() {
     };
     assert_eq!(builds(&["--json"]).trim(), "[]");
     assert!(builds(&[]).contains("no builds"));
+}
+
+/// Beta 1.7.3 with a description of it, so that nothing is looked up.
+fn beta(home: &Home) -> String {
+    let version = home.path("rml/versions/b1.7.3");
+    std::fs::create_dir_all(&version).unwrap();
+    std::fs::write(version.join("b1.7.3.json"), r#"{"id":"b1.7.3"}"#).unwrap();
+    std::env::current_exe()
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .to_string()
+}
+
+fn write_jar(path: &Path) {
+    let mut zip = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
+    zip.start_file("Main.class", zip::write::SimpleFileOptions::default())
+        .unwrap();
+    zip.write_all(b"class").unwrap();
+    zip.finish().unwrap();
+}
+
+fn a_jar_of_your_own() {
+    let home = Home::new();
+    let java = beta(&home);
+    let create = ["create", "my", "--accept-eula", "--java", &java];
+    let with = |args: &[&str], code| home.run(&[&create[..], args].concat(), code);
+    let refused = |args: &[&str], code, why: &str| {
+        let output = with(args, code);
+        assert!(text(&output.stderr).contains(why), "{args:?} {output:?}");
+    };
+    write_jar(&home.path("beta 1.7.3.jar"));
+    write_jar(&home.path("core.jar"));
+    let jar = ["--jar", "~/beta 1.7.3.jar"];
+    refused(&[], 2, "--version");
+    refused(
+        &["--version", "1.20.4", "--core", "custom"],
+        1,
+        "needs --jar",
+    );
+    refused(&[&jar[..], &["--core", "paper"]].concat(), 1, "--core");
+    refused(&[&jar[..], &["--core-version", "1"]].concat(), 2, "--jar");
+    refused(&["--jar", "none.jar"], 1, "no such file");
+    refused(&["--jar", "core.jar"], 1, "--version");
+    assert!(!home.path("own servers").exists());
+
+    with(&[&jar[..], &["--gamemode", "creative"]].concat(), 0);
+    let dir = home.path("own servers/my");
+    assert!(dir.join("beta 1.7.3.jar").is_file());
+    let properties = std::fs::read_to_string(dir.join("server.properties")).unwrap();
+    assert!(properties.contains("gamemode=1"), "{properties}");
+    let list = text(&home.run(&["list"], 0).stdout);
+    assert!(list.contains("b1.7.3 (Custom (beta 1.7.3.jar))"), "{list}");
+    let json = home.json(&["list", "--json"]);
+    assert_eq!(json[0]["jar"], "beta 1.7.3.jar");
+
+    let refused = home.run(&["edit", "my", "--update-core"], 1);
+    assert!(text(&refused.stderr).contains("no builds"), "{refused:?}");
+    write_jar(&dir.join("other.jar"));
+    home.run(&["edit", "my", "--jar", "other.jar"], 0);
+    assert_eq!(home.json(&["list", "--json"])[0]["jar"], "other.jar");
+}
+
+fn directories_are_adopted() {
+    let home = Home::new();
+    let java = beta(&home);
+    let dir = home.path("own servers/beta 1.7.3");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("a.jar"), "not a zip").unwrap();
+    std::fs::write(dir.join("server.properties"), "# mine\nmotd=kept\n").unwrap();
+
+    let list = home.run(&["list"], 0);
+    assert_eq!(text(&list.stdout), "beta 1.7.3\tnot set up\tb1.7.3\t\n");
+    let hint = text(&list.stderr);
+    assert!(hint.contains("rml server adopt 'beta 1.7.3'"), "{hint}");
+    assert!(!hint.contains("no servers"), "{hint}");
+    let json = home.json(&["list", "--json"]);
+    assert_eq!(json[0]["found"], true);
+    assert_eq!(json[0]["jars"][0], "a.jar");
+    assert_eq!(home.json(&["status", "--json"]), serde_json::json!([]));
+
+    let adopt = ["adopt", "beta 1.7.3", "--java", &java];
+    let refused = home.run(&adopt, 1);
+    assert!(text(&refused.stderr).contains("--accept-eula"));
+    assert!(!dir.join("rml-server.json").exists());
+
+    // Installing fails, and everything stays
+    let failed = home.run(&[&adopt[..], &["--accept-eula"]].concat(), 1);
+    assert!(
+        text(&failed.stderr).contains("rml server start"),
+        "{failed:?}"
+    );
+    assert_eq!(std::fs::read(dir.join("a.jar")).unwrap(), b"not a zip");
+    assert_eq!(
+        std::fs::read_to_string(dir.join("server.properties")).unwrap(),
+        "# mine\nmotd=kept\n"
+    );
+    assert!(dir.join("rml-server.json").is_file());
+
+    let other = home.path("own servers/two");
+    std::fs::create_dir_all(&other).unwrap();
+    write_jar(&other.join("a.jar"));
+    write_jar(&other.join("b.jar"));
+    let adopt = ["adopt", "two", "--java", &java, "--accept-eula"];
+    let several = home.run(&adopt, 1);
+    assert!(
+        text(&several.stderr).contains("a.jar, b.jar"),
+        "{several:?}"
+    );
+    let unknown = home.run(&[&adopt[..], &["--jar", "b.jar"]].concat(), 1);
+    assert!(text(&unknown.stderr).contains("--version"), "{unknown:?}");
+    let args = ["--jar", "b.jar", "--version", "b1.7.3"];
+    home.run(&[&adopt[..], &args].concat(), 0);
+    let json = home.json(&["status", "two", "--json"]);
+    assert_eq!(json["jar"], "b.jar");
 }

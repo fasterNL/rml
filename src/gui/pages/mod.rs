@@ -349,6 +349,14 @@ pub mod testing {
     pub use super::launch::{Field, Message as LaunchMessage, Start as LaunchStart};
 
     impl super::Pages {
+        pub fn servers_unset(&self) -> Vec<String> {
+            self.servers.unset_names()
+        }
+
+        pub fn server_new(&mut self) -> &mut super::hosting::new::ServerNew {
+            &mut self.server_new
+        }
+
         pub fn server(&mut self) -> &mut ServerPage {
             &mut self.server
         }

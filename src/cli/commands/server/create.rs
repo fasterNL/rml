@@ -1,7 +1,11 @@
+use std::path::PathBuf;
+
 use clap::Args;
 use clap_complete::engine::ArgValueCompleter;
 use musutils::types::Status;
-use rmlib::extra::server::{CoreChoice, Properties, ServerConfig, ServerCore, ServerError};
+use rmlib::extra::server::{
+    CoreChoice, Properties, ServerConfig, ServerCore, ServerError, guess_version,
+};
 
 #[derive(Args, Debug)]
 pub struct CreateArgs {
@@ -11,27 +15,35 @@ pub struct CreateArgs {
     #[arg(
         long = "version",
         value_name = "VERSION",
-        help = "Minecraft version ID, 1.2.5 or newer",
+        required_unless_present = "jar",
+        help = "Minecraft version ID, 1.2.5 or newer; older ones need --jar (default with --jar: guessed from it)",
         add = ArgValueCompleter::new(crate::cli::completion::installed_versions)
     )]
-    pub version_id: String,
+    pub version_id: Option<String>,
 
     #[arg(
         long,
         value_enum,
         value_name = "CORE",
-        default_value_t,
-        help = "What runs the server: vanilla, or a core for mods or plugins"
+        help = "What runs the server: vanilla (the default), a core for mods or plugins, or custom with --jar"
     )]
-    pub core: super::Core,
+    pub core: Option<super::Core>,
 
     #[arg(
         long,
         value_name = "BUILD",
-        requires = "core",
+        conflicts_with = "jar",
         help = "A build of the core (default: the newest stable one)"
     )]
     pub core_version: Option<String>,
+
+    #[arg(
+        long,
+        value_name = "FILE",
+        help = "A server jar of your own, which is copied into the server",
+        add = ArgValueCompleter::new(crate::cli::completion::jar_files)
+    )]
+    pub jar: Option<PathBuf>,
 
     #[arg(
         long,
@@ -57,7 +69,38 @@ pub async fn handle(mut args: CreateArgs) {
         crate::icons::check(icon);
     }
     let servers = super::servers();
-    let mut config = ServerConfig::new(args.version_id);
+    let core: ServerCore = match (args.core, &args.jar) {
+        (None | Some(super::Core::Custom), Some(_)) => ServerCore::Custom,
+        (Some(_), Some(_)) => crate::cli::fail("--jar is a core of its own: leave out --core"),
+        (Some(super::Core::Custom), None) => {
+            crate::cli::fail("--core custom needs --jar with your server jar")
+        }
+        (core, None) => core.unwrap_or_default().into(),
+    };
+    // Not a rule of clap: with one, a form could not tell that --version is missing too
+    if args.core_version.is_some() && args.core.is_none() {
+        use clap::{CommandFactory, error::ErrorKind};
+        let text = "--core-version needs a --core";
+        crate::cli::Cli::command()
+            .error(ErrorKind::MissingRequiredArgument, text)
+            .exit();
+    }
+    if args.core_version.is_some() && matches!(core, ServerCore::Vanilla | ServerCore::Custom) {
+        crate::cli::fail("--core-version needs a --core other than vanilla and custom");
+    }
+    let jar = args.jar.as_deref().map(musutils::fs::expand);
+    if let Some(jar) = &jar
+        && !jar.is_file()
+    {
+        crate::cli::fail(format!("no such file: {}", jar.display()));
+    }
+    let version = args
+        .version_id
+        .or_else(|| jar.as_deref().and_then(guess_version))
+        .unwrap_or_else(|| {
+            crate::cli::fail("the jar does not tell its Minecraft version: pass --version")
+        });
+    let mut config = ServerConfig::new(version);
     let mut properties = Properties::new_server();
     if let Some(seed) = &args.seed {
         properties.set("level-seed", seed);
@@ -67,15 +110,16 @@ pub async fn handle(mut args: CreateArgs) {
     if servers.get(&args.name).is_ok() {
         super::fail(ServerError::AlreadyExists(args.name));
     }
-    let core = CoreChoice::new(args.core.into(), args.core_version.as_deref());
-    if core.core == ServerCore::Vanilla && core.build.is_some() {
-        crate::cli::fail("--core-version needs a --core other than vanilla");
-    }
     super::ask_eula(args.accept_eula);
 
-    let server = servers
-        .create_with_core(&args.name, &config, &properties, &core)
-        .unwrap_or_else(|e| super::fail(e));
+    let server = match &jar {
+        Some(jar) => servers.create_custom(&args.name, &config, &properties, jar),
+        None => {
+            let choice = CoreChoice::new(core, args.core_version.as_deref());
+            servers.create_with_core(&args.name, &config, &properties, &choice)
+        }
+    }
+    .unwrap_or_else(|e| super::fail(e));
     let installed = match server.accept_eula() {
         Ok(()) => super::launch::install(&servers, &server.name).await,
         failed => failed,
@@ -91,12 +135,13 @@ pub async fn handle(mut args: CreateArgs) {
     }
     let installed = servers.installed_core(&server.name).ok().flatten();
     let build = installed.and_then(|i| i.build);
-    let with = match core.core {
+    let with = match core {
         ServerCore::Vanilla => String::new(),
-        core => format!(
-            ", {}",
-            super::core_text(core, build.as_ref().map(|b| b.id.as_str()))
-        ),
+        core => {
+            let build = build.as_ref().map(|b| b.id.as_str());
+            let text = super::server_core_text(&servers, &server.name, core, build);
+            format!(", {text}")
+        }
     };
     println!(
         "{}: created '{}' (Minecraft {}{with}) in {}; start it with `rml server start {}`",
@@ -106,6 +151,6 @@ pub async fn handle(mut args: CreateArgs) {
         server.dir.display(),
         super::word(&server.name),
     );
-    super::warn_if_folia(core.core);
+    super::warn_if_folia(core);
     super::warn_if_open(&server);
 }

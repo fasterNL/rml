@@ -1,14 +1,18 @@
-//! The list of your own servers, and of those in the games' multiplayer lists.
+//! The list of your own servers, of the directories that could become one, and of
+//! those in the games' multiplayer lists.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
 use iced::widget::{column, container, row, space};
 use iced::{Center, Fill, Task};
 use rmlib::extra::instances::Instances;
-use rmlib::extra::server::ServerState;
+use rmlib::extra::server::{
+    EULA_URL, Properties, ServerConfig, ServerState, Servers as Store, guess_version,
+};
 
-use super::{Control, Pending, Row, background, controls, note, read_row, servers};
+use super::{Control, Pending, Row, background, controls, note, read_row, report, servers};
 use crate::gui::effect::{Do, Effect};
 use crate::gui::games::Spec;
 use crate::gui::icons::Icon;
@@ -16,19 +20,20 @@ use crate::gui::images::block;
 use crate::gui::pages::{Env, Header, Page};
 use crate::gui::route::{Route, ServerTab};
 use crate::gui::strings::{self, hosting as words};
-use crate::gui::tasks::Changed;
+use crate::gui::tasks::{Changed, Job};
 use crate::gui::widgets::button::{link, text_button};
 use crate::gui::widgets::clamp::clamp;
 use crate::gui::widgets::data::{list, section, section_with_field};
+use crate::gui::widgets::dialog::Dialog;
 use crate::gui::widgets::feedback;
-use crate::gui::widgets::input::search;
+use crate::gui::widgets::input::{self, check, labelled, search, select};
 use crate::gui::widgets::path::{self, Act};
 use crate::gui::widgets::{Element, picture, slot};
-use crate::shared::Outcome;
 use crate::shared::content::{self, ContentKind};
 use crate::shared::images::Source;
 use crate::shared::library::{self, TargetKind};
 use crate::shared::text::sanitize;
+use crate::shared::{Outcome, error};
 
 /// An entry of the multiplayer list of an instance.
 #[derive(Clone, Debug)]
@@ -70,8 +75,83 @@ fn read(servers: &rmlib::extra::server::Servers, known: &[Arc<Row>]) -> Outcome<
     Ok(rows.collect())
 }
 
+/// A directory with a jar that is no server yet.
+#[derive(Clone, Debug)]
+pub struct Unset {
+    /// As its folder is named: safe by the rules of `rmlib`.
+    name: String,
+    dir: PathBuf,
+    /// As the files are named; `sanitize` them to show them.
+    jars: Vec<String>,
+    version: Option<String>,
+    /// Its eula.txt says yes already.
+    eula: bool,
+}
+
+fn read_unset(servers: &Store) -> Outcome<Vec<Arc<Unset>>> {
+    let found = servers.found().map_err(error)?;
+    let all = found.into_iter().map(|found| {
+        let eula = Properties::read(&found.dir.join("eula.txt")).is_ok_and(|eula| {
+            eula.get("eula")
+                .is_some_and(|value| value.trim().eq_ignore_ascii_case("true"))
+        });
+        Arc::new(Unset {
+            name: found.name,
+            dir: found.dir,
+            jars: found.jars,
+            version: found.version.map(|v| sanitize(&v)),
+            eula,
+        })
+    });
+    Ok(all.collect())
+}
+
+/// What the dialog that sets up a directory holds.
+struct Setup {
+    found: Arc<Unset>,
+    version: String,
+    /// The user typed the version: another jar does not change it.
+    typed: bool,
+    /// Empty until one of several is chosen.
+    jar: String,
+    eula: bool,
+    wrong: Option<&'static str>,
+}
+
+/// Adopts the directory and installs what is missing. It is the user's: whatever
+/// fails, it stays.
+fn setup_job(env: &Env, found: Arc<Unset>, version: String, jar: String) -> Job {
+    let servers = servers(env);
+    let title = words::setting_up(&sanitize(&found.name));
+    Job::online(title, Changed::Servers, move |progress| async move {
+        let servers = servers()?;
+        let config = ServerConfig::new(version);
+        let server = servers.adopt(&found.name, &config, &jar).map_err(error)?;
+        let name = sanitize(&server.name);
+        let installed = async {
+            if !found.eula {
+                server.accept_eula()?;
+            }
+            let told = progress.clone();
+            servers
+                .install(&server.name, move |event| report(&told, event))
+                .await
+        };
+        installed
+            .await
+            .map_err(|e| words::not_ready(&name, &error(e)))?;
+        Ok(words::created(&name))
+    })
+    .whole()
+}
+
 #[derive(Default)]
 pub struct Servers {
+    /// The directories that could be set up; not looked for on every tick.
+    unset: Vec<Arc<Unset>>,
+    unset_error: Option<String>,
+    looked: u64,
+    setup: Option<Setup>,
     rows: Option<Vec<Arc<Row>>>,
     error: Option<String>,
     joined: Vec<Joined>,
@@ -94,6 +174,16 @@ pub enum Message {
     Control(Control),
     Play(String, String),
     Path(Act),
+    Found(u64, Outcome<Vec<Arc<Unset>>>),
+    SetUp(String),
+    Version(String),
+    Jar(String),
+    /// The version a jar of the directory seems to be of.
+    Guessed(String, Option<String>),
+    Eula(bool),
+    CopyEula,
+    Confirm,
+    Cancel,
 }
 
 impl Servers {
@@ -107,6 +197,56 @@ impl Servers {
             Message::Loaded(asked, rows)
         }))
         .into()
+    }
+
+    /// Looks for directories to set up: this opens their jars.
+    fn look(&mut self, env: &Env) -> Effect<Message> {
+        self.looked += 1;
+        let (asked, servers) = (self.looked, servers(env));
+        Do::Run(Task::future(async move {
+            let found = background(move || read_unset(&servers()?)).await;
+            Message::Found(asked, found)
+        }))
+        .into()
+    }
+
+    fn unset<'a>(&'a self, env: &'a Env) -> Option<Element<'a, Message>> {
+        let ui = &env.ui;
+        // One that is being set up is among the servers already
+        let known = |name: &str| self.rows.iter().flatten().any(|r| r.name == name);
+        let shown: Vec<&Arc<Unset>> = self.unset.iter().filter(|u| !known(&u.name)).collect();
+        if shown.is_empty() && self.unset_error.is_none() {
+            return None;
+        }
+        let failed = self.unset_error.as_ref().map(|e| {
+            let text = format!("{}: {e}", words::unreadable());
+            note(ui, Icon::Error, ui.c.error.text, text)
+        });
+        let count = shown.len();
+        let rows = shown.into_iter().map(|found| {
+            let jars: Vec<String> = found.jars.iter().map(|j| sanitize(j)).collect();
+            let mut about = jars.join(", ");
+            if let Some(version) = &found.version {
+                about = format!("{about} · {}", strings::minecraft(version));
+            }
+            let text = column![
+                clamp(ui, sanitize(&found.name), 1),
+                clamp(ui, about, 1).size(ui.sm()).color(ui.c.text_muted)
+            ]
+            .width(Fill);
+            let set_up = text_button(ui, words::set_up())
+                .icon(Icon::Plus)
+                .small()
+                .on_press(Message::SetUp(found.name.clone()));
+            let folder = path::small(ui, Act::Open(found.dir.clone()), Message::Path);
+            row![text, set_up, folder]
+                .spacing(12)
+                .padding([8, 0])
+                .align_y(Center)
+                .into()
+        });
+        let body = column![failed, list(ui, rows)].spacing(6);
+        Some(section(ui, words::not_set_up(), Some(count), None, body))
     }
 
     fn pictures(&self) -> Effect<Message> {
@@ -260,6 +400,13 @@ impl Servers {
     }
 }
 
+#[cfg(test)]
+impl Servers {
+    pub fn unset_names(&self) -> Vec<String> {
+        self.unset.iter().map(|u| u.name.clone()).collect()
+    }
+}
+
 impl Page for Servers {
     type Message = Message;
 
@@ -269,7 +416,11 @@ impl Page for Servers {
             let read = background(move || Ok(joined(&instances()?))).await;
             Message::Joined(read.unwrap_or_default())
         }));
-        self.load(env).and(others)
+        self.load(env).and_all(self.look(env)).and(others)
+    }
+
+    fn close(&mut self) {
+        self.setup = None;
     }
 
     fn update(&mut self, message: Message, env: &Env) -> Effect<Message> {
@@ -291,7 +442,7 @@ impl Page for Servers {
             Message::Joined(joined) => self.joined = joined,
             Message::Reload => {
                 self.error = None;
-                return self.load(env);
+                return self.load(env).and_all(self.look(env));
             }
             Message::Filter(text) => self.filter = text,
             Message::Open(name, tab) => return Do::Go(Route::Server { name, tab }).into(),
@@ -310,13 +461,83 @@ impl Page for Servers {
                     .with(["--server", &address]);
                 return Do::Play(spec).into();
             }
+            Message::Found(asked, _) if asked != self.looked => {}
+            Message::Found(_, Ok(found)) => (self.unset, self.unset_error) = (found, None),
+            Message::Found(_, Err(e)) => (self.unset, self.unset_error) = (Vec::new(), Some(e)),
+            Message::SetUp(name) => {
+                let found = self.unset.iter().find(|u| u.name == name);
+                self.setup = found.map(|found| Setup {
+                    found: found.clone(),
+                    version: found.version.clone().unwrap_or_default(),
+                    typed: false,
+                    jar: match found.jars.as_slice() {
+                        [only] => only.clone(),
+                        _ => String::new(),
+                    },
+                    eula: false,
+                    wrong: None,
+                });
+            }
+            Message::Version(version) => {
+                if let Some(setup) = &mut self.setup {
+                    (setup.version, setup.typed, setup.wrong) = (version, true, None);
+                }
+            }
+            Message::Jar(jar) => {
+                if let Some(setup) = &mut self.setup {
+                    setup.jar = jar.clone();
+                    let path = setup.found.dir.join(&jar);
+                    return Do::Run(Task::future(async move {
+                        let found = tokio::task::spawn_blocking(move || guess_version(&path));
+                        let found = found.await.ok().flatten().map(|v| sanitize(&v));
+                        Message::Guessed(jar, found)
+                    }))
+                    .into();
+                }
+            }
+            Message::Guessed(jar, found) => {
+                if let Some(setup) = &mut self.setup
+                    && setup.jar == jar
+                    && !setup.typed
+                {
+                    let found = found.or_else(|| setup.found.version.clone());
+                    setup.version = found.unwrap_or_default();
+                }
+            }
+            Message::Eula(on) => {
+                if let Some(setup) = &mut self.setup {
+                    (setup.eula, setup.wrong) = (on, None);
+                }
+            }
+            Message::CopyEula => {
+                return Do::Run(iced::clipboard::write(EULA_URL.to_string())).into();
+            }
+            Message::Confirm => {
+                let Some(setup) = &mut self.setup else {
+                    return Effect::none();
+                };
+                if setup.jar.is_empty() {
+                    return Effect::none();
+                }
+                let version = setup.version.trim().to_string();
+                if version.is_empty() {
+                    setup.wrong = Some(words::bad_version());
+                } else if !setup.found.eula && !setup.eula {
+                    setup.wrong = Some(words::eula_needed());
+                } else {
+                    let job = setup_job(env, setup.found.clone(), version, setup.jar.clone());
+                    self.setup = None;
+                    return Do::Start(job).into();
+                }
+            }
+            Message::Cancel => self.setup = None,
         }
         Effect::none()
     }
 
     fn changed(&mut self, what: Changed, env: &Env) -> Effect<Message> {
         match what {
-            Changed::Servers => self.load(env),
+            Changed::Servers => self.load(env).and_all(self.look(env)),
             Changed::Library => Effect::none(),
         }
     }
@@ -427,7 +648,63 @@ impl Page for Servers {
             .spacing(12);
             section_with_field(ui, words::yours(), Some(rows.len()), field, content)
         };
-        column![own, self.joined(env)].spacing(32).into()
+        column![own, self.unset(env), self.joined(env)]
+            .spacing(32)
+            .into()
+    }
+
+    fn dialog<'a>(&'a self, env: &'a Env) -> Option<Dialog<'a, Message>> {
+        let ui = &env.ui;
+        let setup = self.setup.as_ref()?;
+        let found = &setup.found;
+        let jar = (found.jars.len() > 1).then(|| {
+            let chosen = Some(setup.jar.clone()).filter(|j| !j.is_empty());
+            let jars = select(ui, found.jars.clone(), chosen, Message::Jar);
+            labelled(ui, words::server_jar(), jars, None, None)
+        });
+        let version = input::field(
+            ui,
+            "setup-version",
+            "b1.7.3",
+            &setup.version,
+            false,
+            Message::Version,
+        )
+        .on_submit(Message::Confirm);
+        let eula = (!found.eula).then(|| {
+            column![
+                check(ui, words::eula(), setup.eula, Message::Eula),
+                ui.small(words::eula_why()).color(ui.c.text_muted),
+                text_button(ui, words::eula_link())
+                    .icon(Icon::Copy)
+                    .small()
+                    .ghost()
+                    .on_press(Message::CopyEula),
+            ]
+            .spacing(4)
+        });
+        let body = column![
+            jar,
+            labelled(ui, words::version(), version, None, setup.wrong),
+            eula,
+        ]
+        .spacing(12);
+        let ready = !setup.jar.is_empty();
+        Some(Dialog {
+            title: words::set_up_what(&sanitize(&found.name)),
+            body: body.into(),
+            buttons: vec![
+                text_button(ui, strings::cancel())
+                    .on_press(Message::Cancel)
+                    .into(),
+                text_button(ui, words::set_up())
+                    .primary()
+                    .on_press_maybe(ready.then_some(Message::Confirm))
+                    .into(),
+            ],
+            close: Message::Cancel,
+            drawer: false,
+        })
     }
 
     fn key(&mut self, key: &iced::keyboard::Key, _: &Env) -> Effect<Message> {
