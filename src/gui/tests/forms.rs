@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use super::Bench;
 use crate::gui::app::Message;
 use crate::gui::pages::testing::{
-    HomeMessage, ImportMessage, LaunchMessage, NewMessage, NewStart, Step, Version,
+    Field, HomeMessage, ImportMessage, LaunchMessage, NewMessage, NewStart, Step, Version,
 };
 use crate::gui::pages::{self};
 use crate::gui::route::{Route, Section};
@@ -105,10 +105,10 @@ async fn an_instance_is_made_only_of_a_right_form() {
     bench
         .new_instance(NewMessage::Window("800x600".into()))
         .await;
-    bench.new_instance(NewMessage::Ram(6)).await;
+    bench.new_instance(NewMessage::Ram("24".into())).await;
     bench.new_instance(NewMessage::Create).await;
     let text = std::fs::read_to_string(made.join("rml.json")).unwrap();
-    for part in ["\"1.21.1\"", "\"6G\"", "800", "600"] {
+    for part in ["\"1.21.1\"", "\"24G\"", "800", "600"] {
         assert!(text.contains(part), "{part} in {text}");
     }
     assert_eq!(bench.app.route, Route::Section(Section::Library));
@@ -144,7 +144,9 @@ async fn a_launch_with_options_starts_rml_run() {
     bench.app.env.games.program = Some(("true", Vec::new()));
     let launch = |m| pages::Message::Launch(m);
     bench.send(launch(LaunchMessage::Offline(true))).await;
-    bench.send(launch(LaunchMessage::Ram(3))).await;
+    bench
+        .send(launch(LaunchMessage::Text(Field::Ram, "3G".into())))
+        .await;
     bench.send(launch(LaunchMessage::Play)).await;
     let key = "instance Zebra";
     assert_eq!(bench.app.route, Route::Game(key.into()));
@@ -189,4 +191,29 @@ async fn a_failed_creation_leaves_nothing() {
     bench.new_instance(NewMessage::Create).await;
     assert!(!bench.dir.path().join("instances/Mine").exists());
     assert!(other.join("rml.json").is_file());
+}
+
+/// Accounts of Microsoft and Ely.by may have the same name.
+#[tokio::test(flavor = "multi_thread")]
+async fn accounts_of_one_name_are_told_apart() {
+    use crate::gui::pages::testing::{LaunchAccount, SavedAccount};
+    let account = |ely| SavedAccount {
+        name: "Steve".into(),
+        ely,
+    };
+    assert_ne!(account(true).to_string(), account(false).to_string());
+    for (ely, option) in [(true, "--ely"), (false, "--no-ely")] {
+        let mut bench = Bench::new("{}");
+        write_instance(&bench, "Zebra");
+        bench.go(Route::Launch("Zebra".into())).await;
+        bench.app.env.games.program = Some(("true", Vec::new()));
+        let launch = |m| pages::Message::Launch(m);
+        let chosen = LaunchAccount::Profile(account(ely));
+        bench.send(launch(LaunchMessage::Account(chosen))).await;
+        bench.send(launch(LaunchMessage::Play)).await;
+        let game = bench.app.env.games.get("instance Zebra").unwrap();
+        let args = game.spec.args();
+        assert!(args.contains(&"--profile=Steve".to_string()), "{args:?}");
+        assert!(args.contains(&option.to_string()), "{args:?}");
+    }
 }

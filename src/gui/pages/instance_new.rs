@@ -73,8 +73,8 @@ pub struct Form {
     /// Empty until the user types: then it is made of loader and version.
     pub name: String,
     pub icon: Option<String>,
-    /// In gigabytes; `None` for the default.
-    pub ram: Option<u32>,
+    /// As typed; empty for the default.
+    pub ram: String,
     pub account: Option<Account>,
     pub username: String,
     pub ely: bool,
@@ -159,7 +159,7 @@ pub enum Message {
     Build(String),
     Name(String),
     Icon(Option<String>),
-    Ram(u32),
+    Ram(String),
     Account(Account),
     Username(String),
     Ely(bool),
@@ -196,6 +196,7 @@ pub enum Folder {
 #[derive(Debug, Default, PartialEq)]
 pub struct Wrong {
     pub name: Option<String>,
+    pub ram: Option<String>,
     pub window: Option<String>,
     pub jvm_args: Option<String>,
     pub game_args: Option<String>,
@@ -262,6 +263,9 @@ impl Form {
     pub fn wrong(&self, taken: &[String]) -> Wrong {
         let mut wrong = self.settings().err().map_or_else(Wrong::default, |w| *w);
         wrong.name = rules::name_error(&self.name(taken), taken);
+        if some(&self.ram).is_some() && rules::memory(&self.ram).is_none() {
+            wrong.ram = Some(strings::memory_wrong().into());
+        }
         wrong.jvm_args = rules::args_error(&self.jvm_args);
         wrong.game_args = rules::args_error(&self.game_args);
         let keep = self.backups.as_ref();
@@ -281,7 +285,7 @@ impl Form {
             fabric: loader(Loader::Fabric),
             quilt: loader(Loader::Quilt),
             neoforge: loader(Loader::NeoForge),
-            ram: self.ram.map(|gb| format!("{gb}G")),
+            ram: rules::memory(&self.ram),
             java: some(&self.java).map(|j| crate::cli::commands::instance::java_setting(j.into())),
             profile: account.map(|_| true),
             username: account
@@ -312,7 +316,7 @@ impl Form {
         let account = self.account.as_ref().filter(|a| !a.name.is_empty());
         let flags = [
             ("--icon", self.icon.clone()),
-            ("--ram", self.ram.map(|gb| format!("{gb}G"))),
+            ("--ram", rules::memory(&self.ram)),
             ("--profile", account.map(|a| a.name.clone())),
             (
                 "--username",
@@ -569,7 +573,7 @@ impl Page for InstanceNew {
             Message::Build(build) => self.form.build = build,
             Message::Name(text) => self.form.name = text,
             Message::Icon(icon) => self.form.icon = icon,
-            Message::Ram(gb) => self.form.ram = Some(gb),
+            Message::Ram(ram) => self.form.ram = ram,
             Message::Account(account) => {
                 self.form.ely = account.ely;
                 self.form.account = Some(account).filter(|a| !a.name.is_empty());
@@ -924,7 +928,14 @@ impl InstanceNew {
     fn options_step<'a>(&'a self, env: &'a Env, wrong: Wrong) -> Element<'a, Message> {
         let ui = &env.ui;
         let form = &self.form;
-        let ram = form.ram.unwrap_or(4);
+        let ram = input::field(
+            ui,
+            "new-ram",
+            "4G",
+            &form.ram,
+            wrong.ram.is_some(),
+            Message::Ram,
+        );
         let accounts: Vec<Account> = std::iter::once(Account {
             name: String::new(),
             ely: false,
@@ -951,8 +962,8 @@ impl InstanceNew {
                 ui,
                 strings::memory(),
                 strings::memory_default(),
-                forms::range(ui, 1, 16, ram, strings::gigabytes(ram), Message::Ram),
-                None,
+                container(ram).width(120),
+                wrong.ram,
             ),
             forms::setting(
                 ui,

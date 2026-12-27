@@ -20,6 +20,8 @@ texts! {
     internal_error,
     #[cfg(target_os = "linux")] no_display,
     nav_home,
+    drop_replace_text,
+    drop_replace,
     nav_library,
     nav_modrinth,
     nav_versions,
@@ -209,6 +211,7 @@ texts! {
     backups,
     backups_about,
     backups_wrong,
+    memory_wrong,
     advanced_new,
     java_field,
     java_hint,
@@ -486,6 +489,83 @@ pub fn ago(now: u64, then: u64) -> String {
 
 // Forms of new things and launches
 
+pub fn drop_unknown(name: impl Display) -> String {
+    lang::fill("common.drop_unknown", &[("name", &name)])
+}
+
+pub fn drop_open_first(name: impl Display) -> String {
+    lang::fill("common.drop_open_first", &[("name", &name)])
+}
+
+pub fn drop_for_server(name: impl Display) -> String {
+    lang::fill("common.drop_for_server", &[("name", &name)])
+}
+
+pub fn drop_no_packs(name: impl Display) -> String {
+    lang::fill("common.drop_no_packs", &[("name", &name)])
+}
+
+pub fn drop_needs_file(name: impl Display) -> String {
+    lang::fill("common.drop_needs_file", &[("name", &name)])
+}
+
+pub fn drop_unclear(name: impl Display) -> String {
+    lang::fill("common.drop_unclear", &[("name", &name)])
+}
+
+pub fn drop_server_mods(server: impl Display, name: impl Display) -> String {
+    lang::fill(
+        "common.drop_server_mods",
+        &[("server", &server), ("name", &name)],
+    )
+}
+
+pub fn drop_server_plugins(server: impl Display, name: impl Display) -> String {
+    lang::fill(
+        "common.drop_server_plugins",
+        &[("server", &server), ("name", &name)],
+    )
+}
+
+pub fn drop_server_neither(server: impl Display, name: impl Display) -> String {
+    lang::fill(
+        "common.drop_server_neither",
+        &[("server", &server), ("name", &name)],
+    )
+}
+
+pub fn drop_world_running(server: impl Display) -> String {
+    lang::fill("common.drop_world_running", &[("server", &server)])
+}
+
+pub fn drop_datapack_there(name: impl Display) -> String {
+    lang::fill("common.drop_datapack_there", &[("name", &name)])
+}
+
+pub fn drop_one_at_a_time(name: impl Display) -> String {
+    lang::fill("common.drop_one_at_a_time", &[("name", &name)])
+}
+
+pub fn drop_replace_title(name: impl Display) -> String {
+    lang::fill("common.drop_replace_title", &[("name", &name)])
+}
+
+pub fn drop_adding(name: impl Display) -> String {
+    lang::fill("common.drop_adding", &[("name", &name)])
+}
+
+pub fn drop_added(name: impl Display) -> String {
+    lang::fill("common.drop_added", &[("name", &name)])
+}
+
+pub fn drop_added_restart(name: impl Display) -> String {
+    lang::fill("common.drop_added_restart", &[("name", &name)])
+}
+
+pub fn update_toast(version: impl Display) -> String {
+    lang::fill("common.update_toast", &[("version", &version)])
+}
+
 pub fn name_refused(reason: &str) -> String {
     lang::fill("common.name_refused", &[("reason", &reason)])
 }
@@ -496,10 +576,6 @@ pub fn name_taken(name: &str) -> String {
 
 pub fn env_wrong(line: &str) -> String {
     lang::fill("common.env_wrong", &[("line", &line)])
-}
-
-pub fn gigabytes(value: u32) -> String {
-    lang::fill("common.gigabytes", &[("value", &value)])
 }
 
 // Home
@@ -881,6 +957,13 @@ pub mod instance {
     use std::fmt::Display;
     super::texts! {
         "instance";
+        with_friends,
+        with_friends_text,
+        server_name,
+        make_server,
+        import_world,
+        import_world_text,
+        importing_world,
         pack_update,
         pack_repair,
         pack_whole,
@@ -1079,11 +1162,9 @@ pub mod instance {
         only_changed,
         saved,
         unreadable_settings,
-        bad_memory,
         bad_window,
         bad_version,
         bad_backup,
-        no_account,
         no_loader,
         only_regular,
         shortcut_added,
@@ -1357,6 +1438,26 @@ pub mod instance {
     }
     pub fn made_hand(size: &str) -> String {
         lang::fill("instance.made_hand", &[("size", &size)])
+    }
+
+    pub fn with_friends_title(world: impl Display) -> String {
+        lang::fill("instance.with_friends_title", &[("world", &world)])
+    }
+
+    pub fn left_out(names: impl Display) -> String {
+        lang::fill("instance.left_out", &[("names", &names)])
+    }
+
+    pub fn unchecked_mods(names: impl Display) -> String {
+        lang::fill("instance.unchecked_mods", &[("names", &names)])
+    }
+
+    pub fn names_more(names: impl Display, more: impl Display) -> String {
+        lang::fill("instance.names_more", &[("names", &names), ("more", &more)])
+    }
+
+    pub fn world_imported(name: impl Display) -> String {
+        lang::fill("instance.world_imported", &[("name", &name)])
     }
 }
 
@@ -2177,6 +2278,31 @@ pub mod hosting {
     use std::fmt::Display;
     super::texts! {
         "hosting";
+        rename,
+        copy_server,
+        import_world,
+        stop_first,
+        new_name,
+        copy_help,
+        rename_help,
+        rename_go,
+        copy_go,
+        import_text,
+        import_path,
+        choose_folder,
+        import_go,
+        no_such_path,
+        newer_title,
+        newer_text,
+        newer_anyway,
+        newer_failed,
+        backup_every,
+        backup_every_help,
+        backup_every_folia,
+        backup_every_keep,
+        backup_every_keep_help,
+        backup_every_wrong,
+        backup_every_keep_wrong,
         care,
         friends,
         friends_here,
@@ -2591,13 +2717,56 @@ pub mod hosting {
     pub fn uptime(text: &str, time: &str) -> String {
         lang::fill("hosting.uptime", &[("text", &text), ("time", &time)])
     }
+
+    pub fn renaming(name: impl Display) -> String {
+        lang::fill("hosting.renaming", &[("name", &name)])
+    }
+
+    pub fn renamed(name: impl Display) -> String {
+        lang::fill("hosting.renamed", &[("name", &name)])
+    }
+
+    pub fn copying_server(name: impl Display) -> String {
+        lang::fill("hosting.copying_server", &[("name", &name)])
+    }
+
+    pub fn copied_server(name: impl Display) -> String {
+        lang::fill("hosting.copied_server", &[("name", &name)])
+    }
+
+    pub fn importing_world(name: impl Display) -> String {
+        lang::fill("hosting.importing_world", &[("name", &name)])
+    }
+
+    pub fn world_imported(name: impl Display) -> String {
+        lang::fill("hosting.world_imported", &[("name", &name)])
+    }
+
+    pub fn world_imported_backup(name: impl Display, backup: impl Display) -> String {
+        lang::fill(
+            "hosting.world_imported_backup",
+            &[("name", &name), ("backup", &backup)],
+        )
+    }
 }
 
 // Settings
 pub mod settings {
     use crate::gui::lang;
+    use std::fmt::Display;
     super::texts! {
         "settings";
+        updates,
+        check_updates,
+        checking_updates,
+        open_release,
+        check_on_open,
+        offline_no_check,
+        app_menu,
+        menu_add,
+        menu_remove,
+        menu_added,
+        menu_removed,
         subtitle,
         reload,
         folders,
@@ -2684,6 +2853,14 @@ pub mod settings {
 
     pub fn not_reached(error: &str) -> String {
         lang::fill("settings.not_reached", &[("error", &error)])
+    }
+
+    pub fn up_to_date(version: impl Display) -> String {
+        lang::fill("settings.up_to_date", &[("version", &version)])
+    }
+
+    pub fn newer_release(version: impl Display) -> String {
+        lang::fill("settings.newer_release", &[("version", &version)])
     }
 }
 

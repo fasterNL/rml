@@ -273,9 +273,9 @@ fn order(form: &Form, other: &str) -> Result<Order, &'static str> {
 }
 
 /// Deletes a server that was not finished: it never ran, so nothing is lost.
-struct Unfinished {
-    servers: Servers,
-    name: Option<String>,
+pub(super) struct Unfinished {
+    pub(super) servers: Servers,
+    pub(super) name: Option<String>,
 }
 
 impl Drop for Unfinished {
@@ -411,13 +411,18 @@ fn log4shell(version: &str) -> bool {
 impl Page for ServerNew {
     type Message = Message;
 
-    fn open(&mut self, _: &Route, env: &Env) -> Effect<Message> {
+    fn open(&mut self, route: &Route, env: &Env) -> Effect<Message> {
         // What was typed stays while the user looks elsewhere
         let icons = Do::Run(Task::future(async {
             let icons = tokio::task::spawn_blocking(Icons::read).await;
             Message::Icons(icons.unwrap_or_default())
         }));
-        let effect: Effect<Message> = icons.into();
+        let mut effect: Effect<Message> = icons.into();
+        if let Route::ServerFrom(jar) = route {
+            effect = effect
+                .and_all(self.update(Message::Want(Want::Own), env))
+                .and_all(self.update(Message::Text(Field::Jar, jar.clone()), env));
+        }
         let have = matches!(self.versions, Some(Ok(_)));
         if have || env.fixed.is_some() {
             return effect;

@@ -11,6 +11,7 @@ use rmlib::core::run::ServerAddress;
 use rmlib::extra::instances::{Instances, LaunchSettings, Loader};
 use rmlib::extra::profiles::InstanceConfig;
 
+use super::instance_new::Account as SavedAccount;
 use super::{Env, Header, Page};
 use crate::gui::effect::{Do, Effect};
 use crate::gui::games::Spec;
@@ -76,7 +77,7 @@ pub struct Saved {
 pub struct Found {
     pub things: Vec<Thing>,
     /// Saved account profiles.
-    pub accounts: Vec<String>,
+    pub accounts: Vec<SavedAccount>,
 }
 
 #[derive(Default)]
@@ -86,7 +87,7 @@ pub struct Launch {
     asked: u64,
     loaded: Option<Result<(), String>>,
     things: Vec<Thing>,
-    accounts: Vec<String>,
+    accounts: Vec<SavedAccount>,
     chosen: Option<Thing>,
     saved: Saved,
     pub form: Form,
@@ -133,7 +134,7 @@ pub enum Account {
     #[default]
     AsSet,
     None,
-    Profile(String),
+    Profile(SavedAccount),
 }
 
 impl std::fmt::Display for Account {
@@ -141,7 +142,7 @@ impl std::fmt::Display for Account {
         match self {
             Self::AsSet => f.write_str(strings::as_set()),
             Self::None => f.write_str(strings::no_account()),
-            Self::Profile(name) => f.write_str(&sanitize(name)),
+            Self::Profile(account) => account.fmt(f),
         }
     }
 }
@@ -162,6 +163,7 @@ impl std::fmt::Display for Other {
 /// The fields of text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Field {
+    Ram,
     World,
     Server,
     Width,
@@ -193,8 +195,6 @@ pub enum Field {
 pub struct Form {
     pub offline: bool,
     pub account: Account,
-    /// In gigabytes.
-    pub ram: Option<u32>,
     pub start: Start,
     pub loader: Option<Loader>,
     pub betafix: Switch,
@@ -268,10 +268,13 @@ pub fn args(thing: &Thing, form: &Form, output: Option<&str>) -> Result<Vec<Stri
     match &form.account {
         Account::AsSet => {}
         Account::None => args.push("--no-profile".into()),
-        Account::Profile(name) => args.push(format!("--profile={name}")),
+        Account::Profile(account) => args.push(format!("--profile={}", account.name)),
     }
-    if let Some(gb) = form.ram {
-        args.push(format!("--ram={gb}G"));
+    if let Some(ram) = form.some(Field::Ram) {
+        match rules::memory(ram) {
+            Some(ram) => args.push(format!("--ram={ram}")),
+            None => return wrong(Field::Ram, strings::memory_wrong()),
+        }
     }
     match form.start {
         Start::Menu => {}
@@ -388,7 +391,6 @@ pub enum Message {
     Choose(Thing),
     Offline(bool),
     Account(Account),
-    Ram(u32),
     Start(Start),
     Loader(Option<Loader>),
     Betafix(Switch),
@@ -435,7 +437,11 @@ fn find(env: &Env, asked: u64) -> Task<Message> {
             if !tested {
                 use rmlib::extra::profiles::{ProfileKind, list_profiles};
                 for kind in [ProfileKind::Ms, ProfileKind::Ely] {
-                    found.accounts.extend(list_profiles(kind).map_err(error)?);
+                    let ely = kind == ProfileKind::Ely;
+                    let names = list_profiles(kind).map_err(error)?.into_iter();
+                    found
+                        .accounts
+                        .extend(names.map(|name| SavedAccount { name, ely }));
                 }
             }
             Ok(Arc::new(found))
@@ -641,8 +647,18 @@ impl Page for Launch {
             }
             Message::Choose(thing) => return self.choose(thing, env),
             Message::Offline(on) => self.form.offline = on,
-            Message::Account(account) => self.form.account = account,
-            Message::Ram(gb) => self.form.ram = Some(gb),
+            Message::Account(account) => {
+                // Another account may have the same name
+                if let Account::Profile(account) = &account {
+                    self.form.ely = match account.ely {
+                        true => Switch::On,
+                        false => Switch::Off,
+                    };
+                } else if matches!(self.form.account, Account::Profile(_)) {
+                    self.form.ely = Switch::AsSet;
+                }
+                self.form.account = account;
+            }
             Message::Start(start) => self.form.start = start,
             Message::Loader(loader) => self.form.loader = loader,
             Message::Betafix(on) => self.form.betafix = on,
@@ -929,21 +945,15 @@ impl Launch {
             None,
         ));
         let saved_ram = config.ram.as_deref().map(sanitize);
-        let saved_gb = saved_ram
-            .as_deref()
-            .and_then(|r| r.trim_end_matches(['G', 'g']).parse::<u32>().ok());
-        let shown = match (form.ram, &saved_ram) {
-            (Some(gb), _) => strings::gigabytes(gb),
-            (None, Some(saved)) => saved.clone(),
-            (None, None) => strings::gigabytes(4),
-        };
-        let gb = form.ram.or(saved_gb).unwrap_or(4);
+        let wrong = self.wrong(thing, Field::Ram);
+        let hint = saved_ram.unwrap_or_else(|| "4G".into());
+        let ram = self.input(env, Field::Ram, "launch-ram", &hint, wrong.is_some());
         rows.push(forms::setting(
             ui,
             strings::memory(),
             strings::for_this_launch(),
-            forms::range(ui, 1, 16, gb, shown, Message::Ram),
-            None,
+            container(ram).width(120),
+            wrong,
         ));
         let starts = [
             (Start::Menu, Segment::Word(strings::start_menu())),
@@ -1269,7 +1279,7 @@ mod tests {
             ["run", "--instance-name=Fun"]
         );
         form.offline = true;
-        form.ram = Some(6);
+        form.set(Field::Ram, "6".into());
         form.start = Start::Server;
         form.set(Field::Server, "localhost:25565".into());
         form.set(Field::Width, "800".into());

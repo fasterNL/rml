@@ -3,6 +3,7 @@
 
 mod content;
 pub mod list;
+pub mod manage;
 pub mod new;
 mod players;
 pub mod server;
@@ -405,12 +406,54 @@ fn note<'a, M: 'a>(ui: &Ui, shape: Icon, color: Color, text: String) -> Element<
         .into()
 }
 
+/// The names of the servers there are.
+pub async fn names(servers: impl FnOnce() -> Outcome<Servers> + Send + 'static) -> Vec<String> {
+    let names = background(move || servers()?.names().map_err(error));
+    names.await.unwrap_or_default()
+}
+
+/// A server with a world of an instance, installed. Also the mods that were left
+/// out and those that nobody was asked about. The EULA was accepted in the form.
+pub async fn from_instance(
+    servers: Servers,
+    instance: rmlib::extra::instances::Instance,
+    world: String,
+    name: String,
+    progress: Progress,
+) -> Outcome<(String, Vec<String>, Vec<String>)> {
+    let told = progress.clone();
+    let made = servers
+        .create_from_instance(&instance, &world, &name, move |event| report(&told, event))
+        .await
+        .map_err(error)?;
+    let name = made.server.name.clone();
+    // Removed again unless all of it is done
+    let mut unfinished = new::Unfinished {
+        servers: servers.clone(),
+        name: Some(name.clone()),
+    };
+    made.server.accept_eula().map_err(error)?;
+    let told = progress.clone();
+    servers
+        .install(&name, move |event| report(&told, event))
+        .await
+        .map_err(error)?;
+    unfinished.name = None;
+    Ok((name, made.client_only, made.unchecked))
+}
+
+/// The servers of the configuration, or of a test.
+pub fn of(env: &Env) -> impl FnOnce() -> Outcome<Servers> + Send + 'static {
+    servers(env)
+}
+
 /// The tests of the whole interface reach the pages through these.
 #[cfg(test)]
 pub mod testing {
     pub use super::Control;
     pub use super::content::Message as ServerContent;
     pub use super::list::Message as ServerList;
+    pub use super::manage::Message as ServerManage;
     pub use super::new::{Field as NewField, Message as ServerNewMessage, Want};
     pub use super::server::{Message as ServerMessage, ServerPage};
     pub use super::settings::{Key as ServerKey, Message as ServerSettings};

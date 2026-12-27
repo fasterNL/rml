@@ -112,6 +112,20 @@ Preferences are in `gui.json` in the configuration directory. Keys that `rml` do
 | `navPosition` | `left`, `top`, `icons` |
 | `navOrder`, `navHidden` | Lists of pages |
 | `libraryView` | `grid`, `list` |
+| `checkUpdates` | `true` to look for a newer release when the window opens; off by default |
+
+## Files dropped on the window
+
+On the page of an instance, a mod, resource pack, shader pack or world is added to it. On the page of a server, its mods or plugins and data packs are added, and a world replaces the world of the server after a question; the old one is backed up. A file that is there already is only replaced after a question.
+
+From any page, a modpack or an instance of Prism or MultiMC goes to the import page, and a server jar to a new server.
+
+## Servers, worlds and updates
+
+- The menu of a server renames it, copies it and imports a world. The server has to be stopped.
+- Its settings can back the world up every so many hours while it runs.
+- On the worlds of an instance, "Play with friends" makes a server of a world, and "Import a world" adds one.
+- The settings check for a newer release and add `rml` to the application menu (Linux and BSD).
 
 ## Without a graphics card
 

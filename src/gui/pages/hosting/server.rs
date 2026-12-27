@@ -9,6 +9,7 @@ use iced::widget::{Id, column, container, row, space};
 use iced::{Center, Fill, Task};
 use rmlib::extra::server::{ServerError, ServerState, Servers, public_ip};
 
+use super::manage;
 use super::{
     Control, Pending, Row, background, content, controls, delete, delete_job, note, players,
     read_row, servers, settings, world,
@@ -236,6 +237,7 @@ pub(super) enum Open {
     Players(players::Ask),
     Change(settings::Change),
     Plan(content::Plan),
+    Manage(manage::Dialogs),
 }
 
 #[derive(Default)]
@@ -258,6 +260,7 @@ pub struct ServerPage {
     pub(super) settings: settings::State,
     pub(super) world: world::State,
     pub(super) content: content::State,
+    pub(super) manage: manage::State,
 }
 
 #[derive(Clone, Debug)]
@@ -302,6 +305,7 @@ pub enum Message {
     Settings(settings::Message),
     World(world::Message),
     Content(content::Message),
+    Manage(manage::Message),
 }
 
 impl ServerPage {
@@ -434,6 +438,8 @@ impl ServerPage {
                 Message::Path(Act::Copy(server.dir.clone())),
             ),
         ];
+        items.push(Item::Line);
+        items.extend(manage::items(server.off()));
         items.push(Item::Line);
         if server.off() {
             items.push(Item::Danger(
@@ -882,7 +888,7 @@ impl Page for ServerPage {
 
     fn changed(&mut self, what: Changed, env: &Env) -> Effect<Message> {
         match what {
-            Changed::Servers => self.load(env),
+            Changed::Servers => self.managed(env),
             Changed::Library => Effect::none(),
         }
     }
@@ -1091,6 +1097,7 @@ impl Page for ServerPage {
             Message::Settings(message) => return self.settings_update(message, env),
             Message::World(message) => return self.world_update(message, env),
             Message::Content(message) => return self.content_update(message, env),
+            Message::Manage(message) => return self.manage_update(message, env),
         }
         Effect::none()
     }
@@ -1186,11 +1193,16 @@ impl Page for ServerPage {
             Open::Players(ask) => players::dialog(env, ask),
             Open::Change(change) => settings::dialog(env, change),
             Open::Plan(plan) => content::dialog(env, plan),
+            Open::Manage(open) => manage::dialog(env, open),
         })
     }
 }
 
 impl ServerPage {
+    pub(super) fn close_menu(&mut self) {
+        self.more = false;
+    }
+
     fn send(&mut self, env: &Env, command: String) -> Effect<Message> {
         let command = command.trim().to_string();
         if command.is_empty() {

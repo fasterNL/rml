@@ -760,6 +760,8 @@ pub fn memory_sizes(current: &OsStr) -> Vec<CompletionCandidate> {
         ("10G", ""),
         ("12G", ""),
         ("16G", ""),
+        ("24G", ""),
+        ("32G", ""),
     ];
     known(SIZES, current)
 }

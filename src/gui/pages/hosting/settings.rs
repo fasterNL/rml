@@ -35,6 +35,9 @@ pub enum Key {
     Jvm,
     AutoRestart,
     Keep,
+    /// The hours between two scheduled backups.
+    Every,
+    EveryKeep,
     Icon,
     Property(String),
 }
@@ -100,6 +103,18 @@ pub(super) fn read(servers: &Servers, name: &str) -> Outcome<Stored> {
             Key::Keep,
             config
                 .backup_before_start
+                .map_or_else(String::new, |n| n.to_string()),
+        ),
+        (
+            Key::Every,
+            config
+                .backup_every_hours
+                .map_or_else(String::new, |n| n.to_string()),
+        ),
+        (
+            Key::EveryKeep,
+            config
+                .backup_every_keep
                 .map_or_else(String::new, |n| n.to_string()),
         ),
         (
@@ -210,6 +225,20 @@ fn check_draft(draft: &BTreeMap<Key, String>) -> Result<(), &'static str> {
     if keep.is_some_and(|k| !k.is_empty() && !k.parse::<u32>().is_ok_and(|n| n > 0)) {
         return Err(words::bad_keep());
     }
+    let number = |key| {
+        draft
+            .get(&key)
+            .map(|v: &String| v.trim())
+            .filter(|v| !v.is_empty())
+    };
+    let hours = |v: &str| v.parse::<u32>().is_ok_and(|n| (1..=720).contains(&n));
+    if number(Key::Every).is_some_and(|v| !hours(v)) {
+        return Err(words::backup_every_wrong());
+    }
+    let count = |v: &str| v.parse::<u32>().is_ok_and(|n| n > 0);
+    if number(Key::EveryKeep).is_some_and(|v| !count(v)) {
+        return Err(words::backup_every_keep_wrong());
+    }
     Ok(())
 }
 
@@ -235,6 +264,8 @@ pub(super) fn store(
             Key::Jvm => config.jvm_args = text,
             Key::AutoRestart => config.auto_restart = value == "true",
             Key::Keep => config.backup_before_start = value.parse().ok(),
+            Key::Every => config.backup_every_hours = value.trim().parse().ok(),
+            Key::EveryKeep => config.backup_every_keep = value.trim().parse().ok(),
             Key::Icon => icon = Some(text),
             Key::Property(key) if value.is_empty() => match defaults.get(key) {
                 Some(default) => properties.set(key, default),
@@ -518,6 +549,24 @@ impl ServerPage {
                 words::keep(),
                 field(Key::Keep, "keep-before", ""),
                 Some(words::keep_help()),
+                None
+            ),
+            labelled(
+                ui,
+                words::backup_every(),
+                field(Key::Every, "backup-every", ""),
+                Some(if server.core == ServerCore::Folia {
+                    words::backup_every_folia()
+                } else {
+                    words::backup_every_help()
+                }),
+                None
+            ),
+            labelled(
+                ui,
+                words::backup_every_keep(),
+                field(Key::EveryKeep, "backup-every-keep", ""),
+                Some(words::backup_every_keep_help()),
                 None
             ),
             labelled(

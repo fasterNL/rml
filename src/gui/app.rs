@@ -9,21 +9,26 @@ use rmlib::extra::profiles::{
     DefaultAccount, ProfileKind, default_account, list_profiles, set_default_account,
 };
 
+use super::dropped::{self, At, Sorted};
 use super::effect::{Do, Effect};
 use super::games::{self, Games, Spec, State as GameState, preparation};
 use super::images::{Images, Loaded};
 use super::pages::{self, Env, OwnServer, Pages};
 use super::palette::{self, Palette, Pick};
 use super::prefs::{Backdrop, Change, Mode, Store};
-use super::route::{Route, Section};
+use super::route::{InstanceTab, Route, Section, ServerTab};
 use super::strings;
-use super::tasks::{Changed, Ended, Queue, State as TaskState};
+use super::tasks::{Changed, Ended, Job, Queue, State as TaskState};
 use super::theme::derive::Theme;
 use super::theme::{Ui, files::Themes};
 use super::widgets::dialog::{CONFIRM_FIELD, Confirm};
 use super::widgets::feedback::{Kind, Toast};
-use crate::shared::Outcome;
-use crate::shared::text::clean;
+use crate::shared::adding::{self, Place, Plan};
+use crate::shared::release;
+use crate::shared::text::{clean, sanitize};
+use crate::shared::{Outcome, error, file_name};
+use rmlib::extra::resman::FileKind;
+use rmlib::extra::server::Servers;
 
 /// The window when it opens.
 pub const SIZE: Size = Size::new(1280.0, 800.0);
@@ -81,9 +86,15 @@ pub struct App {
     /// The saved accounts.
     pub accounts: Vec<(String, ProfileKind)>,
     /// The name of the one of `rml profiles default`.
-    pub default_account: Option<String>,
+    pub default_account: Option<DefaultAccount>,
     /// Closes as soon as nothing runs any more.
     pub quitting: bool,
+    /// The files that were dropped and wait, each with the page it was dropped on.
+    drops: std::collections::VecDeque<(String, At)>,
+    /// One of them is being looked at.
+    sorting: bool,
+    /// One of those dropped together has opened a page of its own.
+    dropped_opened: bool,
 }
 
 /// A toast and when it goes away.
@@ -99,6 +110,8 @@ pub enum Answer {
     Page(Box<pages::Message>),
     StopGame(String),
     Quit,
+    /// Add a dropped file in the place of the one of its name.
+    Replace(Box<Plan>),
 }
 
 #[derive(Clone, Debug)]
@@ -129,9 +142,14 @@ pub enum Message {
     LookHosted,
     Hosted(Vec<OwnServer>),
     AccountMenu(bool),
-    Accounts(Vec<(String, ProfileKind)>, Option<String>),
+    Accounts(Vec<(String, ProfileKind)>, Option<DefaultAccount>),
     /// Makes it the default one.
     Account(String, ProfileKind),
+    /// A file was dropped on the window.
+    Dropped(String),
+    Sorted(String, At, Box<Sorted>),
+    /// What GitHub said when the window opened.
+    Release(Outcome<release::Check>),
     Palette,
     PaletteTyped(String),
     PaletteFound(Vec<(String, palette::Group, Route)>),
@@ -200,6 +218,9 @@ impl App {
             accounts: Vec::new(),
             default_account: None,
             quitting: false,
+            drops: Default::default(),
+            sorting: false,
+            dropped_opened: false,
         };
         app.restyle();
         let broken: Vec<String> = app
@@ -219,7 +240,11 @@ impl App {
         let picture = app.load_picture();
         let accounts = app.load_accounts();
         let hosted = app.look_hosted();
-        (app, Task::batch([page, system, picture, accounts, hosted]))
+        let release = app.look_release();
+        (
+            app,
+            Task::batch([page, system, picture, accounts, hosted, release]),
+        )
     }
 
     /// Goes to the first run, which nothing comes before.
@@ -296,6 +321,15 @@ impl App {
     }
 
     pub fn update(&mut self, message: Message) -> Task<Message> {
+        let task = self.handle(message);
+        // Whatever it was may have closed what the next dropped file waits for
+        if self.drops.is_empty() {
+            return task;
+        }
+        Task::batch([task, self.next_drop()])
+    }
+
+    fn handle(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::Page(message) => {
                 let effect = self.pages.update(message, &self.env);
@@ -368,11 +402,40 @@ impl App {
             }
             Message::Account(username, kind) => {
                 self.account_menu = false;
-                self.default_account = Some(username.clone());
+                let account = DefaultAccount::Profile { kind, username };
+                self.default_account = Some(account.clone());
                 return background(move || {
-                    let account = DefaultAccount::Profile { kind, username };
                     set_default_account(&account).map_err(crate::shared::error)
                 });
+            }
+            Message::Dropped(path) => {
+                if self.drops.is_empty() && !self.sorting {
+                    self.dropped_opened = false;
+                }
+                let at = match &self.route {
+                    Route::Instance { name, .. } => At::Instance(name.clone()),
+                    Route::Server { name, .. } => At::Server(name.clone()),
+                    _ => At::Other,
+                };
+                self.drops.push_back((path, at));
+            }
+            Message::Sorted(path, at, sorted) => {
+                self.sorting = false;
+                if self.asks() {
+                    self.drops.push_front((path, at));
+                } else {
+                    let task = self.sorted(&path, *sorted);
+                    return Task::batch([task, self.next_drop()]);
+                }
+            }
+            Message::Release(found) => {
+                // Without a network there is nothing to say
+                if let Ok(found) = found
+                    && found.newer
+                {
+                    let text = strings::update_toast(sanitize(&found.latest));
+                    self.toast(Toast::new(Kind::Info, text));
+                }
             }
             Message::Palette => {
                 self.tray = false;
@@ -392,7 +455,7 @@ impl App {
             Message::PaletteChosen => {
                 let pick = self.palette.as_ref().and_then(|p| p.chosen(&self.env));
                 if let Some(pick) = pick {
-                    return self.update(Message::PalettePicked(pick));
+                    return self.handle(Message::PalettePicked(pick));
                 }
             }
             Message::PalettePicked(pick) => {
@@ -412,6 +475,145 @@ impl App {
             Message::CloseAsked => return self.close_asked(),
         }
         Task::none()
+    }
+
+    fn look_release(&self) -> Task<Message> {
+        // Tests ask nothing of the network
+        if !self.env.prefs.check_updates || self.env.offline || self.env.fixed.is_some() {
+            return Task::none();
+        }
+        Task::perform(release::check(), Message::Release)
+    }
+
+    /// Whether something waits for an answer.
+    fn asks(&self) -> bool {
+        self.confirm.is_some() || self.pages.dialog(&self.route, &self.env).is_some()
+    }
+
+    fn next_drop(&mut self) -> Task<Message> {
+        if self.sorting || self.asks() {
+            return Task::none();
+        }
+        let Some((path, at)) = self.drops.pop_front() else {
+            return Task::none();
+        };
+        self.sorting = true;
+        let instances = self.env.instances();
+        let servers = self.env.sandbox().map(|dir| dir.join("servers"));
+        Task::future(async move {
+            let (file, place) = (path.clone(), at.clone());
+            let sorted = tokio::task::spawn_blocking(move || {
+                dropped::sort(&file, &place, instances, servers)
+            });
+            let sorted = sorted
+                .await
+                .unwrap_or_else(|_| Sorted::Tell(Kind::Error, strings::internal_error().into()));
+            Message::Sorted(path, at, Box::new(sorted))
+        })
+    }
+
+    fn sorted(&mut self, path: &str, sorted: Sorted) -> Task<Message> {
+        match sorted {
+            Sorted::Tell(kind, text) => self.toast(Toast::new(kind, text)),
+            Sorted::Add(plan) if plan.replaces => {
+                return self.ask(Confirm {
+                    title: strings::drop_replace_title(sanitize(&plan.name)),
+                    text: strings::drop_replace_text().into(),
+                    button: strings::drop_replace(),
+                    danger: true,
+                    word: None,
+                    yes: Answer::Replace(Box::new(plan)),
+                });
+            }
+            Sorted::Add(plan) => return self.add(plan, false),
+            Sorted::World(server, path) => {
+                let route = Route::Server {
+                    name: server.clone(),
+                    tab: ServerTab::World,
+                };
+                let go = self.go(route);
+                let ask = pages::import_world(server, path);
+                return Task::batch([go, self.handle(Message::Page(ask))]);
+            }
+            Sorted::Import(_) | Sorted::Jar(_) if self.dropped_opened => {
+                let name = file_name(std::path::Path::new(path));
+                let text = strings::drop_one_at_a_time(name);
+                self.toast(Toast::new(Kind::Warning, text));
+            }
+            Sorted::Import(path) => {
+                self.dropped_opened = true;
+                return self.go(Route::ImportFile(path));
+            }
+            Sorted::Jar(path) => {
+                self.dropped_opened = true;
+                return self.go(Route::ServerFrom(path));
+            }
+        }
+        Task::none()
+    }
+
+    /// Puts the adding of a dropped file into the queue and shows where it goes.
+    fn add(&mut self, plan: Plan, replace: bool) -> Task<Message> {
+        let name = sanitize(&plan.name);
+        let title = strings::drop_adding(&name);
+        let tab = match plan.kind {
+            FileKind::Resourcepack => InstanceTab::ResourcePacks,
+            FileKind::Shader => InstanceTab::Shaders,
+            FileKind::World => InstanceTab::Worlds,
+            _ => InstanceTab::Mods,
+        };
+        let (route, changes, game, server) = match &plan.place {
+            Place::Directory(dir) => {
+                let instance = file_name(dir);
+                let route = Route::Instance {
+                    name: instance.clone(),
+                    tab,
+                };
+                let key = Spec::instance_key(&instance);
+                if self.env.games.is_active(&key) {
+                    let text = strings::instance::running();
+                    self.toast(Toast::new(Kind::Warning, text));
+                    return Task::none();
+                }
+                (route, Changed::Library, Some(key), None)
+            }
+            Place::Server(server) => (
+                server_route(server, plan.kind),
+                Changed::Servers,
+                None,
+                Some((None, server.clone())),
+            ),
+            Place::ServerIn(root, server) => (
+                server_route(server, plan.kind),
+                Changed::Servers,
+                None,
+                Some((Some(root.clone()), server.clone())),
+            ),
+        };
+        let mut job = Job::files(title, changes, move || {
+            let running = match server {
+                Some((root, server)) => {
+                    let servers = match root {
+                        Some(root) => Servers::at(root),
+                        None => Servers::load().map_err(error)?,
+                    };
+                    servers.status(&server).is_ok_and(|s| s.state.is_active())
+                }
+                None => false,
+            };
+            adding::carry_out(plan, replace)?;
+            Ok(if running {
+                strings::drop_added_restart(&name)
+            } else {
+                strings::drop_added(&name)
+            })
+        });
+        if let Some(game) = game {
+            job = job.holds(game);
+        }
+        let go = self.go(route);
+        self.env.tasks.add(job);
+        Task::batch([go, self.env.tasks.next().map(Message::Task)])
     }
 
     /// Makes the colours and sizes anew after a change of what they come from.
@@ -462,7 +664,9 @@ impl App {
 
     fn toast(&mut self, toast: Toast) {
         let seconds = match toast.kind {
-            Kind::Info | Kind::Success => 5,
+            // Time to read a list of names
+            Kind::Info | Kind::Success if toast.text.len() < 120 => 5,
+            Kind::Info | Kind::Success => 12,
             Kind::Warning | Kind::Error => 12,
         };
         self.last_toast += 1;
@@ -601,10 +805,7 @@ impl App {
                         names.into_iter().map(move |name| (name, kind))
                     })
                     .collect();
-                let default = default_account().unwrap_or_default().map(|one| match one {
-                    DefaultAccount::Profile { username, .. }
-                    | DefaultAccount::Offline { username } => username,
-                });
+                let default = default_account().unwrap_or_default();
                 (accounts, default)
             });
             let (accounts, default) = read.await.unwrap_or_default();
@@ -775,7 +976,8 @@ impl App {
             return Task::none();
         }
         match self.confirm.take().map(|confirm| confirm.yes) {
-            Some(Answer::Page(message)) => self.update(Message::Page(*message)),
+            Some(Answer::Page(message)) => self.handle(Message::Page(*message)),
+            Some(Answer::Replace(plan)) => self.add(*plan, true),
             Some(Answer::StopGame(key)) => match self.env.games.stop(&key) {
                 Some(job) => self.stop_task(job),
                 None => Task::none(),
@@ -949,10 +1151,21 @@ fn listen(event: iced::Event, status: iced::event::Status, _: window::Id) -> Opt
         iced::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Back)) => Some(Message::Back),
         iced::Event::Window(window::Event::FileDropped(path)) => {
             let path = path.to_str()?.to_string();
-            Some(Message::Go(Route::ImportFile(path)))
+            Some(Message::Dropped(path))
         }
         iced::Event::Window(window::Event::Focused) => Some(Message::Focused(true)),
         iced::Event::Window(window::Event::Unfocused) => Some(Message::Focused(false)),
         _ => None,
+    }
+}
+
+fn server_route(name: &str, kind: FileKind) -> Route {
+    let tab = match kind {
+        FileKind::Datapack => ServerTab::World,
+        _ => ServerTab::Content,
+    };
+    Route::Server {
+        name: name.to_string(),
+        tab,
     }
 }

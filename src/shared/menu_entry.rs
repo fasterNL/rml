@@ -51,8 +51,7 @@ fn is_ours(entry: &Path) -> bool {
 }
 
 /// The entry, if it is there and was made by `rml`.
-// For the window
-#[allow(dead_code)]
+#[cfg(feature = "gui")]
 pub fn installed() -> Option<PathBuf> {
     let entry = entry_in(&data_home().ok()?);
     is_ours(&entry).then_some(entry)

@@ -19,6 +19,21 @@ pub enum Place {
     /// A server of one's own, by its name.
     #[cfg(feature = "server")]
     Server(String),
+    /// The same among the servers of this directory, as the tests of the window
+    /// have them.
+    #[cfg(all(feature = "server", feature = "gui"))]
+    ServerIn(PathBuf, String),
+}
+
+/// The servers of a place that is a server, and its name.
+#[cfg(feature = "server")]
+fn server_of(place: &Place) -> Option<Outcome<(Servers, &str)>> {
+    match place {
+        Place::Directory(_) => None,
+        Place::Server(name) => Some(Servers::load().map_err(error).map(|s| (s, name.as_str()))),
+        #[cfg(feature = "gui")]
+        Place::ServerIn(root, name) => Some(Ok((Servers::at(root), name.as_str()))),
+    }
 }
 
 /// What [`carry_out`] is going to do.
@@ -72,10 +87,9 @@ fn folder(kind: FileKind, place: &Place) -> Outcome<PathBuf> {
             _ => no("it cannot be added"),
         },
         #[cfg(feature = "server")]
-        Place::Server(name) => {
-            let server = Servers::load()
-                .and_then(|servers| servers.get(name))
-                .map_err(error)?;
+        _ => {
+            let (servers, name) = server_of(place).ok_or("it cannot be added")??;
+            let server = servers.get(name).map_err(error)?;
             match kind {
                 FileKind::Mod | FileKind::Plugin => {
                     let wanted = if kind == FileKind::Mod {
@@ -209,9 +223,9 @@ pub fn carry_out(plan: Plan, replace: bool) -> Outcome<String> {
     #[cfg(not(feature = "server"))]
     let note = "";
     #[cfg(feature = "server")]
-    let added = match &plan.place {
-        Place::Server(name) => {
-            let servers = Servers::load().map_err(error)?;
+    let added = match server_of(&plan.place) {
+        Some(found) => {
+            let (servers, name) = found?;
             if matches!(plan.kind, FileKind::Mod | FileKind::Plugin) {
                 servers.recover_content(name).map_err(error)?;
             }
@@ -230,7 +244,7 @@ pub fn carry_out(plan: Plan, replace: bool) -> Outcome<String> {
                 _ => copy(&plan, &plan.folder)?,
             }
         }
-        Place::Directory(_) => in_directory(&plan)?,
+        None => in_directory(&plan)?,
     };
     #[cfg(not(feature = "server"))]
     let added = in_directory(&plan)?;

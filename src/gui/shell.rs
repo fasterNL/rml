@@ -6,6 +6,8 @@ use iced::widget::{
 };
 use iced::{Center, Fill, FillPortion, Padding};
 
+use rmlib::extra::profiles::{DefaultAccount, ProfileKind};
+
 use super::app::{App, Message};
 use super::icons::{self, Icon};
 use super::pages::ServerWord;
@@ -175,11 +177,28 @@ fn quick(ui: &Ui) -> Element<'_, Message> {
         .into()
 }
 
+fn kind_icon(kind: ProfileKind) -> Icon {
+    match kind {
+        ProfileKind::Ms => Icon::Microsoft,
+        ProfileKind::Ely => Icon::Spruce,
+    }
+}
+
+fn kind_word(kind: ProfileKind) -> &'static str {
+    match kind {
+        ProfileKind::Ms => strings::microsoft(),
+        ProfileKind::Ely => strings::ely(),
+    }
+}
+
 /// The account shown in the title bar, and the menu of them.
 fn account(app: &App) -> Element<'_, Message> {
     let ui = &app.env.ui;
     let current = app.default_account.as_ref();
-    let name: String = current.map_or_else(|| strings::account::none().into(), |a| sanitize(a));
+    let name: String = current.map_or_else(
+        || strings::account::none().into(),
+        |account| sanitize(account.username()),
+    );
     // What does not fit would push the running things out of the window
     let short: String = if name.chars().count() > 20 {
         name.chars().take(19).chain(['…']).collect()
@@ -187,7 +206,10 @@ fn account(app: &App) -> Element<'_, Message> {
         name
     };
     let button = text_button(ui, short)
-        .icon(Icon::User)
+        .icon(match current {
+            Some(DefaultAccount::Profile { kind, .. }) => kind_icon(*kind),
+            _ => Icon::User,
+        })
         .small()
         .ghost()
         .on_press(Message::AccountMenu(!app.account_menu));
@@ -204,12 +226,22 @@ fn account(app: &App) -> Element<'_, Message> {
             .accounts
             .iter()
             .map(|(name, kind)| {
-                let shape = if Some(name) == current {
-                    Icon::Check
-                } else {
-                    Icon::User
-                };
-                item(sanitize(name), shape, Message::Account(name.clone(), *kind))
+                let chosen = matches!(
+                    current,
+                    Some(DefaultAccount::Profile { kind: k, username }) if k == kind && username == name
+                );
+                let words = column![
+                    clamp(ui, sanitize(name), 1),
+                    ui.small(kind_word(*kind)).color(ui.c.text_quiet)
+                ]
+                .width(Fill);
+                let mark = chosen.then(|| icon(Icon::Check, 16.0, ui.c.accent_text));
+                let content = row![icon(kind_icon(*kind), 18.0, ui.c.text_muted), words, mark]
+                    .spacing(10)
+                    .align_y(Center);
+                let content = container(content).padding([6, 12]);
+                let press = Message::Account(name.clone(), *kind);
+                surface(ui, content, None, ui.size.radius_small(), Some(press)).into()
             })
             .collect();
         if !items.is_empty() {
@@ -226,7 +258,8 @@ fn account(app: &App) -> Element<'_, Message> {
             Icon::Shirt,
             go(Section::Skins),
         ));
-        let height = (items.len() as f32 * 34.0 + 12.0).min(360.0);
+        let accounts = app.accounts.len() as f32 * 54.0;
+        let height = (accounts + 3.0 * 34.0 + 12.0).min(420.0);
         let list = scroll(ui, column(items).padding(6));
         panel(ui, 240.0, height, list.into())
     });
