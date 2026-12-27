@@ -417,6 +417,42 @@ async fn the_page_is_drawn() {
     }
 }
 
+/// It is the card of Discord in every theme, and what is long does not make it larger.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_card_looks_as_in_discord() {
+    for (mode, ground) in [("dark", [35, 36, 40]), ("light", [242, 243, 245])] {
+        for density in ["compact", "comfortable"] {
+            let prefs = json!({"mode": mode, "density": density, "font": "mono"});
+            let mut bench = opened(&prefs.to_string(), &json!({"enabled": true})).await;
+            bench.discord(M::Page(4)).await;
+            let mut seen = Vec::new();
+            for what in ["short", "long"] {
+                // The last is the smallest window at a large scale
+                for (width, height) in [(1280, 800), (960, 800), (560, 1700)] {
+                    let size = Size::new(width as f32, height as f32);
+                    let picture = bench.picture(size).await;
+                    let name = format!("{mode}/discord-card-{density}-{what}");
+                    super::save(&picture, &name);
+                    // A few pixels of this colour are elsewhere too
+                    let own = |x, y| picture.get_pixel(x, y).0[..3] == ground;
+                    let full = |y: &u32| (0..width).filter(|x| own(*x, *y)).count() > 200;
+                    let first = (0..height).find(full).expect("a card");
+                    let last = (0..height).rfind(full).unwrap();
+                    seen.push(last - first);
+                }
+                let state = State::Multiplayer;
+                let long = "Много слов ".repeat(11);
+                for field in [Field::Line1, Field::Line2] {
+                    bench.type_in(line(state, field), &long).await;
+                }
+                let text = Cell::Text(state, Field::Button1);
+                bench.type_in(text, &"W".repeat(32)).await;
+            }
+            assert_eq!(seen[..3], seen[3..], "{mode} {density}");
+        }
+    }
+}
+
 /// The forms of `rml discord` come from its arguments.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_commands_have_forms() {
