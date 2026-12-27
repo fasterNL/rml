@@ -17,7 +17,8 @@ use iced::Task;
 use iced::widget::{container, row};
 use iced::{Center, Color};
 use rmlib::extra::server::{
-    DEFAULT_RAM, PendingRestart, ServerCore, ServerError, ServerEvent, ServerState, Servers,
+    DEFAULT_RAM, PendingRestart, ServerContent, ServerCore, ServerError, ServerEvent, ServerState,
+    Servers,
 };
 
 use super::Env;
@@ -70,6 +71,10 @@ pub struct Row {
     pub build: Option<String>,
     /// The jar of a server that runs one of the user's own.
     pub jar: Option<String>,
+    /// What it loads; `None` for vanilla, and if that is not known.
+    pub content: Option<ServerContent>,
+    /// What was chosen for the jar of a custom server.
+    pub loads: Option<ServerContent>,
     pub players: Vec<String>,
     pub max_players: String,
     pub address: String,
@@ -184,6 +189,8 @@ fn read_row(servers: &Servers, name: &str, known: Option<&Row>) -> Row {
                 .then(|| server.core().ok()?.jar)
                 .flatten()
                 .map(|jar| sanitize(&jar)),
+            content: server.content().ok().flatten(),
+            loads: server.chosen_content().ok().flatten(),
             players: status.players.iter().map(|p| sanitize(p)).collect(),
             max_players: sanitize(properties.get("max-players").unwrap_or("20")),
             address: sanitize(&status.address),

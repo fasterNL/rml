@@ -30,31 +30,35 @@ pub struct ServerTarget {
     pub dir: std::path::PathBuf,
     pub version: String,
     pub core: rmlib::extra::server::ServerCore,
+    /// What it loads, of a loader that is known.
+    pub content: rmlib::extra::server::ServerContent,
 }
 
 #[cfg(feature = "server")]
 impl ServerTarget {
     pub fn of(row: &HostRow) -> Option<Self> {
-        super::hosting::content_of_core(row.core)?;
+        super::hosting::content_dir(row.content)?;
+        let content = row.content.filter(|c| !c.loaders().is_empty())?;
         Some(Self {
             name: row.name.clone(),
             dir: row.dir.clone(),
             version: row.version.clone(),
             core: row.core,
+            content,
         })
     }
 
     /// The type of project it takes.
     pub fn kind(&self) -> &'static str {
-        match self.core.content_dir() {
-            Some("plugins") => "plugin",
+        match self.content.dir() {
+            "plugins" => "plugin",
             _ => "mod",
         }
     }
 
     /// Its loaders, as a list of words.
     fn loaders(&self) -> String {
-        self.core.loaders().join(" ")
+        self.content.loaders().join(" ")
     }
 }
 

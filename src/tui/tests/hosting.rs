@@ -1,6 +1,6 @@
 use rmlib::extra::server::ServerState;
 
-use rmlib::extra::server::{PlayerAction, PlayerList, ServerCore};
+use rmlib::extra::server::{PlayerAction, PlayerList, ServerContent, ServerCore};
 
 use super::super::ui::Colors;
 use super::draw::{frame, text};
@@ -709,6 +709,7 @@ fn a_running_server_and_vanilla_offer_no_list() {
 fn with_plugins() -> App {
     let mut my = row("my", ServerState::Stopped);
     my.core = ServerCore::Paper;
+    my.content = Some(ServerContent::Of(ServerCore::Paper));
     let mut app = hosting(vec![my], &[]);
     for _ in 0..3 {
         press(&mut app, KeyCode::Char('l'));
@@ -844,4 +845,79 @@ fn choosing_a_jar_of_your_own_opens_the_form_for_it() {
     };
     assert_eq!(form.spec.title(), "server edit");
     assert_eq!(form.value("core").as_deref(), Some("custom"));
+}
+
+fn own(content: Option<ServerContent>) -> HostRow {
+    let mut my = row("my", ServerState::Stopped);
+    my.core = ServerCore::Custom;
+    my.jar = Some("core.jar".into());
+    my.content = content;
+    my
+}
+
+/// On the fourth tab, which has the mods or plugins.
+fn on_content(server: HostRow) -> App {
+    let mut app = hosting(vec![server], &[]);
+    for _ in 0..3 {
+        press(&mut app, KeyCode::Char('l'));
+    }
+    assert_eq!(app.hosting.tab, HostTab::Content);
+    reply(&mut app, HostReply::Content("my".into(), Ok(Vec::new())));
+    app
+}
+
+fn menu_of(app: &App) -> Vec<String> {
+    let Overlay::Menu { list, .. } = &app.overlay else {
+        panic!("no list");
+    };
+    list.all().iter().map(|i| i.label.clone()).collect()
+}
+
+#[test]
+fn a_custom_server_has_the_tab_of_what_it_loads() {
+    let mut app = on_content(own(Some(ServerContent::Plugins)));
+    let shown = text(&mut app, 100, 24);
+    assert!(
+        shown.contains("Plugins") && shown.contains("No plugins"),
+        "{shown}"
+    );
+    press(&mut app, KeyCode::Char('a'));
+    assert_eq!(app.screen, Screen::Modrinth);
+}
+
+#[test]
+fn what_a_jar_loads_is_chosen_where_it_is_not_known() {
+    for key in [KeyCode::Char('a'), KeyCode::Enter] {
+        let mut app = on_content(own(None));
+        let shown = text(&mut app, 100, 24);
+        assert!(
+            shown.contains("Mods") && shown.contains("not known"),
+            "{shown}"
+        );
+        press(&mut app, key);
+        assert_eq!(app.screen, Screen::Hosting);
+        let menu = menu_of(&app);
+        assert_eq!(menu[0], "Automatic", "{menu:?}");
+        press(&mut app, KeyCode::Down);
+        press(&mut app, KeyCode::Down);
+        let effects = press(&mut app, KeyCode::Enter);
+        assert_eq!(
+            words(&effects),
+            ["server", "edit", "--loads=fabric", "--", "my"]
+        );
+    }
+}
+
+#[test]
+fn modrinth_needs_the_loader_of_a_jar() {
+    let mut app = on_content(own(Some(ServerContent::Mods)));
+    for key in ['a', 'u'] {
+        assert!(press(&mut app, KeyCode::Char(key)).is_empty());
+        assert_eq!(app.screen, Screen::Hosting);
+    }
+    let shown = text(&mut app, 100, 24);
+    assert!(shown.contains("choose the loader"), "{shown}");
+
+    let (app, _) = on_setting(own(Some(ServerContent::Mods)), "loads");
+    assert_eq!(menu_of(&app).len(), 1 + ServerContent::ALL.len());
 }

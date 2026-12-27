@@ -113,18 +113,26 @@ impl From<OutputFormat> for rmlib::extra::resman::shaders::Format {
     any(feature = "resman-mods", feature = "resman-plugins")
 ))]
 pub(crate) fn server_content(name: &str, wanted: &str) -> Result<std::path::PathBuf, String> {
-    use rmlib::extra::server::{ServerError, Servers};
+    use rmlib::extra::server::{ServerCore, ServerError, Servers};
     let server = Servers::load()
         .and_then(|servers| servers.get(name))
         .map_err(|e| e.to_string())?;
     let core = server.core().map_err(|e| e.to_string())?.core;
-    match core.content_dir() {
+    let content = server.content().map_err(|e| e.to_string())?;
+    match content.map(|content| content.dir()) {
         Some(dir) if dir == wanted => Ok(server.dir.join(dir)),
         Some(dir) => Err(format!(
             "server '{name}' runs {}, which loads {dir}, not {wanted}: use `rml resman {dir}`",
             core.title()
         )),
-        None => Err(ServerError::NoContent(server.name).to_string()),
+        None => {
+            let mut text = ServerError::NoContent(server.name).to_string();
+            if core == ServerCore::Custom {
+                let hint = crate::cli::commands::server::loads_hint(name, "mods|plugins|...");
+                text = format!("{text}\n{hint}");
+            }
+            Err(text)
+        }
     }
 }
 

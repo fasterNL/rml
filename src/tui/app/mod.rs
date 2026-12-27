@@ -465,13 +465,14 @@ impl App {
         #[cfg(feature = "server")]
         let content_server = match self.screen {
             Screen::Hosting => self.server().and_then(|r| {
-                let kind = hosting::content_of_core(r.core)?;
+                let kind = hosting::content_dir(r.content)?;
                 Some((r.name.clone(), kind))
             }),
-            Screen::Modrinth => self.search.server.as_ref().map(|s| {
-                let kind = s.core.content_dir().unwrap_or_default();
-                (s.name.clone(), kind)
-            }),
+            Screen::Modrinth => self
+                .search
+                .server
+                .as_ref()
+                .map(|s| (s.name.clone(), s.content.dir())),
             _ => None,
         };
         Context {

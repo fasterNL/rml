@@ -88,12 +88,16 @@ fn servers() -> Vec<Target> {
     };
     let one = |name: String| {
         let server = servers.get(&name).ok()?;
-        let core = server.core().ok()?.core;
+        // Only what something can be looked up for
+        let loaders = server.content().ok()??.loaders();
+        if loaders.is_empty() {
+            return None;
+        }
         Some(Target {
             to: Destination::Server(name.clone()),
             name,
             game: Some(server.config.version_id.clone()),
-            loaders: core.loaders().iter().map(|l| l.to_string()).collect(),
+            loaders: loaders.iter().map(|l| l.to_string()).collect(),
             dir: server.dir,
         })
     };

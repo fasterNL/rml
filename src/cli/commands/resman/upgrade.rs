@@ -185,6 +185,7 @@ async fn server_upgrade(name: &str, kind: &str, files: Vec<String>, flags: Upgra
     use crate::cli::commands::plan;
     super::server_content(name, kind).unwrap_or_else(|e| crate::cli::fail(e));
     let servers = plan::servers();
+    plan::need_loader(&servers, name);
     if !flags.check {
         plan::recover(&servers, name);
     }

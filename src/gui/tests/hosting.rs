@@ -3,7 +3,9 @@
 use std::path::PathBuf;
 
 use iced::Size;
-use rmlib::extra::server::{CoreChoice, Properties, ServerConfig, ServerCore, Servers};
+use rmlib::extra::server::{
+    CoreChoice, Properties, ServerConfig, ServerContent as Content, ServerCore, Servers,
+};
 
 use super::{Bench, save};
 use crate::gui::app::Message;
@@ -294,4 +296,47 @@ async fn what_stops_deletes_or_restores_asks_first() {
     assert!(dir.exists());
     answer(&mut bench).await;
     assert!(!dir.exists());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_an_own_jar_loads_is_chosen_in_the_window() {
+    let mut bench = Bench::new(r#"{ "mode": "dark" }"#);
+    let jar = bench.dir.path().join("core.jar");
+    std::fs::write(&jar, "not a zip").unwrap();
+    let (config, properties) = (ServerConfig::new("b1.7.3"), Properties::new_server());
+    let server = servers(&bench)
+        .create_custom("Own", &config, &properties, &jar)
+        .unwrap();
+    open(&mut bench, "Own", ServerTab::Content).await;
+    assert_eq!(bench.app.pages.server().listed(), Some((None, 0)));
+    shoot(&mut bench, "server-content-ask").await;
+
+    let plugins = Some(Content::Plugins);
+    std::fs::create_dir_all(server.dir.join("plugins")).unwrap();
+    std::fs::create_dir_all(server.dir.join("mods")).unwrap();
+    std::fs::write(server.dir.join("plugins/one.jar"), "").unwrap();
+    std::fs::write(server.dir.join("mods/two.jar"), "").unwrap();
+    on(
+        &mut bench,
+        ServerMessage::Content(ServerContent::Loads(plugins)),
+    )
+    .await;
+    let chosen = || {
+        servers(&bench)
+            .get("Own")
+            .unwrap()
+            .chosen_content()
+            .unwrap()
+    };
+    assert_eq!(chosen(), plugins);
+    assert_eq!(bench.app.pages.server().listed(), Some((plugins, 1)));
+
+    let mods = Some(Content::Mods);
+    on(
+        &mut bench,
+        ServerMessage::Content(ServerContent::Loads(mods)),
+    )
+    .await;
+    assert_eq!(bench.app.pages.server().listed(), Some((mods, 1)));
+    shoot(&mut bench, "server-content-own").await;
 }

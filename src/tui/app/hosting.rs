@@ -6,7 +6,8 @@ use std::sync::Arc;
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use rmlib::extra::instances::UpgradePlan;
 use rmlib::extra::server::{
-    DEFAULT_RAM, EULA_URL, PlayerAction, PlayerList, ServerCore, ServerState, is_secret_property,
+    DEFAULT_RAM, EULA_URL, PlayerAction, PlayerList, ServerContent, ServerCore, ServerState,
+    is_secret_property,
 };
 
 use super::super::images::Source;
@@ -15,6 +16,7 @@ use super::super::text::sanitize;
 use super::list::moved;
 use super::modrinth::ServerTarget;
 use super::*;
+use crate::shared::hosting::loads_label;
 
 /// How many lines of a console are kept.
 const KEPT: usize = 5000;
@@ -65,6 +67,10 @@ pub struct HostRow {
     pub chosen: Option<String>,
     /// The jar of a custom server.
     pub jar: Option<String>,
+    /// What it loads; `None` for vanilla, and if that is not known.
+    pub content: Option<ServerContent>,
+    /// What was chosen for the jar of a custom server.
+    pub loads: Option<ServerContent>,
     /// Not a server yet, but a directory with these jars that can become one.
     pub found: Option<Vec<String>>,
 }
@@ -280,9 +286,15 @@ fn settings_of(row: &HostRow) -> Vec<PropRow> {
     ];
     let jar =
         (row.core == ServerCore::Custom).then(|| ("jar", "jar", "Jar", text(&row.jar), "none"));
+    let loads = (row.core == ServerCore::Custom).then(|| {
+        let chosen = row.loads.map(|c| c.as_str().to_string());
+        let chosen = chosen.unwrap_or_default();
+        ("loads", "loads", "Loads", chosen, "automatic")
+    });
     let mut rows: Vec<PropRow> = known
         .into_iter()
         .chain(jar)
+        .chain(loads)
         .map(|(key, option, label, value, default)| PropRow {
             key: key.into(),
             option: Some(option),
@@ -320,10 +332,16 @@ pub enum HostTab {
     World,
 }
 
-/// `mods` or `plugins`, if the interface can show what the core loads.
-pub fn content_of_core(core: ServerCore) -> Option<&'static str> {
-    core.content_dir()
+/// `mods` or `plugins`, if the interface can show what the server loads.
+pub fn content_dir(content: Option<ServerContent>) -> Option<&'static str> {
+    content
+        .map(|content| content.dir())
         .filter(|dir| *dir == "mods" || cfg!(feature = "resman-plugins"))
+}
+
+/// A custom server has the tab also to say what its jar loads.
+fn has_content(core: ServerCore, content: Option<ServerContent>) -> bool {
+    content_dir(content).is_some() || (core == ServerCore::Custom && content.is_none())
 }
 
 impl HostTab {
@@ -335,16 +353,16 @@ impl HostTab {
         Self::World,
     ];
 
-    /// Those of a server with this core.
-    pub fn of(core: ServerCore) -> Vec<HostTab> {
-        let has = content_of_core(core).is_some();
+    /// Those of a server with this core, which loads that.
+    pub fn of(core: ServerCore, content: Option<ServerContent>) -> Vec<HostTab> {
+        let has = has_content(core, content);
         let all = Self::ALL.into_iter();
         all.filter(|t| *t != Self::Content || has).collect()
     }
 
-    pub fn title(self, core: ServerCore) -> &'static str {
+    pub fn title(self, content: Option<ServerContent>) -> &'static str {
         match self {
-            Self::Content if content_of_core(core) == Some("plugins") => "Plugins",
+            Self::Content if content_dir(content) == Some("plugins") => "Plugins",
             Self::Content => "Mods",
             Self::Console => "Console",
             Self::Players => "Players",
@@ -369,6 +387,8 @@ pub enum HostMenu {
     Icon(String, Option<String>),
     /// Give this server the core.
     Core(String, ServerCore),
+    /// Say what its jar loads; `None` to find it out.
+    Loads(String, Option<ServerContent>),
     /// This build of its core, or the newest stable one.
     Build(String, Option<String>),
 }
@@ -453,6 +473,8 @@ pub struct Hosting {
     pub players: List<PlayerRow>,
     pub world: List<WorldRow>,
     pub content: List<ContentRow>,
+    /// What the list of them was read as.
+    content_as: Option<ServerContent>,
     /// What is being done with which server.
     pub pending: Vec<(String, HostAction)>,
     /// A server to select once it is listed.
@@ -541,13 +563,14 @@ impl App {
         let rows = server.map(settings_of).unwrap_or_default();
         let players = server.map(players_of).unwrap_or_default();
         let name = server.map(|r| r.name.clone()).unwrap_or_default();
-        let core = server.map(|r| r.core);
+        let tab_stays = server.is_some_and(|r| has_content(r.core, r.content));
+        let content = server.and_then(|r| r.content);
         if self.server().is_some_and(|r| r.found.is_some()) {
             self.hosting.focus = false;
         }
         let hosting = &mut self.hosting;
         // The next server may load nothing
-        if hosting.tab == HostTab::Content && core.and_then(content_of_core).is_none() {
+        if hosting.tab == HostTab::Content && !tab_stays {
             hosting.tab = HostTab::Settings;
             hosting.focus = false;
         }
@@ -563,6 +586,7 @@ impl App {
             hosting.players.set(players);
             hosting.world = List::default();
             hosting.content = List::default();
+            hosting.content_as = content;
             let mut effects = self.read_console();
             effects.extend(self.read_world());
             effects.extend(self.read_content());
@@ -570,6 +594,11 @@ impl App {
         }
         hosting.settings.set(rows);
         hosting.players.set(players);
+        if hosting.content_as != content {
+            hosting.content_as = content;
+            hosting.content = List::default();
+            return self.read_content();
+        }
         Vec::new()
     }
 
@@ -602,6 +631,15 @@ impl App {
         let Some(row) = self.server() else {
             return Vec::new();
         };
+        if row.core == ServerCore::Custom && row.content.is_none() {
+            return self.edit_loads();
+        }
+        if self.loader_unknown() {
+            return Vec::new();
+        }
+        let Some(row) = self.server() else {
+            return Vec::new();
+        };
         let Some(server) = ServerTarget::of(row) else {
             return Vec::new();
         };
@@ -611,7 +649,47 @@ impl App {
         self.show(Screen::Modrinth)
     }
 
+    /// Says so, if nothing can be looked up because the loader is not known.
+    fn loader_unknown(&mut self) -> bool {
+        let content = self.server().and_then(|r| r.content);
+        let unknown = content.is_some_and(|c| c.loaders().is_empty());
+        if unknown {
+            self.info("choose the loader first: Settings, Loads");
+        }
+        unknown
+    }
+
+    /// The list of what the jar of the selected server can load.
+    fn edit_loads(&mut self) -> Vec<Effect> {
+        let Some(row) = self.server() else {
+            return Vec::new();
+        };
+        let (name, present) = (row.name.clone(), row.loads);
+        let all: Vec<_> = std::iter::once(None)
+            .chain(ServerContent::ALL.into_iter().map(Some))
+            .collect();
+        let at = all.iter().position(|c| *c == present).unwrap_or(0);
+        let item = |content: Option<ServerContent>| MenuItem {
+            label: loads_label(content).into(),
+            act: Act::Host(HostMenu::Loads(name.clone(), content)),
+        };
+        let mut list = List::of(all.into_iter().map(item).collect());
+        list.select(at);
+        let title = format!("What the jar of {name} loads");
+        self.overlay = Overlay::Menu { title, list };
+        Vec::new()
+    }
+
     fn upgrade_server(&mut self, name: String) -> Vec<Effect> {
+        if self
+            .server()
+            .is_some_and(|r| r.core == ServerCore::Custom && r.content.is_none())
+        {
+            return self.edit_loads();
+        }
+        if self.loader_unknown() {
+            return Vec::new();
+        }
         if self.offline {
             self.error("offline mode is on (--offline or Settings)");
             return Vec::new();
@@ -749,6 +827,7 @@ impl App {
             return;
         };
         let (name, active, row_core) = (row.name.clone(), row.active(), row.core);
+        let content = row.content;
         let mut items = vec![
             ("Edit settings", Act::Form("server edit", Vec::new())),
             ("Back up the world", Act::Host(HostMenu::Backup)),
@@ -760,7 +839,7 @@ impl App {
         }
         if self.hosting.tab == HostTab::Content {
             let server = vec![("server", name.clone())];
-            match content_of_core(row_core) {
+            match content_dir(content) {
                 Some("plugins") => items.extend([
                     (
                         "Upgrade with options",
@@ -775,7 +854,7 @@ impl App {
                         Act::Form("resman plugins info", server),
                     ),
                 ]),
-                _ => items.extend([
+                Some(_) => items.extend([
                     (
                         "Upgrade with options",
                         Act::Form("resman mods upgrade", server.clone()),
@@ -786,6 +865,7 @@ impl App {
                     ),
                     ("All facts of a mod", Act::Form("resman mods info", server)),
                 ]),
+                None => {}
             }
         }
         if active {
@@ -831,6 +911,16 @@ impl App {
                     self.ask_core("Another core", &name, question, &change);
                 }
                 Vec::new()
+            }
+            HostMenu::Loads(server, content) => {
+                // Automatic again is not skipped: it also ends a value that cannot be read
+                let same = content.is_some() && self.server().is_some_and(|r| r.loads == content);
+                if server != name || same {
+                    return Vec::new();
+                }
+                let value = content.map_or("auto", |c| c.as_str());
+                let change = format!("--loads={value}");
+                self.exec(Invocation::new(["server", "edit", &change, "--", &name]))
             }
             HostMenu::Build(server, build) => {
                 let Some(row) = self.server().filter(|r| r.name == server) else {
@@ -1108,6 +1198,9 @@ impl App {
         if row.option == Some("icon") {
             return vec![Effect::Host(HostEffect::Icons(name))];
         }
+        if row.option == Some("loads") {
+            return self.edit_loads();
+        }
         if matches!(row.option, Some("core" | "core-version")) {
             return self.edit_core(row.option == Some("core"));
         }
@@ -1342,7 +1435,10 @@ impl App {
         if let Some(row) = self.server().filter(|r| r.found.is_some()).cloned() {
             return self.found_key(row, code);
         }
-        let tabs = HostTab::of(self.server().map(|r| r.core).unwrap_or_default());
+        let tabs = self.server().map_or_else(
+            || HostTab::of(ServerCore::default(), None),
+            |r| HostTab::of(r.core, r.content),
+        );
         let count = tabs.len();
         match code {
             KeyCode::Left | KeyCode::Right | KeyCode::Char('h' | 'l' | '[' | ']') => {
