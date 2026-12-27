@@ -1,5 +1,6 @@
 //! The tab of mods or plugins: list, switch, remove, add a file and upgrade.
 
+use rmlib::extra::server::ServerCore;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -246,13 +247,12 @@ impl ServerPage {
         let ui = &env.ui;
         let page = Page::Content;
         let Some(dir) = server.core.content_dir() else {
-            return feedback::empty(
-                ui,
-                block("grass"),
-                words::vanilla(),
-                words::vanilla_text(),
-                Vec::new(),
-            );
+            let (title, text) = if server.core == ServerCore::Custom {
+                (words::own_content(), words::own_content_text())
+            } else {
+                (words::vanilla(), words::vanilla_text())
+            };
+            return feedback::empty(ui, block("grass"), title, text, Vec::new());
         };
         let title = if dir == "plugins" {
             words::tab_plugins()

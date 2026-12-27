@@ -2388,6 +2388,25 @@ pub mod hosting {
         bad_line,
         bad_address,
         bad_pack,
+        own,
+        own_help,
+        server_jar,
+        own_content,
+        own_content_text,
+        not_set_up,
+        set_up,
+    }
+
+    pub fn set_up_what(name: &str) -> String {
+        lang::fill("hosting.set_up_what", &[("name", &name)])
+    }
+
+    pub fn setting_up(name: &str) -> String {
+        lang::fill("hosting.setting_up", &[("name", &name)])
+    }
+
+    pub fn not_ready(name: &str, error: &str) -> String {
+        lang::fill("hosting.not_ready", &[("name", &name), ("error", &error)])
     }
 
     pub fn friends_of(name: &str) -> String {

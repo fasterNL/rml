@@ -10,7 +10,7 @@ rml server send my "say hello"
 rml server stop my
 ```
 
-Creates and runs your own Minecraft servers, vanilla or with a [core](#cores) for mods or plugins. The list of servers you play on, shown in the game, is something else: [`rml resman servers`](resman/servers.md).
+Creates and runs your own Minecraft servers, vanilla, with a [core](#cores) for mods or plugins, or from [a jar of your own](#a-jar-of-your-own), such as Beta 1.7.3. The list of servers you play on, shown in the game, is something else: [`rml resman servers`](resman/servers.md).
 
 A server runs in the background and goes on when `rml` and the terminal are closed. It does not start by itself with the computer.
 
@@ -22,16 +22,17 @@ Each server is a directory in `servers_path` (default `~/rml/servers/<NAME>`) wi
 rml server create <NAME> --version <VERSION> [OPTIONS]
 ```
 
-Downloads the server file from Mojang (or the core, see [cores](#cores)) and installs the Java the version needs, if `rml` does not have it yet. There are vanilla server files for Minecraft 1.2.5 and newer.
+Downloads the server file from Mojang (or the core, see [cores](#cores)) and installs the Java the version needs, if `rml` does not have it yet. There are vanilla server files for Minecraft 1.2.5 and newer; older versions need [a jar of your own](#a-jar-of-your-own).
 
 A server needs the [Minecraft EULA](https://aka.ms/MinecraftEULA) to be accepted. `create` asks for it; without a terminal pass `--accept-eula`.
 
 | Option | Meaning |
 | --- | --- |
-| `--version` | Minecraft version |
+| `--version` | Minecraft version. With `--jar` it is guessed if it is left out |
 | `--accept-eula` | Accept the EULA without being asked |
 | `--address` | Who can connect: `localhost` (default, only this computer), `0.0.0.0` (every network), or one IP address or host name of this computer |
-| `--core` | What runs the server: `vanilla` (default), `fabric`, `quilt`, `neoforge`, `paper`, `purpur` or `folia`, see [cores](#cores) |
+| `--core` | What runs the server: `vanilla` (default), `fabric`, `quilt`, `neoforge`, `paper`, `purpur` or `folia`, see [cores](#cores), or `custom` with `--jar` |
+| `--jar <FILE>` | A server jar of your own, which is copied into the server, see [below](#a-jar-of-your-own) |
 | `--core-version <BUILD>` | Build of the core, with a core other than vanilla. Default: the newest stable one |
 | `--port` | Port, 25565 for a new server |
 | `-r, --ram` | Memory: `4G` (default), `512M`, or a number of gigabytes |
@@ -75,6 +76,36 @@ Folia runs plugins made for it only: most plugins do not support it. It can only
 
 Without `--core-version` the newest stable build of the core is installed. If the core has no stable build for the Minecraft version, the newest build is installed, with a warning.
 
+## a jar of your own
+
+For versions before 1.2.5, of which Mojang offers no server file, and for cores that `rml` does not know, bring the server jar yourself. `rml` installs the Java for the version, starts the server and does the rest as for any other. It does not download such jars.
+
+With a file:
+
+```sh
+rml server create old --jar ~/Downloads/server.jar --version b1.7.3
+```
+
+Or with a directory: make one in `servers_path`, put the jar into it, and with it a world or anything else that belongs to the server. `rml server list` shows it as `not set up`. Then:
+
+```sh
+rml server adopt "beta 1.7.3"
+```
+
+| Option of `adopt` | Meaning |
+| --- | --- |
+| `--version` | Minecraft version, as Mojang names it: `b1.7.3`, `a1.2.6`, `1.0`. By default it is guessed from the jar, its name or that of the directory: `beta 1.7.3` is `b1.7.3` |
+| `--jar <FILENAME>` | Which jar in the directory, if there are several |
+| `--accept-eula` | Accept the EULA without being asked. It is not asked for if `eula.txt` accepts it already |
+
+`adopt` also takes the settings of `create`, such as `--port` and `--ram`. It leaves the files in the directory as they are and changes only those lines of `server.properties` that you give an option for. If something fails, the directory stays.
+
+- The jar has to be one that `java -jar` starts. `rml` never replaces or deletes it. To update it, stop the server and replace the file; for a jar with another name use `rml server edit <NAME> --jar <FILENAME>`.
+- `rml server edit <NAME> --version` changes which version the jar counts as, and with it the Java. It does not get another jar.
+- Another core is refused while the jar is named `server.jar`, as it would be replaced: rename it first.
+- What the jar loads from `mods/` or `plugins/` works, but `rml` does not manage it.
+- A backup of a running server older than 1.7.2 takes some seconds more, as such versions go on writing after they say that the world is saved.
+
 ## mods and plugins
 
 ```sh
@@ -117,6 +148,8 @@ rml server status [NAME] [--public-ip] [-j]
 rml server list [-j]
 ```
 
+`list` also shows directories with a jar that are [not set up](#a-jar-of-your-own) yet. In JSON they have `"found": true`, `jars` and `version`.
+
 `status` shows the state, address, process, uptime, core (if not vanilla) and who is online. States are `stopped`, `starting`, `running`, `stopping`, `crashed` and `orphaned`. `list` shows the core and its build after the Minecraft version. `-j, --json` prints `name`, `path`, `config` and `status`; `config.icon` is there when an icon is set. `status.core` and `status.build` hold the core and its build. `server list --json` shows them too.
 
 `status` also shows where others on the local network reach the server (`lan_addresses` in JSON); nothing is sent for that, and a server on `localhost` has none. A running server also says which changed settings and properties wait for a restart (`pending_restart` in JSON), by name only. `--public-ip` asks `https://api.ipify.org` for the public address, which thereby learns it (`public_address` in JSON). It is never asked without the option. The address does not tell whether others can connect: a router usually needs a forwarded port.
@@ -140,7 +173,7 @@ The output of the last start is also in `logs/rml-console.log` of the server, an
 rml server edit <NAME> [OPTIONS] [--set KEY=VALUE] [--unset KEY]
 ```
 
-Takes the options of `create`, except the EULA and the seed, including `--core` and `--core-version` (see [another core](#another-core)). `--unset` puts back the default of a property, or of `ram`, `java`, `jvm-args`, `auto-restart`, `backup-before-start` and `icon`. An unset `server-ip` means every network. Comments and other lines of `server.properties` stay as they are.
+Takes the options of `create`, except the EULA and the seed, including `--core` and `--core-version` (see [another core](#another-core)). `--jar` is here the name of a jar in the directory of the server, with `--core custom` if the server is not a custom one yet. `--unset` puts back the default of a property, or of `ram`, `java`, `jvm-args`, `auto-restart`, `backup-before-start` and `icon`. An unset `server-ip` means every network. Comments and other lines of `server.properties` stay as they are.
 
 A running server uses the changes after `rml server restart`.
 
@@ -168,7 +201,7 @@ rml server edit <NAME> --core-version <BUILD>
 rml server edit <NAME> --update-core
 ```
 
-The server has to be stopped. Its world is backed up first, and the new files and Java are downloaded before anything is replaced; if anything fails, the server stays as it was. `--core` without `--core-version` takes the newest stable build. `--update-core` moves to the newest stable build of the present core, and needs a core other than vanilla. It cannot be combined with `--version`, `--core` or `--core-version`.
+The server has to be stopped. Its world is backed up first, and the new files and Java are downloaded before anything is replaced; if anything fails, the server stays as it was. `--core` without `--core-version` takes the newest stable build. `--update-core` moves to the newest stable build of the present core, and needs a core other than vanilla and custom. It cannot be combined with `--version`, `--core`, `--core-version` or `--jar`.
 
 `mods/` and `plugins/` are left alone. Warnings go to stderr, for example about files that the new core does not load or that were made for another, and about a Nether or End that the new core does not find where it looks.
 
@@ -241,7 +274,7 @@ Deletes the directory of the server with its worlds. It asks first; without a te
 
 ## In rml tui
 
-The screen `Hosting` (`9`, or `rml tui hosting`) lists your servers with their version, state and players. It is read again about every second; while another screen is open, more rarely, and the line at the top says which servers run.
+The screen `Hosting` (`9`, or `rml tui hosting`) lists your servers with their version, state and players. It is read again about every second; while another screen is open, more rarely, and the line at the top says which servers run. Directories with [a jar of your own](#a-jar-of-your-own) that are not set up yet are at the end: `Enter` opens the form of `adopt`.
 
 | Tab | What it shows |
 | --- | --- |

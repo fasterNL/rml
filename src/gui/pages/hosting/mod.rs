@@ -68,6 +68,8 @@ pub struct Row {
     pub version: String,
     pub core: ServerCore,
     pub build: Option<String>,
+    /// The jar of a server that runs one of the user's own.
+    pub jar: Option<String>,
     pub players: Vec<String>,
     pub max_players: String,
     pub address: String,
@@ -101,7 +103,7 @@ impl Row {
 
     /// `Paper 45 · Minecraft 1.21.1`
     pub fn runs(&self) -> String {
-        let mut text = self.core.title().to_string();
+        let mut text = core_text(self.core, self.jar.as_deref());
         if let Some(build) = &self.build {
             text.push(' ');
             text.push_str(build);
@@ -139,6 +141,14 @@ impl Row {
     }
 }
 
+/// `Paper`, or `Custom (craftbukkit.jar)`.
+fn core_text(core: ServerCore, jar: Option<&str>) -> String {
+    match jar {
+        Some(jar) => format!("{} ({})", core.title(), sanitize(jar)),
+        None => core.title().to_string(),
+    }
+}
+
 /// Reads the server `name`. `known` is its crash as read before: the logs are
 /// only analysed once.
 fn read_row(servers: &Servers, name: &str, known: Option<&Row>) -> Row {
@@ -170,6 +180,10 @@ fn read_row(servers: &Servers, name: &str, known: Option<&Row>) -> Row {
             version: sanitize(&status.version),
             core: status.core,
             build: status.build.as_deref().map(sanitize),
+            jar: (status.core == ServerCore::Custom)
+                .then(|| server.core().ok()?.jar)
+                .flatten()
+                .map(|jar| sanitize(&jar)),
             players: status.players.iter().map(|p| sanitize(p)).collect(),
             max_players: sanitize(properties.get("max-players").unwrap_or("20")),
             address: sanitize(&status.address),
@@ -394,6 +408,7 @@ fn note<'a, M: 'a>(ui: &Ui, shape: Icon, color: Color, text: String) -> Element<
 pub mod testing {
     pub use super::Control;
     pub use super::content::Message as ServerContent;
+    pub use super::list::Message as ServerList;
     pub use super::new::{Field as NewField, Message as ServerNewMessage, Want};
     pub use super::server::{Message as ServerMessage, ServerPage};
     pub use super::settings::{Key as ServerKey, Message as ServerSettings};

@@ -55,6 +55,8 @@ Where files are managed, **Open folder** shows them in the file manager and **Co
 
 ## Servers
 
+**Your own jar** on the page of a new server runs [a server jar that you bring](server.md#a-jar-of-your-own), for example of Beta 1.7.3. A directory with a jar that you put into the servers directory yourself is listed under **Not set up**: **Set up** makes it a server and leaves its files as they are.
+
 A server goes on when the window is closed. **Let friends join** lists the addresses for this computer, the home network and the internet. Your public address is asked for only when you press the button.
 
 ## What is running

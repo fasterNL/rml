@@ -9,8 +9,8 @@ use super::{Bench, save};
 use crate::gui::app::Message;
 use crate::gui::pages;
 use crate::gui::pages::testing::{
-    Control, NewField, ServerContent, ServerMessage, ServerNewMessage, ServerSettings, ServerWorld,
-    Want,
+    Control, NewField, ServerContent, ServerList, ServerMessage, ServerNewMessage, ServerSettings,
+    ServerWorld, Want,
 };
 use crate::gui::route::{Route, Section, ServerTab};
 use crate::shared::hosting::HostAction;
@@ -124,6 +124,96 @@ async fn server_pages_are_drawn() {
             .await;
     }
     shoot(&mut bench, "server-new-plugins").await;
+    for message in [
+        ServerNewMessage::Want(Want::Own),
+        ServerNewMessage::Text(NewField::Jar, "/nowhere/beta 1.7.3.jar".into()),
+    ] {
+        new_server(&mut bench, message).await;
+    }
+    shoot(&mut bench, "server-new-own").await;
+
+    own_directory(&bench, "beta 1.7.3", &["craftbukkit.jar", "server.jar"]);
+    bench
+        .run(Message::Go(Route::Section(Section::Servers)))
+        .await;
+    shoot(&mut bench, "servers-not-set-up").await;
+    servers_list(&mut bench, ServerList::SetUp("beta 1.7.3".into())).await;
+    shoot(&mut bench, "server-set-up").await;
+}
+
+async fn new_server(bench: &mut Bench, message: ServerNewMessage) {
+    bench
+        .run(Message::Page(pages::Message::ServerNew(message)))
+        .await;
+}
+
+async fn servers_list(bench: &mut Bench, message: ServerList) {
+    bench
+        .run(Message::Page(pages::Message::Servers(message)))
+        .await;
+}
+
+/// A directory of the user with jars, which is no server.
+fn own_directory(bench: &Bench, name: &str, jars: &[&str]) -> PathBuf {
+    let dir = bench.dir.path().join("servers").join(name);
+    std::fs::create_dir_all(&dir).unwrap();
+    for jar in jars {
+        std::fs::write(dir.join(jar), "not a zip").unwrap();
+    }
+    dir
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_own_jar_names_its_version() {
+    let mut bench = Bench::new("{}");
+    bench.run(Message::Go(Route::ServerNew)).await;
+    new_server(&mut bench, ServerNewMessage::Want(Want::Own)).await;
+    let name = ServerNewMessage::Text(NewField::Name, "Old".into());
+    new_server(&mut bench, name).await;
+    assert!(bench.app.pages.server_new().ordered().is_err());
+
+    let jar = bench.dir.path().join("beta 1.7.3.jar");
+    let typed = jar.display().to_string();
+    new_server(&mut bench, ServerNewMessage::Text(NewField::Jar, typed)).await;
+    let ordered = bench.app.pages.server_new().ordered().unwrap();
+    assert_eq!(ordered, (Some(jar), "b1.7.3".to_string()));
+
+    // What the user typed stays with another jar
+    let version = ServerNewMessage::Text(NewField::Version, "1.0".into());
+    new_server(&mut bench, version).await;
+    let other = bench.dir.path().join("a1.2.6.jar").display().to_string();
+    new_server(&mut bench, ServerNewMessage::Text(NewField::Jar, other)).await;
+    assert_eq!(bench.app.pages.server_new().ordered().unwrap().1, "1.0");
+
+    let version = ServerNewMessage::Text(NewField::Version, String::new());
+    new_server(&mut bench, version).await;
+    assert!(bench.app.pages.server_new().ordered().is_err());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_found_directory_is_set_up_and_stays_if_that_fails() {
+    let mut bench = Bench::new("{}");
+    let dir = own_directory(&bench, "beta 1.7.3", &["a.jar"]);
+    // Accepting the EULA fails on this, after the directory became a server
+    std::fs::create_dir(dir.join("eula.txt")).unwrap();
+    bench
+        .run(Message::Go(Route::Section(Section::Servers)))
+        .await;
+    let listed = bench.app.pages.servers_unset();
+    assert_eq!(listed, ["beta 1.7.3"]);
+
+    servers_list(&mut bench, ServerList::SetUp("beta 1.7.3".into())).await;
+    // Not without the EULA
+    servers_list(&mut bench, ServerList::Confirm).await;
+    assert!(!dir.join("rml-server.json").exists());
+
+    servers_list(&mut bench, ServerList::Eula(true)).await;
+    servers_list(&mut bench, ServerList::Confirm).await;
+    let server = servers(&bench).get("beta 1.7.3").unwrap();
+    assert_eq!(server.config.version_id, "b1.7.3");
+    assert_eq!(server.core().unwrap().jar.as_deref(), Some("a.jar"));
+    assert!(dir.join("a.jar").is_file());
+    assert!(bench.app.pages.servers_unset().is_empty());
 }
 
 #[tokio::test(flavor = "multi_thread")]
