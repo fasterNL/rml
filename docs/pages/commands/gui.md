@@ -59,6 +59,14 @@ Where files are managed, **Open folder** shows them in the file manager and **Co
 
 A server goes on when the window is closed. **Let friends join** lists the addresses for this computer, the home network and the internet, each with its network: the local one, or a VPN such as ZeroTier. Your public address is asked for only when you press the button.
 
+## Discord activity
+
+**Settings** has a switch that shows [what you play](discord.md) in your Discord profile, and says there why nothing is to be seen. **Set up** opens a page with the states, the fields of the one you choose, and its card, which changes as you type. While the activity is on, a state has a switch of its own; **General** hides the address, the world or the nickname in all of them.
+
+**Insert a value** beside a line lists what this state can fill in. A value of another state is marked, and nothing is saved until it is corrected. The page is written by **Save changes**; the switch in Settings works at once. A game that runs takes changes over too, unless it was started with the activity off.
+
+The card of the launcher is shown while the window is open and makes way for a game.
+
 ## What is running
 
 A server of yours that runs is shown at the top of every page, also if it was started elsewhere: a click opens its console. If several run, it opens the list of servers.

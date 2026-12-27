@@ -29,14 +29,14 @@ Discord has to run on the same computer, with sharing of your activity turned on
 
 | State | When | First line | Second line |
 | --- | --- | --- | --- |
-| `launcher` | [`rml tui`](tui.md) is open and no game runs | `In the launcher` | `Not playing yet :3` |
+| `launcher` | [`rml tui`](tui.md) or [`rml gui`](gui.md) is open and no game runs | `In the launcher` | `Not playing yet :3` |
 | `install` | Something is downloaded for a game | `Installing {instance}` | `{stage}: {percent}` |
 | `singleplayer` | You play in your own world | `{instance}, {version}` | `World "{world}"` |
 | `multiplayer` | You play on a server | `{instance}, {version}` | `{server} ({players} of {max})` |
 
 While the game loads and in its menu, `singleplayer` has `Loading` or `In the menu` for its second line. Every state has `Away` there, except `install`, when mouse and keyboard were not touched for ten minutes. A second line that you took away stays away.
 
-The time is one clock for everything: it begins when `rml tui` is opened, or with the command that starts the game, and goes on from the launcher to a world, to a server and back.
+The time is one clock for everything: it begins when `rml tui` or `rml gui` is opened, or with the command that starts the game, and goes on from the launcher to a world, to a server and back.
 
 `enable` and `disable` without a state switch the whole activity. States that are off one by one are remembered; a second `enable` turns all of them on. `enable` with a state also turns the activity on, and only for that state if it was off.
 
@@ -151,11 +151,15 @@ rml discord disable launcher
 
 `show` prints the settings; with `-j` as JSON: `enabled`, `states`, `hide_address`, `hide_world`, `hide_nick`, `idle`, `obstacles` (why nothing is shown) and `problems` (what of the file cannot be used; a broken `hide-` key hides). A state has `on`, `shown_as` (the state shown for it, or `null`), its fields, and `changed` with the names of those that are not the default.
 
-The settings are in `discord.json` in the configuration directory of `rml`, beside `paths.json`. A running game takes over changes within seconds; one started while the activity was off stays without it. `discord.lock` beside it tells `rml tui` that a game has the card.
+The settings are in `discord.json` in the configuration directory of `rml`, beside `paths.json`. A running game takes over changes within seconds; one started while the activity was off stays without it. `discord.lock` beside it tells `rml tui` and `rml gui` that a game has the card.
 
 ## In rml tui
 
 **Discord activity** in Settings (`7`) opens a screen with the states, their fields and the card, which changes as you type. `Tab` goes to the next state, the arrows choose a field and go through pictures and buttons, `Ctrl+R` puts a default back, `Enter` saves everything and `Esc` drops it.
+
+## In rml gui
+
+**Discord activity** in Settings switches it at once, and **Set up** opens the same fields with a card, [as a page of the window](gui.md#discord-activity).
 
 ## What is known
 
@@ -167,7 +171,7 @@ The settings are in `discord.json` in the configuration directory of `rml`, besi
 
 - Old versions do not tell which world is open, so the second line of `singleplayer` is `Playing`.
 - Players are asked for once a minute, as the server list of the game does. A server that is only found by an SRV record in DNS may not answer.
-- `Tabbed out` is known only on Windows. So is `Away` in a game; on Linux it is shown in `rml tui`, counted from the last key. A gamepad does not count as activity.
+- `Tabbed out` is known only on Windows. So is `Away` in a game; on Linux it is shown in `rml tui`, counted from the last key, and in `rml gui`, where the mouse counts too. A gamepad does not count as activity.
 - With `--offline` nothing is asked for in the network: no `cover`, `modpack`, `profile` and players.
 
 ## The Discord application
