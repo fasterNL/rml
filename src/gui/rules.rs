@@ -4,7 +4,7 @@ use rmlib::core::run::{is_env_name, split_args};
 use rmlib::extra::instances::{InstanceError, validate_name};
 
 use super::strings;
-use crate::shared::command::quoted;
+use crate::shared::command::for_shell;
 use crate::shared::text::sanitize;
 
 /// Memory as `--ram` takes it, with `G` or `M`; a number alone means gigabytes.
@@ -72,8 +72,8 @@ pub fn command_line(args: &[String]) -> String {
     for arg in args {
         let shown = match arg.split_once('=') {
             Some((flag @ ("--token" | "--uuid" | "--xuid"), _)) => format!("{flag}=••••"),
-            Some((flag, value)) if flag.starts_with("--") => format!("{flag}={}", quoted(value)),
-            _ => quoted(arg),
+            Some((flag, value)) if flag.starts_with("--") => format!("{flag}={}", for_shell(value)),
+            _ => for_shell(arg),
         };
         words.push(shown);
     }
@@ -113,6 +113,8 @@ mod tests {
     fn secrets_are_not_shown() {
         let args = ["run", "--token=secret", "--ram=4G", "--jvm-args=-Da -Db"].map(String::from);
         let line = command_line(&args);
-        assert_eq!(line, "rml run --token=•••• --ram=4G --jvm-args='-Da -Db'");
+        let quote = if cfg!(windows) { '"' } else { '\'' };
+        let expected = format!("rml run --token=•••• --ram=4G --jvm-args={quote}-Da -Db{quote}");
+        assert_eq!(line, expected);
     }
 }

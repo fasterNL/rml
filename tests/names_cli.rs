@@ -634,11 +634,13 @@ fn servers() {
     let own = format!("rml/servers/{RTL}own");
     home.write(&format!("{own}/rml-server.json"), custom.to_string());
     home.write(&format!("{own}/own.jar"), "");
+    let quote = if cfg!(windows) { '"' } else { '\'' };
+    let loads = format!("`rml server edit {quote}own{quote} --loads");
     home.check(&[
         (&["server", "list"], 0, "my\tMinecraft 1.20.4\t"),
         (&["server", "list"], 0, "bad\tbroken: "),
         (&["server", "status"], 0, "my: "),
         (&["server", "status"], 0, "  Minecraft 1.20.4\n"),
-        (&["server", "status"], 0, "`rml server edit 'own' --loads"),
+        (&["server", "status"], 0, &loads),
     ]);
 }

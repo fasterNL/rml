@@ -83,7 +83,7 @@ pub struct InstallArgs {
 pub async fn handle(args: InstallArgs) {
     if args.version_id.is_none() && args.version_json.is_none() {
         eprintln!(
-            "{}: you must provide either a version ID or a local JSON path via --json",
+            "{}: you must provide either a version ID or a local JSON path via --version-json",
             musutils::types::Status::Err.as_colored_str()
         );
         std::process::exit(1);

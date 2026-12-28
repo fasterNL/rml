@@ -158,6 +158,11 @@ pub async fn handle_cli() -> bool {
                     super::fail(e);
                 }
             }
+            #[cfg(all(windows, feature = "gui"))]
+            Commands::Terminal { command } => match crate::gui::terminal::run(&command) {
+                Ok(code) => std::process::exit(code),
+                Err(e) => super::fail(e),
+            },
             #[cfg(feature = "instances")]
             Commands::Crash(args) => commands::crash::handle(args),
             #[cfg(feature = "instances")]

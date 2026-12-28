@@ -224,8 +224,12 @@ async fn a_search_goes_to_the_other_site_and_back() {
         (games, loaders),
         (&["1.21.1".into()][..], &["fabric".into()][..])
     );
+    let shown = |command: &str| match cfg!(windows) {
+        true => command.replace('\'', "\""),
+        false => command.to_string(),
+    };
     let command = "rml curseforge search 'drawers' --type mod --game-version '1.21.1' --loader 'fabric' --limit 10";
-    assert_eq!(page.told(), command);
+    assert_eq!(page.told(), shown(command));
     // It filters by loader only together with a version
     bench
         .send(find(FindMessage::DropGame("1.21.1".into())))
@@ -233,7 +237,7 @@ async fn a_search_goes_to_the_other_site_and_back() {
     let page = bench.app.pages.modrinth();
     assert_eq!(
         page.told(),
-        "rml curseforge search 'drawers' --type mod --limit 10"
+        shown("rml curseforge search 'drawers' --type mod --limit 10")
     );
 
     bench.send(find(FindMessage::Site(Site::Modrinth))).await;

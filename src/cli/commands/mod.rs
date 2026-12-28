@@ -157,6 +157,13 @@ pub enum Commands {
     #[cfg(feature = "gui")]
     /// Do everything here in a window
     Gui(crate::gui::GuiArgs),
+    #[cfg(all(windows, feature = "gui"))]
+    /// A command in a console of its own; the window starts it for those that ask
+    #[command(hide = true)]
+    Terminal {
+        #[arg(last = true, required = true)]
+        command: Vec<std::ffi::OsString>,
+    },
     /// Diagnose and optionally repair installed Minecraft files
     Verify(VerifyArgs),
     #[cfg(any(

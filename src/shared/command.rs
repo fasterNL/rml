@@ -34,20 +34,50 @@ impl std::fmt::Debug for Invocation {
     }
 }
 
-pub fn quoted(word: &str) -> String {
+fn is_plain(word: &str) -> bool {
     let plain = |c: char| c.is_alphanumeric() || "-_=./:,@+%~•".contains(c);
-    if !word.is_empty() && word.chars().all(plain) {
+    !word.is_empty() && word.chars().all(plain)
+}
+
+/// A word for a field of a form, which reads the same quotes on every system.
+pub fn quoted(word: &str) -> String {
+    if is_plain(word) {
         word.to_string()
     } else {
         format!("'{}'", word.replace('\'', r"'\''"))
     }
 }
 
+/// A word of a command that is shown, as it is typed in a shell.
+pub fn for_shell(word: &str) -> String {
+    if is_plain(word) {
+        word.to_string()
+    } else {
+        enclosed(word)
+    }
+}
+
+/// In the quotes of a shell: `cmd` knows only double ones.
+pub fn enclosed(word: &str) -> String {
+    if !cfg!(windows) {
+        return format!("'{}'", word.replace('\'', r"'\''"));
+    }
+    // Backslashes before a quote count twice
+    let parts = word.split('"').map(|part| {
+        let end = part.trim_end_matches('\\').len();
+        format!("{part}{}", &part[end..])
+    });
+    format!("\"{}\"", parts.collect::<Vec<_>>().join(r#"\""#))
+}
+
 impl Invocation {
     /// A command without secrets, written by the interface itself.
     pub fn new<S: Into<OsString>>(args: impl IntoIterator<Item = S>) -> Self {
         let args: Vec<OsString> = args.into_iter().map(Into::into).collect();
-        let words: Vec<String> = args.iter().map(|a| quoted(&a.to_string_lossy())).collect();
+        let words: Vec<String> = args
+            .iter()
+            .map(|a| for_shell(&a.to_string_lossy()))
+            .collect();
         let shown = format!("rml {}", words.join(" "));
         Self {
             shown: sanitize(&shown),
@@ -236,6 +266,30 @@ pub async fn run_as(
         Some(Ok(status)) => Err(status.to_string()),
         Some(Err(e)) => Err(error(e)),
     }
+}
+
+#[cfg(test)]
+#[test]
+fn a_shown_word_is_one_in_the_shell() {
+    let words = [
+        "1.21",
+        "",
+        "my pack",
+        r"C:\new packs\",
+        r#"-Da="b c""#,
+        r#"a\"b"#,
+    ];
+    let shown = words.map(for_shell).join(" ");
+    if cfg!(windows) {
+        let expected = r#"1.21 "" "my pack" "C:\new packs\\" "-Da=\"b c\"" "a\\\"b""#;
+        assert_eq!(shown, expected);
+    } else {
+        let expected = r#"1.21 '' 'my pack' 'C:\new packs\' '-Da="b c"' 'a\"b'"#;
+        assert_eq!(shown, expected);
+    }
+    // A form reads the same everywhere
+    let typed = words.map(quoted).join(" ");
+    assert_eq!(rmlib::core::run::split_args(&typed).unwrap(), words);
 }
 
 #[cfg(test)]

@@ -20,7 +20,7 @@ mod shell;
 mod skin3d;
 mod strings;
 mod tasks;
-mod terminal;
+pub mod terminal;
 #[cfg(test)]
 mod tests;
 mod theme;

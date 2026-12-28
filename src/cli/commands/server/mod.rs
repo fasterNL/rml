@@ -26,6 +26,8 @@ use rmlib::extra::server::{
     Server, ServerContent, ServerCore, ServerError, ServerIcon, ServerState, ServerStatus, Servers,
 };
 
+use super::run::quoted as word;
+
 #[allow(clippy::large_enum_variant)]
 #[derive(Subcommand)]
 pub enum ServerCommands {
@@ -300,16 +302,6 @@ fn fail(error: ServerError) -> ! {
         _ => crate::cli::fail(text),
     };
     crate::cli::fail(format!("{text}\n{hint}"))
-}
-
-/// A name as it is typed in a shell.
-fn word(name: &str) -> String {
-    let plain = |c: char| c.is_alphanumeric() || "-_.".contains(c);
-    if name.chars().all(plain) {
-        name.to_string()
-    } else {
-        format!("'{}'", name.replace('\'', r"'\''"))
-    }
 }
 
 /// `localhost:25565`, as it is typed in the game.

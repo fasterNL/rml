@@ -161,7 +161,7 @@ Close the game first. Instances made by rml 0.17 or older have no list of their 
 rml instance check-upgrades [--kind mods|resourcepacks|shaders] [--channel release|beta|alpha] [--downloads[=DIR]] [-j]
 ```
 
-Shows for every instance what an upgrade would change, and changes nothing. An instance that cannot be checked, such as one without a mod loader, shows its error. In `rml tui` it is in the `m` menu of the library.
+Shows for every instance what an upgrade would change, and changes nothing. An instance that cannot be checked, such as one without a mod loader, shows its error. The exit code is 1 if one could not be checked for another reason, such as a broken `rml.json` or no network. In `rml tui` it is in the `m` menu of the library.
 
 ## import and install: --check
 

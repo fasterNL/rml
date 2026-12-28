@@ -129,6 +129,15 @@ fn check_upgrades_shows_the_error_beside_the_name() {
     assert!(checked[0]["error"].is_string(), "{checked}");
     let listed = home.out(&["instance", "check-upgrades"], 0);
     assert!(listed.starts_with("plain: error: "), "{listed}");
+
+    // Unlike a missing loader, this is a failure
+    home.write("rml/instances/broken/rml.json", "{,}");
+    let checked = home.out(&["instance", "check-upgrades", "-j"], 1);
+    let checked: serde_json::Value = serde_json::from_str(&checked).unwrap();
+    assert_eq!(checked.as_array().unwrap().len(), 2, "{checked}");
+    let listed = home.out(&["instance", "check-upgrades"], 1);
+    assert!(listed.contains("broken: error: "), "{listed}");
+    assert!(listed.contains("plain: error: "), "{listed}");
 }
 
 #[test]

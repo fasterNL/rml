@@ -30,7 +30,7 @@ use crate::gui::widgets::dialog::Dialog;
 use crate::gui::widgets::feedback::{self, Kind};
 use crate::gui::widgets::input::{self, check, segments, select};
 use crate::gui::widgets::{Element, picture, slot};
-use crate::shared::command::{Invocation, run};
+use crate::shared::command::{Invocation, enclosed, run};
 use crate::shared::curseforge::{Site, class, key, sort};
 use crate::shared::images::Source;
 use crate::shared::text::{clean, sanitize};
@@ -358,9 +358,8 @@ impl Modrinth {
 
     fn command(&self) -> String {
         let mut text = format!("rml {}", self.site.search_command());
-        let quote = |s: &str| format!("'{}'", s.replace('\'', r"'\''"));
         if !self.query.trim().is_empty() {
-            text = format!("{text} {}", quote(self.query.trim()));
+            text = format!("{text} {}", enclosed(self.query.trim()));
         }
         if let Some(kind) = TYPES[self.kind()] {
             text = format!("{text} --type {}", kind.as_str());
@@ -375,7 +374,7 @@ impl Modrinth {
             ("--category", &self.categories),
         ] {
             for value in values {
-                text = format!("{text} {flag} {}", quote(value));
+                text = format!("{text} {flag} {}", enclosed(value));
             }
         }
         format!("{text} --limit {}", LIMITS[self.limit])

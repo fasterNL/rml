@@ -31,6 +31,8 @@ fn help_init_and_errors() {
         &["versions", "install", "--version-json", "missing"],
         1,
     );
+    let o = run(&root, &["versions", "install"], 1);
+    assert!(String::from_utf8_lossy(&o.stderr).contains("--version-json"));
     run(&root, &["versions", "fetch-list", "--page", "0"], 2);
     run(&root, &["run", "1", "--jvm-args", "'bad"], 1);
 }

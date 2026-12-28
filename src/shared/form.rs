@@ -12,6 +12,7 @@ use rmlib::extra::modrinth::compatible_loaders;
 use super::input::Input;
 use super::suggest::{Completer, Suggest};
 
+use super::command::for_shell;
 pub use super::command::{Invocation, quoted};
 
 pub const HIDDEN: &str = "••••";
@@ -782,7 +783,7 @@ impl Form {
                 }
                 let mut push = |word: String, show: String| {
                     args.push(word.into());
-                    shown.push(quoted(&show));
+                    shown.push(for_shell(&show));
                 };
                 let (name, joint) = match (&field.long, field.short) {
                     (Some(long), _) => (format!("--{long}"), "="),
@@ -863,7 +864,7 @@ impl Form {
             shown.push(if secret {
                 HIDDEN.into()
             } else {
-                quoted(&value)
+                for_shell(&value)
             });
             args.push(value.into());
         }

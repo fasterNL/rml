@@ -61,13 +61,14 @@ install vanilla version
 
 | Argument | Description |
 |---|---|
-| `[VERSION_ID]` | Game version ID to install (e.g., `1.20.4`). Conflicts with `--json`. |
+| `[VERSION_ID]` | Game version ID to install (e.g., `1.20.4`). Conflicts with `--version-json`. |
 
 ### Options
 
 | Option                       | Description                                                                    | Default |
 | ---------------------------- | ------------------------------------------------------------------------------ | ------- |
-| `-j, --json <PATH>`          | **Optional.** Path to a locally downloaded version JSON file. Conflicts with `[VERSION_ID]`. | — |
+| `-j, --version-json <PATH>`  | **Optional.** Path to a locally downloaded version JSON file. Conflicts with `[VERSION_ID]`. | — |
+| `--json`                     | Print machine-readable JSON output.                                            | —       |
 | `-d, --directory <PATH>`     | **Optional.** Path to the versions directory.                                      | —       |
 | `-l, --libs <LIBS_PATH>`     | **Optional.** Path to the libraries directory.                                 | —       |
 | `-a, --assets <ASSETS_PATH>` | **Optional.** Path to the assets directory.                                    | —       |
@@ -134,7 +135,7 @@ Perform a soft installation:
 
 Install using a locally downloaded version JSON file:
 
-    rml versions install --json ./1.20.4.json
+    rml versions install --version-json ./1.20.4.json
 
 Specify a custom versions directory:
 

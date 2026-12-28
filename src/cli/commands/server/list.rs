@@ -143,7 +143,8 @@ pub fn status(args: StatusArgs) {
                 settings,
             }) => serde_json::json!({"properties": properties, "settings": settings}),
             Ok(PendingRestart::Unknown) => "unknown".into(),
-            _ => serde_json::Value::Null,
+            Ok(_) => serde_json::Value::Null,
+            Err(e) => serde_json::json!({"error": e.to_string()}),
         };
         if let Some(ip) = public {
             json["public_address"] = SocketAddr::new(*ip, status.port).to_string().into();

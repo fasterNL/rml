@@ -83,11 +83,47 @@ pub fn open(invocation: &Invocation) -> Outcome<()> {
 #[cfg(windows)]
 pub fn open(invocation: &Invocation) -> Outcome<()> {
     use std::os::windows::process::CommandExt;
+    use std::process::Stdio;
     const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
-    let mut child = process::rml(invocation).map_err(error)?;
+    let args = ["terminal", "--"].map(Into::into);
+    let args = args.into_iter().chain(invocation.args.iter().cloned());
+    let mut child = process::rml(&Invocation::new(args)).map_err(error)?;
     child.env_remove(crate::cli::commands::versions::install::TUI_PROGRESS);
     let command = child.as_std_mut().creation_flags(CREATE_NEW_CONSOLE);
+    command.stdin(Stdio::null());
+    command.stdout(Stdio::null()).stderr(Stdio::null());
     command.spawn().map(drop).map_err(error)
+}
+
+/// `rml terminal`, run in the new console. The command is given that console: by
+/// itself it would have the input and output of the window. Returns its code.
+#[cfg(windows)]
+pub fn run(args: &[std::ffi::OsString]) -> std::io::Result<i32> {
+    use tokio::signal::windows::{ctrl_break, ctrl_c};
+    // Ctrl+C ends the command and not us, or the console would close
+    let _heard = (ctrl_c()?, ctrl_break()?);
+    let console = |name| std::fs::File::options().read(true).write(true).open(name);
+    let mut command = std::process::Command::new(std::env::current_exe()?);
+    keep_open(command.args(args), console("CONIN$")?, console("CONOUT$")?)
+}
+
+/// Runs the command and waits until what it said was read.
+#[cfg(windows)]
+fn keep_open(
+    command: &mut std::process::Command,
+    input: std::fs::File,
+    mut output: std::fs::File,
+) -> std::io::Result<i32> {
+    use std::io::{BufRead, Write};
+    command.stdin(input.try_clone()?);
+    command
+        .stdout(output.try_clone()?)
+        .stderr(output.try_clone()?);
+    let status = command.status()?;
+    write!(output, "\nPress Enter to close ")?;
+    // As bytes: what is typed there need not be UTF-8
+    std::io::BufReader::new(input).read_until(b'\n', &mut Vec::new())?;
+    Ok(status.code().unwrap_or(1))
 }
 
 #[cfg(not(any(windows, all(unix, not(target_os = "macos")))))]
@@ -111,5 +147,39 @@ mod tests {
         let out = run.output().unwrap().stdout;
         let out = String::from_utf8(out).unwrap();
         assert!(out.starts_with("a b|$(id)|'|"), "{out}");
+    }
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_console_waits_for_enter_and_keeps_the_code() {
+        let root = tempfile::tempdir().unwrap();
+        let file = |name: &str, text: &str| {
+            let path = root.path().join(name);
+            std::fs::write(&path, text).unwrap();
+            let mut options = std::fs::File::options();
+            options.read(true).write(true).open(path).unwrap()
+        };
+        let mut command = std::process::Command::new("cmd");
+        command.args(["/c", "echo asked& exit 3"]);
+        let (input, output) = (file("input", "\r\n"), file("output", ""));
+        assert_eq!(keep_open(&mut command, input, output).unwrap(), 3);
+        let said = std::fs::read_to_string(root.path().join("output")).unwrap();
+        assert_eq!(said, "asked\r\n\nPress Enter to close ");
+    }
+
+    #[test]
+    fn the_command_reaches_the_console_whole() {
+        use crate::cli::{Cli, commands::Commands};
+        let words = ["server", "adopt", "--ram=2G", "--", "-my server"];
+        let args = ["rml", "terminal", "--"].into_iter().chain(words);
+        let cli = <Cli as clap::Parser>::parse_from(args);
+        let Some(Commands::Terminal { command }) = cli.command else {
+            panic!("another command");
+        };
+        assert_eq!(command, words);
     }
 }

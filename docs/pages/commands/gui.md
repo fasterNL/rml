@@ -5,7 +5,7 @@ rml gui [PAGE]
 rml gui library
 ```
 
-`rml` in a window: instances, modpacks, Modrinth and CurseForge, versions, servers, accounts, skins and logs. Commands that ask questions open in a terminal window: that of the variable `TERMINAL`, or one that is installed.
+`rml` in a window: instances, modpacks, Modrinth and CurseForge, versions, servers, accounts, skins and logs. Commands that ask questions open in a terminal window: that of the variable `TERMINAL`, or one that is installed; on Windows, a console window.
 
 A double click on the file of `rml` in the file manager opens the window too. In a terminal, `rml` without arguments still prints the help.
 

@@ -1,7 +1,7 @@
 //! `rml instance check-upgrades`: what every instance could be upgraded to.
 
 use clap::{Args, ValueEnum};
-use rmlib::extra::instances::{UpgradeKind, UpgradeOptions};
+use rmlib::extra::instances::{UpgradeError, UpgradeKind, UpgradeOptions};
 use serde_json::json;
 
 use crate::cli::commands::modrinth::ReleaseType;
@@ -62,6 +62,13 @@ pub async fn handle(args: CheckUpgradesArgs) {
         .plan_upgrades(&options, AT_ONCE)
         .await
         .unwrap_or_else(|e| crate::cli::fail(e));
+    // Without a loader there is nothing to upgrade, which is no failure
+    let failed = plans.iter().any(|(_, plan)| match plan {
+        Err(
+            UpgradeError::NoLoader(_) | UpgradeError::NoVersion(_) | UpgradeError::Unsupported(_),
+        ) => false,
+        plan => plan.is_err(),
+    });
     if args.json {
         let all: Vec<_> = plans
             .iter()
@@ -71,6 +78,9 @@ pub async fn handle(args: CheckUpgradesArgs) {
             })
             .collect();
         println!("{}", serde_json::Value::from(all));
+        if failed {
+            std::process::exit(1);
+        }
         return;
     }
     if plans.is_empty() {
@@ -88,5 +98,8 @@ pub async fn handle(args: CheckUpgradesArgs) {
             }
             Err(e) => println!("{name}: error: {}", sanitize(&e.to_string())),
         }
+    }
+    if failed {
+        std::process::exit(1);
     }
 }
