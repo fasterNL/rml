@@ -6,7 +6,8 @@ use iced::keyboard::{Key, Modifiers, key::Named};
 use iced::{Size, Subscription, Task, keyboard, mouse, window};
 use rmlib::extra::instances::Instances;
 use rmlib::extra::profiles::{
-    DefaultAccount, ProfileKind, default_account, list_profiles, set_default_account,
+    DefaultAccount, ProfileError, ProfileKind, default_account, list_profiles,
+    refresh_all_profiles_at, set_default_account,
 };
 
 use super::dropped::{self, At, Sorted};
@@ -72,6 +73,8 @@ pub struct App {
     /// The system wants a dark window.
     system_dark: bool,
     pub toasts: Vec<Shown>,
+    /// Accounts that were already said to need a new sign-in.
+    told: Vec<(ProfileKind, String)>,
     last_toast: u64,
     pub confirm: Option<Confirm<Answer>>,
     /// What is typed to confirm.
@@ -141,6 +144,10 @@ pub enum Message {
     Tray(bool),
     /// Look which servers run.
     LookHosted,
+    /// Renew the saved accounts that are about to expire.
+    RenewAccounts,
+    /// The accounts that need a new sign-in.
+    Renewed(Vec<(ProfileKind, String)>),
     Hosted(Vec<OwnServer>),
     AccountMenu(bool),
     Accounts(Vec<(String, ProfileKind)>, Option<DefaultAccount>),
@@ -169,6 +176,9 @@ pub enum Message {
 
 /// How often is looked which servers run.
 const HOSTED: Duration = Duration::from_secs(3);
+
+/// How often the saved accounts are renewed.
+const RENEW: Duration = Duration::from_secs(60 * 60);
 
 /// Steps kept for Back.
 const HISTORY: usize = 50;
@@ -208,6 +218,7 @@ impl App {
             focused: true,
             system_dark: true,
             toasts: Vec::new(),
+            told: Vec::new(),
             last_toast: 0,
             confirm: None,
             typed: String::new(),
@@ -242,9 +253,10 @@ impl App {
         let accounts = app.load_accounts();
         let hosted = app.look_hosted();
         let release = app.look_release();
+        let renew = app.renew_accounts();
         (
             app,
-            Task::batch([page, system, picture, accounts, hosted, release]),
+            Task::batch([page, system, picture, accounts, hosted, release, renew]),
         )
     }
 
@@ -300,6 +312,11 @@ impl App {
         } else {
             Subscription::none()
         };
+        let renew = if self.renews() {
+            iced::time::every(RENEW).map(|_| Message::RenewAccounts)
+        } else {
+            Subscription::none()
+        };
         // Nothing moves when it is off, unwanted or not looked at
         let prefs = &self.env.prefs;
         let moves = prefs.effect != Backdrop::Off && !prefs.reduced_motion && self.focused;
@@ -311,6 +328,7 @@ impl App {
         Subscription::batch([
             frames,
             hosted,
+            renew,
             tick,
             follow,
             poll,
@@ -358,6 +376,16 @@ impl App {
                 }
             }
             Message::LookHosted => return self.look_hosted(),
+            Message::RenewAccounts => return self.renew_accounts(),
+            Message::Renewed(lost) => {
+                for account in lost {
+                    if !self.told.contains(&account) {
+                        let text = strings::accounts::sign_in_again(&sanitize(&account.1));
+                        self.toast(Toast::new(Kind::Warning, text));
+                        self.told.push(account);
+                    }
+                }
+            }
             Message::Hosted(servers) => {
                 self.looking = false;
                 self.hosted = servers;
@@ -669,6 +697,26 @@ impl App {
         if self.preview.take().is_some() {
             self.restyle();
         }
+    }
+
+    /// Not in tests, and not without the network.
+    fn renews(&self) -> bool {
+        self.env.fixed.is_none() && !self.env.offline
+    }
+
+    /// Renews in the background; only a lost sign-in is told.
+    fn renew_accounts(&self) -> Task<Message> {
+        if !self.renews() {
+            return Task::none();
+        }
+        let dir = self.env.auth();
+        Task::future(async move {
+            let done = refresh_all_profiles_at(dir.as_deref()).await;
+            let lost = done.into_iter().filter_map(|(kind, name, result)| {
+                matches!(result, Err(ProfileError::SignInAgain(_))).then_some((kind, name))
+            });
+            Message::Renewed(lost.collect())
+        })
     }
 
     fn toast(&mut self, toast: Toast) {

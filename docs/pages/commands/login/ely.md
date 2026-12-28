@@ -17,6 +17,8 @@ authenticate with an Ely.by account and optionally install the Ely.by Authlib pa
 | `--no-wait`             | Prints the authentication data without waiting for a key press.                                   | —       |
 | `--patch`               | Installs the Ely.by Authlib patch.                                                                | —       |
 | `--browser`             | Sign in through Ely.by's browser device-code flow using rml's registered OAuth client. | — |
+| `--no-site`             | With `--browser`, does not connect the Ely.by site after saving.                                  | —       |
+| `--renew <NAME>`        | Renews one saved profile if it is about to expire, and prints no tokens. Supports `--json` and `--auth-path`. | — |
 | `--libs <LIBS_PATH>`    | **Optional.** Path to the libraries directory. Requires `--patch`.                               | —       |
 | `-j, --json`            | Outputs authentication information in JSON format. Conflicts with `--ask`.                       | —       |
 | `--save`                | After successful authentication, store the account as a profile under `<auth-path>/profiles/ely/<username>.json`. | —       |
@@ -133,3 +135,13 @@ rml login ely --browser --save
 ```
 
 `rml` first prints the verification URL and one-time code. In an interactive terminal, press Enter when you are ready; then it opens the page in your default browser. You can copy the code before pressing Enter. In a non-interactive terminal, it attempts to open the page immediately. Complete the sign-in there; `rml` waits for approval and then saves the profile. If the browser cannot be opened automatically, open the printed URL manually.
+
+With `--save`, `rml` then connects the same account on the Ely.by site, which manages the skins: it reads your browser session and, if there is none, opens the sign-in page once more (up to 60 seconds). This happens only in an interactive terminal. If it fails, a warning names `rml ely session import` and the exit code stays 0. `--no-site` turns it off.
+
+### Renewing a profile
+
+```sh
+rml login ely --renew Musek
+```
+
+Saved profiles are also renewed before a launch when they are about to expire.

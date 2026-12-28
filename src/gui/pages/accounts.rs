@@ -45,7 +45,7 @@ const FIRST: &str = "account-first";
 pub struct Entry {
     pub row: AccountRow,
     pub used_by: Vec<String>,
-    /// A Microsoft profile that can renew its session.
+    /// A saved profile that can renew its session.
     pub renews: bool,
 }
 
@@ -79,11 +79,14 @@ fn load(dir: Option<&Path>, instances: Outcome<Instances>) -> Outcome<Loaded> {
                 }
         });
         let used_by = used_by.map(|(name, _)| name.clone()).collect();
-        let renews = row.provider == "ms"
-            && profiles::load_profile_at(dir, ProfileKind::Ms, &row.name)
+        let renews = row.provider != "offline"
+            && profiles::load_profile_at(dir, kind(row.provider), &row.name)
                 .ok()
                 .flatten()
-                .is_some_and(|p| p.refresh_token.is_some());
+                .is_some_and(|p| {
+                    // Ely.by can renew with the client token too
+                    p.refresh_token.is_some() || (row.provider == "ely" && p.client_token.is_some())
+                });
         Arc::new(Entry {
             row,
             used_by,
@@ -130,24 +133,16 @@ async fn save_microsoft(dir: Option<PathBuf>, tokens: auth::MsTokens) -> Outcome
     Ok(words::signed_in(&sanitize(&name)))
 }
 
+/// Saves the profile of an Ely.by account and gives its name.
 async fn save_ely(dir: Option<PathBuf>, result: ely::AuthResult) -> Outcome<String> {
-    let name = result.profile_name.clone();
-    let profile = Profile {
-        username: result.profile_name,
-        uuid: Some(result.profile_id),
-        access_token: result.access_token,
-        client_token: Some(result.client_token),
-        xuid: None,
-        has_license: None,
-        refresh_token: None,
-        expires_at: None,
-    };
+    let profile = Profile::from_ely(result);
+    let name = profile.username.clone();
     let save = move || profiles::save_profile_at(dir.as_deref(), ProfileKind::Ely, &profile);
     let saved = tokio::task::spawn_blocking(save).await;
     saved
         .map_err(|_| strings::internal_error().to_string())?
         .map_err(|e| safe(e, &[]))?;
-    Ok(words::signed_in(&sanitize(&name)))
+    Ok(name)
 }
 
 /// A code to enter at an address.
@@ -168,6 +163,8 @@ enum Window {
     /// A code of Microsoft or of Ely.by, once it is there.
     Code {
         title: &'static str,
+        /// What happens after the code.
+        hint: Option<&'static str>,
         code: Option<Code>,
     },
     Ely {
@@ -224,6 +221,9 @@ pub enum Message {
     NeedsFactor(u64),
     /// A sign-in ended; the text is for a toast.
     Signed(u64, Outcome<String>),
+    /// The browser sign-in of Ely.by ended with the name of the account.
+    ElySigned(u64, Outcome<String>),
+    SiteConnected(Outcome<()>),
     CopyText(Secret),
     Browse(String),
     Offline,
@@ -301,6 +301,7 @@ impl Accounts {
     fn microsoft(&mut self) -> Effect<Message> {
         self.show_window(Window::Code {
             title: words::sign_ms(),
+            hint: None,
             code: None,
         });
         let opened = self.opened;
@@ -333,7 +334,11 @@ impl Accounts {
                     let code = factor.as_ref().map(|c| c.0.trim());
                     let typed = [password.0.as_str(), code.unwrap_or_default()];
                     match ely::login_with_totp(login, password.0.clone(), code).await {
-                        Ok(result) => Message::Signed(opened, save_ely(dir, result).await),
+                        Ok(result) => {
+                            let done = save_ely(dir, result).await;
+                            let done = done.map(|name| words::signed_in(&sanitize(&name)));
+                            Message::Signed(opened, done)
+                        }
                         Err(e) => {
                             let two = matches!(
                                 e.downcast_ref::<ely::ElyAuthError>(),
@@ -520,6 +525,7 @@ impl Page for Accounts {
             | Message::ElyCode(opened, _)
             | Message::NeedsFactor(opened)
             | Message::Signed(opened, _)
+            | Message::ElySigned(opened, _)
                 if opened != self.opened => {}
             Message::MicrosoftCode(opened, Ok(device)) => {
                 let shown = Code {
@@ -552,6 +558,7 @@ impl Page for Accounts {
             Message::ElyBrowser => {
                 self.show_window(Window::Code {
                     title: words::ely_browser(),
+                    hint: Some(words::site_hint()),
                     code: None,
                 });
                 let (opened, dir) = (self.opened, env.auth());
@@ -571,7 +578,7 @@ impl Page for Accounts {
                         Ok(result) => save_ely(dir, result).await,
                         Err(e) => Err(e),
                     };
-                    let _ = out.send(Message::Signed(opened, done)).await;
+                    let _ = out.send(Message::ElySigned(opened, done)).await;
                 });
                 return self.sign_in(Task::stream(stream));
             }
@@ -606,6 +613,33 @@ impl Page for Accounts {
                 if let Some(Window::Ely { factor, .. }) = &mut self.window {
                     *factor = Some(Secret::default());
                 }
+            }
+            Message::ElySigned(opened, Ok(name)) => {
+                let text = words::signed_in(&sanitize(&name));
+                let signed = self.update(Message::Signed(opened, Ok(text)), env);
+                // Nothing of the user or the network in tests
+                if env.sandbox().is_some() {
+                    return signed;
+                }
+                let dir = env.auth();
+                return signed.and(Do::Run(Task::future(async move {
+                    let open = |url: &str| {
+                        let mut command = crate::cli::opener::command(url);
+                        // The toast of a failure says what to do then
+                        let _ = command.stdout(std::process::Stdio::null()).spawn();
+                    };
+                    let done = ely::skins::connect_site_at(dir.as_deref(), &name, open).await;
+                    Message::SiteConnected(done.map(|_| ()).map_err(error))
+                })));
+            }
+            Message::ElySigned(opened, Err(e)) => {
+                return self.update(Message::Signed(opened, Err(e)), env);
+            }
+            Message::SiteConnected(Ok(())) => {
+                return self.update(Message::Done(Ok(words::site_connected().into())), env);
+            }
+            Message::SiteConnected(Err(_)) => {
+                return Effect::toast(Kind::Info, words::site_not_connected());
             }
             Message::Signed(_, Ok(text)) => {
                 self.close();
@@ -765,6 +799,7 @@ impl Page for Accounts {
             }
             Message::Renew(entry) => {
                 let (dir, name) = (env.auth(), entry.row.name.clone());
+                let kind = kind(entry.row.provider);
                 let title = words::renewed(&sanitize(&name));
                 let job = Job::online(
                     title.clone(),
@@ -772,7 +807,7 @@ impl Page for Accounts {
                     move |progress| async move {
                         // A new token must be saved once the old one is spent
                         progress.whole(true);
-                        let done = profiles::refresh_ms_profile_at(dir.as_deref(), &name).await;
+                        let done = profiles::refresh_profile_at(dir.as_deref(), kind, &name).await;
                         done.map_err(|e| safe(e, &[]))?;
                         Ok(title)
                     },
@@ -940,7 +975,7 @@ impl Page for Accounts {
                 .into()
         };
         let (title, body): (&str, Element<'a, Message>) = match window {
-            Window::Code { title, code } => {
+            Window::Code { title, hint, code } => {
                 let body: Element<'a, Message> = match code {
                     None => ui.muted(words::asking()).into(),
                     Some(code) => {
@@ -967,7 +1002,8 @@ impl Page for Accounts {
                         .into()
                     }
                 };
-                (title, column![body, wrong].spacing(10).into())
+                let hint = hint.map(|text| ui.small(text).color(ui.c.text_quiet));
+                (title, column![body, hint, wrong].spacing(10).into())
             }
             Window::Ely {
                 login,
@@ -1131,10 +1167,10 @@ impl Accounts {
                 None => words::not_checked(),
             };
             facts.push((words::license(), license));
-            let session = match (account.provider, entry.renews) {
-                ("ms", true) => words::session_renews(),
-                ("ms", false) => words::session_ends(),
-                _ => words::session_kept(),
+            let session = if entry.renews {
+                words::session_renews()
+            } else {
+                words::session_ends()
             };
             facts.push((words::session(), session));
         }
@@ -1171,7 +1207,7 @@ impl Accounts {
                 .on_press(Message::Default(Arc::clone(entry)))
         };
         actions.push(default.into());
-        if account.provider == "ms" {
+        if account.provider != "offline" {
             let renew = entry.renews.then(|| Message::Renew(Arc::clone(entry)));
             actions.push(
                 text_button(ui, words::renew())
@@ -1404,6 +1440,36 @@ mod tests {
         let data = load(auth, Ok(instances)).unwrap();
         assert_eq!(data.entries.len(), 1);
         assert_eq!(data.sites, SiteAccounts::default());
+    }
+
+    #[test]
+    fn ely_renews_with_either_token() {
+        crate::shared::accounts::hide_password_store();
+        let dir = tempfile::tempdir().unwrap();
+        let auth = Some(dir.path());
+        for (name, client, refresh) in [
+            ("Client", Some("c"), None),
+            ("Refresh", None, Some("r")),
+            ("Neither", None, None),
+        ] {
+            let profile = Profile {
+                username: name.into(),
+                uuid: None,
+                access_token: "t".into(),
+                client_token: client.map(Into::into),
+                xuid: None,
+                has_license: None,
+                refresh_token: refresh.map(Into::into),
+                expires_at: None,
+            };
+            profiles::save_profile_at(auth, ProfileKind::Ely, &profile).unwrap();
+        }
+        let instances = Instances::at(dir.path().join("instances"));
+        let data = load(auth, Ok(instances)).unwrap();
+        for entry in &data.entries {
+            assert_eq!(entry.renews, entry.row.name != "Neither");
+        }
+        assert_eq!(data.entries.len(), 3);
     }
 
     #[test]

@@ -4,8 +4,17 @@ use std::io::{self, IsTerminal, Write};
 use std::path::PathBuf;
 
 use musutils::types::Status;
+#[cfg(feature = "profiles")]
+use rmlib::extra::profiles::{Profile, ProfileKind, save_profile_at};
 
 use crate::cli::text::sanitize;
+
+/// `--renew` is there only with profiles.
+const RENEW: &str = if cfg!(feature = "profiles") {
+    "renew"
+} else {
+    "browser"
+};
 
 #[derive(Args, Debug)]
 pub struct ElyArgs {
@@ -15,19 +24,39 @@ pub struct ElyArgs {
     #[arg(
         short = 'l',
         long = "login",
-        required_unless_present_any = ["ask", "patch", "browser"], help = "Ely.by username or email address")]
+        required_unless_present_any = ["ask", "patch", "browser", RENEW], help = "Ely.by username or email address")]
     pub login: Option<String>,
 
     #[arg(
         short = 'p',
         long = "passwd",
-        required_unless_present_any = ["ask", "patch", "passwd_stdin", "browser"], help = "Ely.by account password")]
+        required_unless_present_any = ["ask", "patch", "passwd_stdin", "browser", RENEW], help = "Ely.by account password")]
     pub passwd: Option<String>,
 
     #[arg(long, conflicts_with_all=["ask","passwd"],requires="login",help="Read one password line from stdin")]
     pub passwd_stdin: bool,
     #[arg(long, conflicts_with_all = ["ask", "login", "passwd", "passwd_stdin", "patch"], help = "Sign in through Ely.by in a web browser")]
     pub browser: bool,
+
+    #[cfg(feature = "profiles")]
+    #[arg(
+        long,
+        requires = "browser",
+        // clap drops `requires` when `browser` conflicts with what is given
+        conflicts_with_all = ["ask", "login", "passwd", "passwd_stdin", "patch"],
+        help = "With --browser --save, do not connect the account on the Ely.by site"
+    )]
+    pub no_site: bool,
+
+    #[cfg(feature = "profiles")]
+    #[arg(
+        long,
+        value_name = "NAME",
+        conflicts_with_all = ["ask", "login", "passwd", "passwd_stdin", "browser", "patch", "save", "no_wait"],
+        help = "Renew only this saved profile, if it is about to expire; prints no tokens",
+        add = clap_complete::engine::ArgValueCompleter::new(crate::cli::completion::profile_names)
+    )]
+    pub renew: Option<String>,
 
     #[arg(long, help = "Print sensitive data without prompting")]
     pub no_wait: bool,
@@ -71,6 +100,11 @@ fn prompt_passwd() -> io::Result<String> {
 }
 
 pub async fn handler(mut args: ElyArgs) {
+    #[cfg(feature = "profiles")]
+    if let Some(name) = &args.renew {
+        let dir = args.auth_path.as_deref();
+        return super::renew::renew(ProfileKind::Ely, name, dir, args.json).await;
+    }
     if args.passwd_stdin {
         let mut password = String::new();
         if io::stdin()
@@ -181,17 +215,14 @@ pub async fn handler(mut args: ElyArgs) {
 
     #[cfg(feature = "profiles")]
     if args.save {
-        use rmlib::extra::profiles::{Profile, ProfileKind, save_profile_at};
-        let profile = Profile {
-            username: res.profile_name.clone(),
-            uuid: Some(res.profile_id.clone()),
+        let profile = Profile::from_ely(rmlib::extra::ely::AuthResult {
             access_token: res.access_token.clone(),
-            client_token: Some(res.client_token.clone()),
-            xuid: None,
-            has_license: None,
-            refresh_token: None,
-            expires_at: None,
-        };
+            client_token: res.client_token.clone(),
+            profile_id: res.profile_id.clone(),
+            profile_name: res.profile_name.clone(),
+            refresh_token: res.refresh_token.clone(),
+            expires_in: res.expires_in,
+        });
         match save_profile_at(args.auth_path.as_deref(), ProfileKind::Ely, &profile) {
             Ok(path) => {
                 eprintln!(
@@ -203,7 +234,18 @@ pub async fn handler(mut args: ElyArgs) {
             }
             Err(e) => crate::cli::fail(format_args!("failed to save profile: {}", e)),
         }
+        // Only where a person can sign in to the site
+        if args.browser && !args.no_site && io::stdin().is_terminal() && io::stderr().is_terminal()
+        {
+            connect_site(args.auth_path.as_deref(), &profile.username).await;
+        }
     }
+
+    // The refresh token is for the saved profile only, never for output
+    let res = rmlib::extra::ely::AuthResult {
+        refresh_token: None,
+        ..res
+    };
 
     if args.json {
         match serde_json::to_string_pretty(&res) {
@@ -249,6 +291,36 @@ pub async fn handler(mut args: ElyArgs) {
     println!("{line}");
 }
 
+/// Saves the login of the site for this account. A failure is only a warning.
+#[cfg(feature = "profiles")]
+async fn connect_site(dir: Option<&std::path::Path>, name: &str) {
+    eprintln!(
+        "{}: connecting the Ely.by site; the browser opens once more (up to 60 seconds)",
+        Status::Task.for_stderr()
+    );
+    let open = |url: &str| {
+        if !open_browser(url) {
+            eprintln!(
+                "{}: open {} in your browser",
+                Status::Warn.for_stderr(),
+                sanitize(url)
+            );
+        }
+    };
+    match rmlib::extra::ely::skins::connect_site_at(dir, name, open).await {
+        Ok(_) => eprintln!("{}: Ely.by site connected", Status::Ok.for_stderr()),
+        Err(e) => eprintln!(
+            "{}: the Ely.by site was not connected: {}; try `rml ely session import`",
+            Status::Warn.for_stderr(),
+            sanitize(&e.to_string())
+        ),
+    }
+}
+
 fn open_browser(url: &str) -> bool {
-    crate::cli::opener::command(url).spawn().is_ok()
+    // What the opener prints must not mix into JSON on stdout
+    crate::cli::opener::command(url)
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .is_ok()
 }

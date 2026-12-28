@@ -340,13 +340,17 @@ impl App {
                 Vec::new()
             }
             KeyCode::Char('r') => {
-                if row.provider != "ms" {
-                    self.info("only a Microsoft session is renewed here");
+                if row.provider == "offline" {
+                    self.info("an offline name has no session to renew");
                     return Vec::new();
                 }
                 if self.offline {
                     self.error("offline mode is on (--offline or Settings)");
                     return Vec::new();
+                }
+                if row.provider == "ely" {
+                    let renew = format!("--renew={}", row.name);
+                    return self.exec(Invocation::new(["login", "ely", &renew]));
                 }
                 let profile = format!("--profile={}", row.name);
                 self.exec(Invocation::new(["login", "ms", "refresh", &profile]))

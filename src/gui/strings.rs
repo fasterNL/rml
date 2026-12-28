@@ -1902,7 +1902,6 @@ pub mod accounts {
         session,
         session_renews,
         session_ends,
-        session_kept,
         name_only,
         used_by,
         no_instance,
@@ -1962,6 +1961,9 @@ pub mod accounts {
         browser_button,
         forget_title,
         site_saved,
+        site_hint,
+        site_connected,
+        site_not_connected,
         site_forgotten,
         advanced,
         machine,
@@ -2025,6 +2027,9 @@ pub mod accounts {
     }
     pub fn signed_in(name: &str) -> String {
         lang::fill("accounts.signed_in", &[("name", &name)])
+    }
+    pub fn sign_in_again(name: &str) -> String {
+        lang::fill("accounts.sign_in_again", &[("name", &name)])
     }
     pub fn renewed(name: &str) -> String {
         lang::fill("accounts.renewed", &[("name", &name)])
