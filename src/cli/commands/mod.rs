@@ -3,10 +3,10 @@ pub mod clean;
 pub mod config;
 #[cfg(feature = "instances")]
 pub mod crash;
-#[cfg(feature = "discord")]
-pub mod discord;
 #[cfg(feature = "curseforge")]
 pub mod curseforge;
+#[cfg(feature = "discord")]
+pub mod discord;
 #[cfg(feature = "ely")]
 pub mod ely;
 pub mod init;

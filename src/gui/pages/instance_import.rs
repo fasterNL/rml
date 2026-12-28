@@ -29,9 +29,9 @@ use crate::gui::widgets::feedback::{self, Kind, Toast};
 use crate::gui::widgets::forms;
 use crate::gui::widgets::input;
 use crate::gui::widgets::{Element, picture, rule, slot};
+use crate::shared::curseforge::{Site, key};
 #[cfg(feature = "discord")]
 use crate::shared::discord::Game;
-use crate::shared::curseforge::{Site, key};
 use crate::shared::text::{clean, sanitize};
 use crate::shared::{Outcome, error, file_name};
 

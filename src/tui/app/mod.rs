@@ -29,9 +29,9 @@ use super::form::{Context, Invocation, Spec};
 
 pub use accounts::{AccountTab, Accounts};
 pub use commands::Console;
+pub use curseforge::{PlanRequest, Planned, Site};
 #[cfg(feature = "discord")]
 pub use discord::*;
-pub use curseforge::{PlanRequest, Planned, Site};
 #[cfg(feature = "server")]
 pub use hosting::*;
 pub use list::{List, Row};

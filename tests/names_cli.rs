@@ -56,6 +56,8 @@ impl Home {
             .env("APPDATA", root.join("config"))
             .env("LOCALAPPDATA", root.join("config"))
             .env("RML_MODRINTH_API", &self.api)
+            // Not the password store of whoever runs the tests
+            .env("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent")
             .args(args)
             .stdin(Stdio::null())
             .output()
@@ -570,12 +572,18 @@ fn versions_runtimes_and_accounts() {
     home.write("game.json", game.to_string());
     home.write(&format!("{RTL}game/a.txt"), "");
     let save = ["run", "--instance-file", "game.json", "--instance-output"];
+    // Listing encrypts an open profile where the system can
+    let accounts = if cfg!(windows) {
+        "Me\nYou\n"
+    } else {
+        "Me\tnot encrypted\nYou\tnot encrypted\n"
+    };
     home.check(&[
         (&["verify", "test"], 1, "b.jar\n"),
         (&["java", "list"], 0, "\nown "),
         (&["java", "list"], 0, " 21.0 "),
         (&["doctor"], 0, "Java 21.0 in the runtime directory (own)"),
-        (&["profiles", "list"], 0, "Me\nYou\n"),
+        (&["profiles", "list"], 0, accounts),
         (&["profiles", "show", "Me"], 0, "username: Me\n"),
         (&run, 1, "none"),
         (&save, 0, "instance saved to game"),
