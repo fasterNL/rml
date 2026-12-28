@@ -43,6 +43,7 @@ struct LaunchValues {
     fabric: Option<String>,
     quilt: Option<String>,
     neoforge: Option<String>,
+    forge: Option<String>,
     version_json: Option<String>,
     client_jar: Option<String>,
 }
@@ -131,6 +132,11 @@ fn resolve_plain(args: &RunArgs) -> Option<LaunchValues> {
     #[cfg(not(feature = "neoforge"))]
     let neoforge: Option<String> = None;
 
+    #[cfg(feature = "forge")]
+    let forge = args.forge.clone();
+    #[cfg(not(feature = "forge"))]
+    let forge: Option<String> = None;
+
     let versions = args.versions.clone().unwrap_or_else(|| {
         PathBuf::from(config::get_versions_path().unwrap_or_else(|e| crate::cli::fail(e)))
     });
@@ -173,6 +179,7 @@ fn resolve_plain(args: &RunArgs) -> Option<LaunchValues> {
         fabric,
         quilt,
         neoforge,
+        forge,
         version_json,
         client_jar,
     })
@@ -355,6 +362,11 @@ async fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
     #[cfg(not(feature = "neoforge"))]
     let neoforge: Option<String> = None;
 
+    #[cfg(feature = "forge")]
+    let forge = cfg.forge.clone();
+    #[cfg(not(feature = "forge"))]
+    let forge: Option<String> = None;
+
     let versions = cfg.versions.clone().unwrap_or_else(|| {
         PathBuf::from(config::get_versions_path().unwrap_or_else(|e| crate::cli::fail(e)))
     });
@@ -391,6 +403,7 @@ async fn resolve_with_instance(args: &RunArgs) -> Option<LaunchValues> {
         fabric,
         quilt,
         neoforge,
+        forge,
         version_json,
         client_jar,
     })
@@ -437,6 +450,7 @@ async fn do_launch(
         fabric_version: v.fabric,
         quilt_version: v.quilt,
         neoforge_version: v.neoforge,
+        forge_version: v.forge,
         ram_count: v.ram,
         username: v.username,
         profile_name: v.profile_name,

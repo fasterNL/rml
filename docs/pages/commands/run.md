@@ -26,7 +26,7 @@ Run Minecraft client, or start an [instance](instance.md).
 | `--auth-path <DIR>` | Directory holding saved profiles. | Config (`auth_path`) |
 | `--instance <DIR>` | Load launch settings from `<DIR>/rml.json`; `DIR` also becomes `game_path` when unset. | — |
 | `--instance-file <PATH>` | Load launch settings from an explicit JSON file. | — |
-| `--jar <PATH>` | Client JAR to start instead of the installed one, see [files given directly](#jar-and-version-json-as-files). Not with NeoForge. | — |
+| `--jar <PATH>` | Client JAR to start instead of the installed one, see [files given directly](#jar-and-version-json-as-files). Not with NeoForge, nor with Forge for 1.13 and newer. | — |
 | `--version-json <PATH>`, `--json` | Version JSON to use instead of the installed one. | — |
 | `--instance-name <NAME>` | Start this [instance](#starting-an-instance), installing what it is missing. | — |
 | `--instances <DIR>` | Directory holding the instances, for this process. | `instances_path` (config) |
@@ -48,9 +48,10 @@ Run Minecraft client, or start an [instance](instance.md).
 | `-g, --game-path <GAME_PATH>` | **Optional.** Path to the game directory (working directory for launch). Created if it does not exist. | `~/.minecraft` |
 | `-s, --spawn-path <SPAWN_PATH>` | **Optional.** Path to the directory from which the game is launched. | `GAME_PATH` |
 | `--java <RUNTIME_OR_PATH>` | **Optional.** Runtime name from `rml java list`, executable path, or command on `PATH`. | Installed Java, else a fitting Java on the system, else `java` from `PATH` |
-| `--fabric <FABRIC_VERSION>` | **Optional.** Specify Fabric Loader version to run. Conflicts with `--quilt` and `--neoforge`. | — |
-| `--quilt <QUILT_VERSION>` | **Optional.** Specify Quilt Loader version to run. Conflicts with `--fabric` and `--neoforge`. | — |
-| `--neoforge <NEOFORGE_VERSION>` | **Optional.** Specify NeoForge version to run. Conflicts with `--fabric` and `--quilt`. | — |
+| `--fabric <FABRIC_VERSION>` | **Optional.** Specify Fabric Loader version to run. Conflicts with `--quilt`, `--neoforge` and `--forge`. | — |
+| `--quilt <QUILT_VERSION>` | **Optional.** Specify Quilt Loader version to run. Conflicts with `--fabric`, `--neoforge` and `--forge`. | — |
+| `--neoforge <NEOFORGE_VERSION>` | **Optional.** Specify NeoForge version to run. Conflicts with `--fabric`, `--quilt` and `--forge`. | — |
+| `--forge <FORGE_VERSION>` | **Optional.** Specify Forge version to run. Conflicts with `--fabric`, `--quilt` and `--neoforge`. | — |
 
 Your Discord profile can show the game, see [discord](discord.md).
 
@@ -173,7 +174,7 @@ resolved executable path.
 
 ### Modloaders
 
-The `--fabric`, `--quilt` and `--neoforge` options allow you to run a specific modloader version.
+The `--fabric`, `--quilt`, `--neoforge` and `--forge` options allow you to run a specific modloader version.
 
 These options are mutually exclusive. One of them also takes the place of the loader of `--instance` or `--instance-file`.
 
@@ -275,6 +276,12 @@ Run a NeoForge installation:
 
 ```sh
 rml run 26.2 --neoforge 21.8.31
+```
+
+Run a Forge installation:
+
+```sh
+rml run 1.20.1 --forge 47.4.32
 ```
 
 Apply the Betacraft fix for a pre-1.6 version:
@@ -420,7 +427,7 @@ rml run fun --jar patched.jar      # instance, for this launch only
 
 `--version-json` replaces `versions/<id>/<id>.json`. The version id is the positional one, else the `id` in the JSON, else its file name; it picks the natives (`libs/natives/<id>`) and the loader profile. `inheritsFrom` is looked up in the versions directory.
 
-The client JAR is `--jar`; else, with `--version-json`, the file of the same name ending in `.jar` beside it; else the installed one. `--jar` alone uses the JSON of the version or instance, and without either the `.json` of the same name beside the JAR. NeoForge does not take the game from the JAR, so `--jar` is refused with it and a JAR beside the JSON is not used.
+The client JAR is `--jar`; else, with `--version-json`, the file of the same name ending in `.jar` beside it; else the installed one. `--jar` alone uses the JSON of the version or instance, and without either the `.json` of the same name beside the JAR. NeoForge does not take the game from the JAR, so `--jar` is refused with it and a JAR beside the JSON is not used. The same goes for Forge since Minecraft 1.13.
 
 Paths may start with `~` or be relative to the current directory. Nothing is installed or copied for these files; if libraries of the JSON are missing, a warning says so and `rml versions install --version-json <PATH>` installs them. [`rml clean`](clean.md) does not know of libraries used only by such a JSON.
 

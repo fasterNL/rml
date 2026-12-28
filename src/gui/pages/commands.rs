@@ -369,6 +369,7 @@ impl Commands {
                         | "fabric"
                         | "quilt"
                         | "neoforge"
+                        | "forge"
                         | "world"
                         | "backup"
                         | "server"

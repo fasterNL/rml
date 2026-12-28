@@ -183,6 +183,7 @@ pub fn json(instance: &Instance) -> serde_json::Value {
         ("fabric", serde_json::json!(c.fabric)),
         ("quilt", serde_json::json!(c.quilt)),
         ("neoforge", serde_json::json!(c.neoforge)),
+        ("forge", serde_json::json!(c.forge)),
         ("ram", serde_json::json!(c.ram)),
         ("java", serde_json::json!(c.java)),
         ("username", serde_json::json!(c.username)),

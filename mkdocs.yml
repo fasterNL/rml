@@ -46,6 +46,7 @@ nav:
           - fabric: pages/commands/modloaders/fabric.md
           - quilt: pages/commands/modloaders/quilt.md
           - neoforge: pages/commands/modloaders/neoforge.md
+          - forge: pages/commands/modloaders/forge.md
       - login:
           - ely: pages/commands/login/ely.md
           - ms: pages/commands/login/ms.md

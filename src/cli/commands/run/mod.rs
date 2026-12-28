@@ -258,6 +258,7 @@ pub struct RunArgs {
     #[cfg(feature = "fabric")]
     #[cfg_attr(feature = "quilt", arg(conflicts_with = "quilt"))]
     #[cfg_attr(feature = "neoforge", arg(conflicts_with = "neoforge"))]
+    #[cfg_attr(feature = "forge", arg(conflicts_with = "forge"))]
     #[arg(
         long,
         value_name = "FABRIC_VERSION",
@@ -268,6 +269,7 @@ pub struct RunArgs {
 
     #[cfg(feature = "quilt")]
     #[cfg_attr(feature = "neoforge", arg(conflicts_with = "neoforge"))]
+    #[cfg_attr(feature = "forge", arg(conflicts_with = "forge"))]
     #[arg(
         long,
         value_name = "QUILT_VERSION",
@@ -285,6 +287,16 @@ pub struct RunArgs {
         add = clap_complete::engine::ArgValueCompleter::new(crate::cli::completion::installed_neoforge_versions)
     )]
     pub neoforge: Option<String>,
+
+    #[cfg(feature = "forge")]
+    #[cfg_attr(feature = "neoforge", arg(conflicts_with = "neoforge"))]
+    #[arg(
+        long,
+        value_name = "FORGE_VERSION",
+        help = "Specify Forge version to run",
+        add = clap_complete::engine::ArgValueCompleter::new(crate::cli::completion::installed_forge_versions)
+    )]
+    pub forge: Option<String>,
 
     #[command(flatten)]
     pub extras: LaunchExtraArgs,
@@ -411,6 +423,11 @@ fn settings(args: &RunArgs) -> InstanceConfig {
     #[cfg(not(feature = "neoforge"))]
     let cli_neoforge: Option<String> = None;
 
+    #[cfg(feature = "forge")]
+    let cli_forge = args.forge.clone();
+    #[cfg(not(feature = "forge"))]
+    let cli_forge: Option<String> = None;
+
     InstanceConfig {
         version_id: args.target.clone(),
         ram: args.ram.clone(),
@@ -434,6 +451,7 @@ fn settings(args: &RunArgs) -> InstanceConfig {
         fabric: cli_fabric,
         quilt: cli_quilt,
         neoforge: cli_neoforge,
+        forge: cli_forge,
         auth_path: args.auth_path.clone(),
     }
 }

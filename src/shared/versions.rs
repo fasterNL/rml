@@ -59,7 +59,7 @@ pub fn releases(versions: &Path, loader: &str, id: &str) -> Vec<String> {
         .flatten()
         .filter_map(|entry| {
             let name = entry.file_name().into_string().ok()?;
-            // Fabric and Quilt keep a file, NeoForge a directory with one
+            // Fabric, Quilt and Forge keep a file, NeoForge a directory with one
             match name.strip_suffix(".json") {
                 Some(release) => Some(release.to_string()),
                 None => entry
@@ -78,6 +78,7 @@ pub fn installed_loaders(versions: &Path, id: &str) -> Vec<String> {
         ("fabric", "Fabric"),
         ("quilt", "Quilt"),
         ("neoforge", "NeoForge"),
+        ("forge", "Forge"),
     ] {
         for release in releases(versions, loader, id) {
             found.push(sanitize(&format!("{title} {release}")));
@@ -169,6 +170,8 @@ async fn fetch(loader: &str, id: &str) -> Outcome<Vec<String>> {
         "quilt" => rmlib::extra::quilt::fetch_list(id).await.map_err(error),
         #[cfg(feature = "neoforge")]
         "neoforge" => rmlib::extra::neoforge::fetch_list(id).await.map_err(error),
+        #[cfg(feature = "forge")]
+        "forge" => rmlib::extra::forge::fetch_list(id).await.map_err(error),
         _ => Err(format!("this build has no {loader}")),
     }
 }

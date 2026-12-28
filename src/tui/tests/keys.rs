@@ -770,6 +770,15 @@ fn quilt_loaders_are_installed_from_their_tab() {
     assert_eq!(args(&effects), wanted);
 }
 
+#[cfg(feature = "forge")]
+#[test]
+fn forge_is_installed_from_its_tab() {
+    let mut app = forge_tab();
+    let effects = press(&mut app, KeyCode::Char('i'));
+    let wanted = ["modloaders", "forge", "install", "1.21.1", "52.1.0"];
+    assert_eq!(args(&effects), wanted);
+}
+
 #[cfg(feature = "quilt")]
 #[test]
 fn a_quilt_instance_searches_for_fabric_mods_too() {

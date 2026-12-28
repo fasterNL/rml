@@ -267,6 +267,7 @@ const UNSET: &[(&str, &str)] = &[
     ("fabric", "loader"),
     ("quilt", "loader"),
     ("neoforge", "loader"),
+    ("forge", "loader"),
     ("ram", "ram"),
     ("java", "java"),
     ("profile", "profile"),

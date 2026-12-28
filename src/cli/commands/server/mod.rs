@@ -104,6 +104,8 @@ pub enum Core {
     /// NeoForge mods
     #[value(name = "neoforge")]
     NeoForge,
+    /// Forge mods
+    Forge,
     /// Bukkit and Spigot plugins, faster than vanilla
     Paper,
     /// Paper with more settings
@@ -121,6 +123,7 @@ impl From<Core> for ServerCore {
             Core::Fabric => ServerCore::Fabric,
             Core::Quilt => ServerCore::Quilt,
             Core::NeoForge => ServerCore::NeoForge,
+            Core::Forge => ServerCore::Forge,
             Core::Paper => ServerCore::Paper,
             Core::Purpur => ServerCore::Purpur,
             Core::Folia => ServerCore::Folia,
@@ -145,6 +148,8 @@ pub enum Loads {
     /// NeoForge mods
     #[value(name = "neoforge")]
     NeoForge,
+    /// Forge mods
+    Forge,
     /// Paper plugins
     Paper,
     /// Folia plugins
@@ -163,6 +168,7 @@ impl Loads {
             Loads::Fabric => Some(ServerContent::Of(ServerCore::Fabric)),
             Loads::Quilt => Some(ServerContent::Of(ServerCore::Quilt)),
             Loads::NeoForge => Some(ServerContent::Of(ServerCore::NeoForge)),
+            Loads::Forge => Some(ServerContent::Of(ServerCore::Forge)),
             Loads::Paper => Some(ServerContent::Of(ServerCore::Paper)),
             Loads::Folia => Some(ServerContent::Of(ServerCore::Folia)),
             Loads::Purpur => Some(ServerContent::Of(ServerCore::Purpur)),

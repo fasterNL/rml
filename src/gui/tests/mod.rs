@@ -5,6 +5,7 @@ mod catalog;
 mod discord;
 mod drops;
 mod flow;
+mod forge;
 mod forms;
 mod gallery;
 mod hosting;

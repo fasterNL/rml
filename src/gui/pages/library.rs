@@ -70,15 +70,17 @@ pub enum Loader {
     Fabric,
     Quilt,
     NeoForge,
+    Forge,
 }
 
 impl Loader {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 6] = [
         Self::All,
         Self::Vanilla,
         Self::Fabric,
         Self::Quilt,
         Self::NeoForge,
+        Self::Forge,
     ];
 
     fn id(self) -> Option<&'static str> {
@@ -87,6 +89,7 @@ impl Loader {
             Self::Fabric => Some("fabric"),
             Self::Quilt => Some("quilt"),
             Self::NeoForge => Some("neoforge"),
+            Self::Forge => Some("forge"),
         }
     }
 
@@ -591,9 +594,9 @@ impl Library {
         ];
         let views = segments(ui, views, env.prefs.library_view, Message::View);
         let reload = icon_button(ui, Icon::Refresh, strings::reload(), false, Message::Reload);
-        let left = row![find, loaders].spacing(12).align_y(Center);
-        let right = row![sort, views, reload].spacing(12).align_y(Center);
-        if ui.page_width() < 25.0 * ui.size.control {
+        let left = row![find, loaders].spacing(8).align_y(Center);
+        let right = row![sort, views, reload].spacing(8).align_y(Center);
+        if ui.page_width() < (28.0 * ui.size.control).max(1010.0) {
             column![left, right].spacing(8).into()
         } else {
             row![left, space().width(Fill), right]

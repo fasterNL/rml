@@ -21,6 +21,7 @@ pub struct CreateArgs {
     #[cfg(feature = "fabric")]
     #[cfg_attr(feature = "quilt", arg(conflicts_with = "quilt"))]
     #[cfg_attr(feature = "neoforge", arg(conflicts_with = "neoforge"))]
+    #[cfg_attr(feature = "forge", arg(conflicts_with = "forge"))]
     #[arg(
         long,
         value_name = "LOADER",
@@ -33,6 +34,7 @@ pub struct CreateArgs {
 
     #[cfg(feature = "quilt")]
     #[cfg_attr(feature = "neoforge", arg(conflicts_with = "neoforge"))]
+    #[cfg_attr(feature = "forge", arg(conflicts_with = "forge"))]
     #[arg(
         long,
         value_name = "LOADER",
@@ -44,6 +46,7 @@ pub struct CreateArgs {
     pub quilt: Option<String>,
 
     #[cfg(feature = "neoforge")]
+    #[cfg_attr(feature = "forge", arg(conflicts_with = "forge"))]
     #[arg(
         long,
         value_name = "VERSION",
@@ -53,6 +56,17 @@ pub struct CreateArgs {
         add = ArgValueCompleter::new(crate::cli::completion::installed_neoforge_versions)
     )]
     pub neoforge: Option<String>,
+
+    #[cfg(feature = "forge")]
+    #[arg(
+        long,
+        value_name = "VERSION",
+        num_args = 0..=1,
+        default_missing_value = "latest",
+        help = "Use Forge; without a value the latest release",
+        add = ArgValueCompleter::new(crate::cli::completion::installed_forge_versions)
+    )]
+    pub forge: Option<String>,
 
     #[arg(short, long, help = "Memory for the JVM (e.g., 4G)",
         add = ArgValueCompleter::new(crate::cli::completion::memory_sizes)
@@ -146,6 +160,10 @@ pub fn handle(mut args: CreateArgs) {
     let neoforge = args.neoforge;
     #[cfg(not(feature = "neoforge"))]
     let neoforge = None;
+    #[cfg(feature = "forge")]
+    let forge = args.forge;
+    #[cfg(not(feature = "forge"))]
+    let forge = None;
     #[cfg(feature = "ely")]
     let ely = args.ely.then_some(true);
     #[cfg(not(feature = "ely"))]
@@ -156,6 +174,7 @@ pub fn handle(mut args: CreateArgs) {
         fabric,
         quilt,
         neoforge,
+        forge,
         ram: args.ram,
         java: args.java.map(super::java_setting),
         profile: args.profile.is_some().then_some(true),

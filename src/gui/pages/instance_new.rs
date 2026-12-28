@@ -285,6 +285,7 @@ impl Form {
             fabric: loader(Loader::Fabric),
             quilt: loader(Loader::Quilt),
             neoforge: loader(Loader::NeoForge),
+            forge: loader(Loader::Forge),
             ram: rules::memory(&self.ram),
             java: some(&self.java).map(|j| crate::cli::commands::instance::java_setting(j.into())),
             profile: account.map(|_| true),
@@ -445,6 +446,11 @@ async fn start(instances: Outcome<Instances>, tested: bool) -> Outcome<Arc<Start
 async fn builds(version: String) -> Vec<(Loader, Vec<String>)> {
     #[allow(unused_mut)]
     let mut found = Vec::new();
+    #[cfg(feature = "forge")]
+    let forge = tokio::spawn({
+        let version = version.clone();
+        async move { rmlib::extra::forge::fetch_list(&version).await }
+    });
     #[cfg(feature = "fabric")]
     {
         let list = rmlib::extra::fabric::fetch_list(&version).await;
@@ -459,6 +465,11 @@ async fn builds(version: String) -> Vec<(Loader, Vec<String>)> {
     {
         let list = rmlib::extra::neoforge::fetch_list(&version).await;
         found.push((Loader::NeoForge, list.unwrap_or_default()));
+    }
+    #[cfg(feature = "forge")]
+    {
+        let list = forge.await.ok().and_then(Result::ok);
+        found.push((Loader::Forge, list.unwrap_or_default()));
     }
     let _ = version;
     found

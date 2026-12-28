@@ -292,6 +292,7 @@ texts! {
     start_folder_hint,
     client_jar,
     jar_neoforge,
+    jar_forge,
     version_json,
     log_file,
     load_from,
@@ -453,6 +454,7 @@ pub fn loader_name(id: Option<&str>) -> &'static str {
         Some("fabric") => "Fabric",
         Some("quilt") => "Quilt",
         Some("neoforge") => "NeoForge",
+        Some("forge") => "Forge",
         _ => "Vanilla",
     }
 }

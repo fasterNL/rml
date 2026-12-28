@@ -337,10 +337,22 @@ fn prism_instances_are_imported() {
 
     home.write(
         "prism/mmc-pack.json",
-        r#"{"components":[{"uid":"net.minecraftforge","version":"1"}]}"#,
+        r#"{"components":[{"uid":"net.minecraft","version":"1.12.2"},{"uid":"net.minecraftforge","version":"14.23.5.2859"}]}"#,
     );
-    let refused = home.run(&["instance", "import", "prism", "--name", "forge"], 1);
-    assert!(text(&refused.stderr).contains("unsupported: Forge"));
+    if cfg!(feature = "forge") {
+        home.run(&["instance", "import", "prism", "--name", "forge"], 0);
+        let shown = home.json(&["instance", "show", "forge", "-j"], 0);
+        assert_eq!(shown["config"]["forge"], "14.23.5.2859");
+    } else {
+        home.run(&["instance", "import", "prism", "--name", "forge"], 1);
+    }
+
+    home.write(
+        "prism/mmc-pack.json",
+        r#"{"components":[{"uid":"net.minecraft","version":"1.12.2"},{"uid":"com.mumfrey.liteloader","version":"1"}]}"#,
+    );
+    let refused = home.run(&["instance", "import", "prism", "--name", "lite"], 1);
+    assert!(text(&refused.stderr).contains("unsupported: "));
 }
 
 #[cfg(unix)]

@@ -447,6 +447,8 @@ fn wrong_files_are_named_and_files_are_not_saved() {
     );
     #[cfg(feature = "neoforge")]
     assert!(error(&["test", "--jar", "alone.jar", "--neoforge", "21.0.0"]).contains("NeoForge"));
+    #[cfg(feature = "forge")]
+    assert!(error(&["test", "--jar", "alone.jar", "--forge", "47.4.32"]).contains("with Forge"));
 
     #[cfg(feature = "profiles")]
     {

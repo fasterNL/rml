@@ -7,6 +7,7 @@ use iced::keyboard::Key;
 use iced::widget::{Id, column, container, row, space};
 use iced::{Center, Fill, Task};
 use rmlib::core::java::{JavaInstall, JavaKind, JavaProvider};
+use rmlib::core::version::ErrorType;
 use rmlib::core::version::install::{InstallOptions, install_with, resolve_installation_paths};
 #[cfg(feature = "discord")]
 use rmlib::extra::instances::PlayEvent;
@@ -21,7 +22,7 @@ use crate::gui::pick::{self, Ask};
 use crate::gui::route::{Route, Section};
 use crate::gui::strings::path as paths;
 use crate::gui::strings::{self, versions as words};
-use crate::gui::tasks::{Changed, Job};
+use crate::gui::tasks::{Changed, Job, Progress};
 use crate::gui::theme::LG;
 use crate::gui::widgets::Element;
 use crate::gui::widgets::button::{icon_button, surface, text_button};
@@ -40,14 +41,15 @@ const FIND: &str = "versions-find";
 const PART: usize = 60;
 const MAJORS: [u32; 6] = [8, 16, 17, 21, 25, 27];
 /// Client loaders, then what servers are made of besides them.
-const LOADERS: [&str; 3] = ["fabric", "quilt", "neoforge"];
-const CORES: [ServerCore; 6] = [
+const LOADERS: [&str; 4] = ["fabric", "quilt", "neoforge", "forge"];
+const CORES: [ServerCore; 7] = [
     ServerCore::Paper,
     ServerCore::Folia,
     ServerCore::Purpur,
     ServerCore::Fabric,
     ServerCore::Quilt,
     ServerCore::NeoForge,
+    ServerCore::Forge,
 ];
 
 /// Where all of it is.
@@ -284,7 +286,12 @@ async fn fetch() -> Outcome<Arc<Vec<Listed>>> {
 }
 
 async fn loader_builds(loader: usize, core: ServerCore, game: String) -> Builds {
-    #[cfg(any(feature = "fabric", feature = "quilt", feature = "neoforge"))]
+    #[cfg(any(
+        feature = "fabric",
+        feature = "quilt",
+        feature = "neoforge",
+        feature = "forge"
+    ))]
     let plain = |all: Vec<String>| {
         let stable = |v: &String| !v.contains("beta") && !v.contains("alpha");
         all.into_iter()
@@ -310,6 +317,15 @@ async fn loader_builds(loader: usize, core: ServerCore, game: String) -> Builds 
                 .await
                 .map_err(error)?,
         ),
+        // Too old for Forge: an empty list, not an error
+        #[cfg(feature = "forge")]
+        Some(&"forge") if numbers(&game).0 < vec![1, 6] => Vec::new(),
+        #[cfg(feature = "forge")]
+        Some(&"forge") => plain(
+            rmlib::extra::forge::fetch_list(&game)
+                .await
+                .map_err(error)?,
+        ),
         Some(other) => return Err(words::no_support(other)),
         None => core_builds(core, &game)
             .await
@@ -319,6 +335,21 @@ async fn loader_builds(loader: usize, core: ServerCore, game: String) -> Builds 
             .collect(),
     };
     Ok(Arc::new(found))
+}
+
+/// What a loader needs of Minecraft, while the task can still be stopped.
+async fn install_game(version: &str, progress: &Progress) -> Outcome<()> {
+    let options = InstallOptions {
+        version_id: Some(version.into()),
+        ..InstallOptions::default()
+    };
+    let told = progress.clone();
+    let work = install_with(&options, move |event| told.install(event));
+    match progress.bytes.track(work).await {
+        // The installation of the loader tries again and says what is missing
+        Ok(()) | Err(ErrorType::Incomplete { .. } | ErrorType::Java(_)) => Ok(()),
+        Err(e) => Err(clean(&e.to_string())),
+    }
 }
 
 async fn install_loader(loader: &'static str, game: String, build: String) -> Outcome<()> {
@@ -333,6 +364,10 @@ async fn install_loader(loader: &'static str, game: String, build: String) -> Ou
             .map_err(error),
         #[cfg(feature = "neoforge")]
         "neoforge" => rmlib::extra::neoforge::install(game, build, None, None, None)
+            .await
+            .map_err(error),
+        #[cfg(feature = "forge")]
+        "forge" => rmlib::extra::forge::install(game, build, None, None, None)
             .await
             .map_err(error),
         _ => Err(words::no_support_for(loader, &game, &build)),
@@ -800,6 +835,11 @@ impl Page for Versions {
                     title,
                     Changed::Library,
                     move |progress| async move {
+                        if matches!(loader, "neoforge" | "forge") {
+                            install_game(&game, &progress).await?;
+                            // Their installers are programs that would go on without us
+                            progress.whole(true);
+                        }
                         let work = install_loader(loader, game, build);
                         progress.bytes.track(work).await?;
                         Ok(words::installed(&name))
@@ -1233,7 +1273,7 @@ impl Versions {
 
     fn loaders<'a>(&'a self, env: &'a Env, local: &'a Local) -> Element<'a, Message> {
         let ui = &env.ui;
-        let kinds = ["Fabric", "Quilt", "NeoForge", words::core()];
+        let kinds = ["Fabric", "Quilt", "NeoForge", "Forge", words::core()];
         let kinds = kinds.into_iter().enumerate();
         let kinds = kinds.map(|(n, w)| (n, Segment::Word(w)));
         let core = (self.loader == LOADERS.len())
@@ -1406,5 +1446,11 @@ impl Versions {
             url: String::new(),
         });
         let _ = self.update(Message::Remote(Ok(Arc::new(listed.collect()))), env);
+    }
+
+    #[cfg(feature = "forge")]
+    pub async fn listed(loader: &str, game: &str) -> Builds {
+        let at = LOADERS.iter().position(|l| *l == loader).unwrap();
+        loader_builds(at, ServerCore::Vanilla, game.into()).await
     }
 }

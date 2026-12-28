@@ -245,6 +245,8 @@ fn states() -> Vec<(&'static str, App)> {
         ("settings", settings()),
         #[cfg(feature = "quilt")]
         ("quilt loaders", quilt_tab()),
+        #[cfg(feature = "forge")]
+        ("forge releases", forge_tab()),
         #[cfg(feature = "ely")]
         ("site", site(None)),
     ];
@@ -465,6 +467,20 @@ fn quilt_is_shown_with_its_loaders() {
     let quilt = target(TargetKind::Instance, "fun", Some("quilt"));
     list(&mut app, vec![quilt]);
     assert!(text(&mut app, 80, 24).contains("quilt"));
+}
+
+#[cfg(feature = "forge")]
+#[test]
+fn forge_is_shown_with_its_releases() {
+    let shown = text(&mut forge_tab(), 80, 24);
+    assert!(
+        shown.contains("Forge") && shown.contains("52.1.0"),
+        "{shown}"
+    );
+    let mut app = app();
+    let forge = target(TargetKind::Instance, "fun", Some("forge"));
+    list(&mut app, vec![forge]);
+    assert!(text(&mut app, 80, 24).contains("forge"));
 }
 
 #[test]

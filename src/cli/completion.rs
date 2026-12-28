@@ -108,7 +108,12 @@ pub fn installed_shaders_in(dir: &Path, current: &OsStr) -> Vec<CompletionCandid
         .collect()
 }
 
-#[cfg(any(feature = "fabric", feature = "quilt", feature = "neoforge"))]
+#[cfg(any(
+    feature = "fabric",
+    feature = "quilt",
+    feature = "neoforge",
+    feature = "forge"
+))]
 /// Return installed versions of a modloader matching the current shell word.
 pub fn installed_modloader_versions_in(
     versions_dir: &Path,
@@ -137,7 +142,7 @@ pub fn installed_modloader_versions_in(
             if !id.starts_with(prefix.as_ref()) {
                 continue;
             }
-            // Fabric and Quilt store <loader-version>.json directly under the Minecraft
+            // Fabric, Quilt and Forge store <loader-version>.json directly under the Minecraft
             // version directory; NeoForge stores it one directory deeper.
             let direct_json = entry.path().is_file() && id.ends_with(".json");
             let nested_json = entry.file_type().is_ok_and(|kind| kind.is_dir())
@@ -179,6 +184,14 @@ pub fn installed_neoforge_versions(current: &OsStr) -> Vec<CompletionCandidate> 
         return Vec::new();
     };
     installed_modloader_versions_in(&paths.versions_pathbuf(), "neoforge", current)
+}
+
+#[cfg(feature = "forge")]
+pub fn installed_forge_versions(current: &OsStr) -> Vec<CompletionCandidate> {
+    let Ok(paths) = rmlib::core::config::Paths::load() else {
+        return Vec::new();
+    };
+    installed_modloader_versions_in(&paths.versions_pathbuf(), "forge", current)
 }
 
 /// The value of `flag` in the command line being completed.
@@ -884,6 +897,27 @@ mod tests {
             .map(|candidate| candidate.get_value().to_owned())
             .collect::<Vec<_>>();
         assert_eq!(values, ["0.29.2", "latest"]);
+    }
+
+    #[cfg(feature = "forge")]
+    #[test]
+    fn suggests_installed_forge_versions() {
+        let temp = tempfile::tempdir().unwrap();
+        for (minecraft, forge) in [("1.20.1", "47.4.32"), ("1.12.2", "14.23.5.2864")] {
+            let dir = temp.path().join("modloaders/forge").join(minecraft);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join(format!("{forge}.json")), "{}").unwrap();
+        }
+        // Left by an installation that was stopped
+        std::fs::create_dir(temp.path().join("modloaders/forge/.tmpAbc123")).unwrap();
+        let suggested = |text: &str| {
+            installed_modloader_versions_in(temp.path(), "forge", OsStr::new(text))
+                .into_iter()
+                .map(|candidate| candidate.get_value().to_owned())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(suggested(""), ["14.23.5.2864", "47.4.32", "latest"]);
+        assert_eq!(suggested("47"), ["47.4.32"]);
     }
 
     #[cfg(feature = "resman-shaders")]
