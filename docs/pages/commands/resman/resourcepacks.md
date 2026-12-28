@@ -51,7 +51,7 @@ rml resman resourcepacks list --game-path ./game --priority modrinth,local
 - `local` — read `pack.mcmeta` from the ZIP.
 - `modrinth` — look the ZIP up by SHA-1 in the Modrinth API (requires the `modrinth` feature).
 
-Sources are tried in order; the first that resolves a pack wins. **With `modrinth,local`, empty fields from Modrinth are filled from the local ZIP.** With `--priority modrinth` alone, nothing is filled from the local ZIP and, if Modrinth has no match, the local ZIP is not consulted.
+Sources are tried in order; the first that resolves a pack wins. **With `modrinth,local`, empty fields from Modrinth are filled from the local ZIP.** With `--priority modrinth` alone, nothing is filled from the local ZIP and, if Modrinth has no match, the local ZIP is not consulted. If Modrinth does not answer, that is an error.
 
 When no source resolves a pack:
 

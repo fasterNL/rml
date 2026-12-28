@@ -133,7 +133,7 @@ rml resman mods list --game-path ./game --priority modrinth --fallback-fields ic
 - `local` — read the JAR manifest (`META-INF/neoforge.mods.toml` / `META-INF/mods.toml` / `fabric.mod.json` / `quilt.mod.json` / `mcmod.info`).
 - `modrinth` — look the JAR up by SHA-1 in the Modrinth API (requires the `modrinth` feature).
 
-Sources are tried in order; the first that resolves a mod wins. **With `modrinth,local`, empty fields from Modrinth are filled from the local JAR.** With `--priority modrinth` alone, nothing is filled from the local JAR and, if Modrinth has no match, the local JAR is not consulted.
+Sources are tried in order; the first that resolves a mod wins. **With `modrinth,local`, empty fields from Modrinth are filled from the local JAR.** With `--priority modrinth` alone, nothing is filled from the local JAR and, if Modrinth has no match, the local JAR is not consulted. If Modrinth does not answer, that is an error.
 
 Modrinth resolves by the JAR's SHA-1 (`/version_file/{hash}`), so `version`, `loader` and `minecraft` come from the exact version, not from the whole project.
 

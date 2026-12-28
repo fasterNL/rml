@@ -67,7 +67,7 @@ rml instance edit fun --unset icon
 
 The icon shown is, in this order: the chosen icon, else `icon.png` in the instance directory, else `unknown`. If none exists, there is no picture. The choice is stored as `icon` in `rml.json`.
 
-The `.desktop` [shortcut](shortcuts.md#shortcut) of the instance gets the icon shown, or `applications-games` if there is none. An existing shortcut is refreshed when the icon changes.
+The [shortcut](shortcuts.md#shortcut) of the instance gets the icon shown. An existing shortcut is refreshed when the icon changes.
 
 ## rename
 

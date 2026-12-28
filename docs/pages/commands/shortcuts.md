@@ -7,15 +7,15 @@ rml instance shortcut <NAME> [--desktop]
 rml instance shortcut <NAME> --remove
 ```
 
-Adds the instance to the application menu (`$XDG_DATA_HOME/applications`, default `~/.local/share/applications`); `--desktop` also puts the entry on the desktop. The entry runs `rml run <NAME>` with the full path of the `rml` that made it: run the command again if you move `rml`.
+Adds the instance to the application menu (`$XDG_DATA_HOME/applications`, default `~/.local/share/applications`; on Windows, the Start menu); `--desktop` also puts the entry on the desktop. The entry runs `rml run <NAME>` with the full path of the `rml` that made it: run the command again if you move `rml`.
 
 Shortcuts made by an earlier development build must be created again.
 
-The entry shows the [icon](instance.md#icon) of the instance, or `applications-games` if it has none. When the icon changes, an existing entry is refreshed.
+The entry shows the [icon](instance.md#icon) of the instance. If it has none, that is `applications-games`, or on Windows the icon of `rml.exe`. When the icon changes, an existing entry is refreshed.
 
-Only entries made for the instance are replaced or removed. `instance delete` removes them. Without a terminal the messages of `rml run` are not visible; the game log is in `<instance>/logs/rml-latest.log`.
+Only entries made for the instance are replaced or removed. `instance delete` removes them. Without a terminal the messages of `rml run` are not visible; the game log is in `<instance>/logs/rml-latest.log`. On Windows they are in a minimized console, which closes when `rml` ends.
 
-Shortcuts follow the freedesktop.org standard: Linux and BSD only.
+Shortcuts follow the freedesktop.org standard on Linux and BSD, and are `.lnk` files on Windows. Other systems have none.
 
 ## playtime
 
