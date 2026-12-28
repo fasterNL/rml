@@ -2,9 +2,10 @@
 
 use std::path::Path;
 
+use rmlib::core::secret::is_encrypted;
 use rmlib::extra::profiles::{
     DefaultAccount, ProfileKind, default_account_at, list_profiles_at, load_profile_at,
-    offline_players_at,
+    offline_players_at, profile_path_at,
 };
 
 use super::images::Source;
@@ -20,6 +21,8 @@ pub struct AccountRow {
     pub name: String,
     pub uuid: String,
     pub license: Option<bool>,
+    /// The file of the login is not encrypted.
+    pub open: bool,
     pub icon: Option<Source>,
 }
 
@@ -31,6 +34,8 @@ pub struct SiteRow {
     pub id: Option<u64>,
     /// The key comes from `ELY_COOKIE`, not from the saved session.
     pub variable: bool,
+    /// The file of the login is not encrypted.
+    pub open: bool,
     pub problem: Option<String>,
     pub icon: Option<Source>,
     /// What the account wears.
@@ -84,6 +89,10 @@ pub fn face(name: &str) -> Option<Source> {
     (!name.is_empty() && name.chars().all(plain)).then_some(Source::Face(url))
 }
 
+fn not_encrypted(file: &Path) -> bool {
+    matches!(is_encrypted(file), Ok(false))
+}
+
 /// Of the accounts directory `auth`, or of the configured one.
 pub fn accounts(auth: Option<&Path>) -> Outcome<Vec<AccountRow>> {
     let default = default_account_at(auth).map_err(error)?;
@@ -96,6 +105,9 @@ pub fn accounts(auth: Option<&Path>) -> Outcome<Vec<AccountRow>> {
         for name in list_profiles_at(auth, kind).map_err(error)? {
             // One that cannot be read is listed, so it can be deleted
             let profile = load_profile_at(auth, kind, &name).ok().flatten();
+            // Only now: reading encrypts the file of an older version
+            let path = profile_path_at(auth, kind, &name);
+            let open = path.is_ok_and(|path| not_encrypted(&path));
             let uuid = profile.as_ref().and_then(|p| p.uuid.clone());
             let uuid = sanitize(&uuid.unwrap_or_default());
             let icon = match provider {
@@ -109,6 +121,7 @@ pub fn accounts(auth: Option<&Path>) -> Outcome<Vec<AccountRow>> {
                 name,
                 uuid,
                 license: profile.and_then(|p| p.has_license),
+                open,
                 icon,
             });
         }
@@ -185,7 +198,9 @@ pub fn site_session(
 /// Who is signed in to the site, if anybody.
 #[cfg(feature = "ely")]
 pub async fn site(offline: bool) -> Outcome<Option<SiteRow>> {
-    use rmlib::extra::ely::skins::{ELY_COOKIE_ENV, ElySkins, ElySkinsError, resolve_session};
+    use rmlib::extra::ely::skins::{
+        ELY_COOKIE_ENV, ElySkins, ElySkinsError, resolve_session, session_path_at,
+    };
     let variable = std::env::var(ELY_COOKIE_ENV).is_ok_and(|key| !key.trim().is_empty());
     let session = match resolve_session(None, None) {
         Ok(session) => session,
@@ -194,6 +209,7 @@ pub async fn site(offline: bool) -> Outcome<Option<SiteRow>> {
     };
     let mut row = SiteRow {
         variable,
+        open: !variable && session_path_at(None).is_ok_and(|path| not_encrypted(&path)),
         ..SiteRow::default()
     };
     if offline {
@@ -251,4 +267,52 @@ pub async fn skins(
         })
         .collect();
     Ok((rows, found.last.max(1)))
+}
+
+/// The key of the logins must not land in the password store of whoever runs the tests.
+#[cfg(test)]
+pub fn hide_password_store() {
+    #[cfg(target_os = "linux")]
+    {
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(|| unsafe {
+            std::env::set_var("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent");
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn open_logins_are_marked() {
+        hide_password_store();
+        let dir = tempfile::tempdir().unwrap();
+        let ms = dir.path().join("profiles/ms");
+        std::fs::create_dir_all(&ms).unwrap();
+        let old = r#"{"username":"Old","access_token":"t","has_license":true}"#;
+        std::fs::write(ms.join("Old.json"), old).unwrap();
+        let foreign = r#"{"encrypted":"elsewhere","data":"AAAA"}"#;
+        std::fs::write(ms.join("Foreign.json"), foreign).unwrap();
+        // Another program is saving a login: this one is not encrypted yet
+        let lock = std::fs::File::create(ms.join("logins.lock")).unwrap();
+        lock.lock().unwrap();
+        let rows = || {
+            let rows = accounts(Some(dir.path())).unwrap().into_iter();
+            rows.map(|row| (row.name, row.license, row.open))
+                .collect::<Vec<_>>()
+        };
+        let expected = |open| {
+            [
+                ("Foreign".to_string(), None, false),
+                ("Old".to_string(), Some(true), open),
+            ]
+        };
+        assert_eq!(rows(), expected(true));
+        drop(lock);
+        if cfg!(windows) {
+            assert_eq!(rows(), expected(false));
+        }
+    }
 }

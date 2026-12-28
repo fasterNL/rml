@@ -1,13 +1,16 @@
 //! Installing what an instance is missing and starting it.
 
 use std::io::{IsTerminal, Write};
+use std::sync::OnceLock;
 use std::sync::atomic::Ordering;
 
 use musutils::types::Status;
 use rmlib::core::run::{GameStream, build_command_with};
 use rmlib::core::version::install::InstallEvent;
-use rmlib::extra::instances::{Instances, LaunchOutput, PlayEvent, PlayOptions, launch_stoppable};
-use rmlib::extra::profiles::DEFAULT_INSTANCE_FILE;
+use rmlib::extra::instances::{
+    InstanceError, Instances, LaunchOutput, PlayEvent, PlayOptions, launch_stoppable,
+};
+use rmlib::extra::profiles::{AccountWarning, DEFAULT_INSTANCE_FILE, ProfileError};
 use tokio::sync::mpsc;
 
 use super::{RunArgs, file_arg, quoted, warn_missing_libraries};
@@ -238,10 +241,22 @@ pub async fn run(name: &str, args: RunArgs) {
     options.version_json = file_arg(args.version_json.as_deref());
     options.client_jar = file_arg(args.jar.as_deref());
     let show_progress = std::io::stderr().is_terminal();
+    let unreadable = OnceLock::new();
     let prepared = instances
-        .prepare(name, &options, |event| report(event, show_progress))
+        .prepare(name, &options, |event| match event {
+            PlayEvent::Account(AccountWarning::LoadFailed {
+                error: ProfileError::Unreadable(why),
+                ..
+            }) => drop(unreadable.set(why)),
+            event => report(event, show_progress),
+        })
         .await
-        .unwrap_or_else(|e| crate::cli::fail(e));
+        .unwrap_or_else(|e| match (&e, unreadable.get()) {
+            (InstanceError::ProfileMissing { kind, .. }, Some(why)) => {
+                crate::cli::fail(super::unreadable(why, *kind))
+            }
+            _ => crate::cli::fail(e),
+        });
     if let Some(json) = &prepared.options.version_json {
         warn_missing_libraries(json, &prepared.options.libs_path);
     }

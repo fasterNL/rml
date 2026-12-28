@@ -22,6 +22,7 @@ pub async fn handler(args: DataArgs, auth_path: Option<std::path::PathBuf>) {
             crate::cli::fail(format_args!("failed to get Minecraft profile: {}", e));
         }
     };
+    super::warn_open_tokens(auth_path.as_deref());
 
     if !profile.has_license {
         eprintln!(

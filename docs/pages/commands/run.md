@@ -80,7 +80,9 @@ So the minimal launch from a saved profile is just the version, nickname, and `-
 rml run -r 6G -u Musek -e -p -g ./ --fabric 0.20.1 26.3
 ```
 
-If the profile cannot be found or read, a warning is printed and the launch continues with CLI values / defaults.
+If the profile cannot be found or read, a warning is printed and the launch continues with CLI values / defaults. A profile that cannot be decrypted, because it was [encrypted](profiles.md#encryption) by another user or computer, stops the launch; the error names the command to sign in again. So does a password store that stays locked.
+
+A profile that is not encrypted is used as usual, with a warning.
 
 A Microsoft profile is refreshed before the launch: if its token expires within an hour, `rml` renews it with the refresh token stored in the profile and saves the profile. If that fails, a warning is printed and the saved token is used. A profile without a refresh token (saved by an older `rml`) cannot be refreshed — save it again with `rml login ms data --save`. Ely.by profiles are used as is.
 

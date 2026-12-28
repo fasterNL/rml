@@ -4,7 +4,9 @@ use std::path::PathBuf;
 use clap::{Subcommand, ValueEnum};
 use musutils::types::Status;
 use rmlib::extra::ely::skins::browser::{self, import_session};
-use rmlib::extra::ely::skins::{ElyAccount, ElySession, ElySkins, add_site_at, delete_session_at};
+use rmlib::extra::ely::skins::{
+    ElyAccount, ElySession, ElySkins, add_site_at, delete_session_at, site_accounts_at,
+};
 use serde_json::json;
 
 use super::{Context, clean};
@@ -77,13 +79,22 @@ async fn verify_and_save(session: &ElySession, context: &Context) -> ElyAccount 
         .whoami()
         .await
         .unwrap_or_else(|e| fail(e));
-    let path = add_site_at(context.auth_path.as_deref(), &account.nickname, session)
-        .unwrap_or_else(|e| fail(e));
+    let auth_path = context.auth_path.as_deref();
+    let unreadable = site_accounts_at(auth_path).is_err();
+    let path = add_site_at(auth_path, &account.nickname, session).unwrap_or_else(|e| fail(e));
     eprintln!(
         "{}: session saved to {}",
         Status::Ok.as_auto_colored_str(),
         path.display()
     );
+    if unreadable {
+        eprintln!(
+            "{}: the list of saved site accounts could not be read; it is kept under another \
+             name beside the new one",
+            Status::Warn.for_stderr()
+        );
+    }
+    crate::cli::warn_not_encrypted(&path);
     account
 }
 

@@ -11,7 +11,7 @@ use clap::Args;
 use clap_complete::engine::ArgValueCompleter;
 use musutils::types::Status;
 #[cfg(feature = "profiles")]
-use rmlib::extra::profiles::InstanceConfig;
+use rmlib::extra::profiles::{InstanceConfig, ProfileKind};
 
 use super::launch_args::LaunchExtraArgs;
 
@@ -335,6 +335,19 @@ fn quoted(word: &str) -> String {
     }
 }
 
+/// Names the command that saves the login anew; a closed password store has its own advice.
+#[cfg(feature = "profiles")]
+fn unreadable(why: &str, kind: ProfileKind) -> String {
+    if !why.ends_with("sign in again") {
+        return why.to_string();
+    }
+    let login = match kind {
+        ProfileKind::Ms => "rml login ms login --save",
+        ProfileKind::Ely => "rml login ely --ask --save",
+    };
+    format!("{why} with `{login}`")
+}
+
 /// A plain run leaves out what is not on disk without a word.
 fn warn_missing_libraries(version_json: &str, libs: &str) {
     // A file that cannot be read stops the launch itself
@@ -422,5 +435,21 @@ fn settings(args: &RunArgs) -> InstanceConfig {
         quilt: cli_quilt,
         neoforge: cli_neoforge,
         auth_path: args.auth_path.clone(),
+    }
+}
+
+#[cfg(all(test, feature = "profiles"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_lost_login_is_to_be_saved_anew() {
+        let closed = "x.json cannot be decrypted: the system password store is not available \
+                      (it is locked); start or unlock it and try again";
+        assert_eq!(unreadable(closed, ProfileKind::Ms), closed);
+        assert_eq!(
+            unreadable("it is damaged; sign in again", ProfileKind::Ely),
+            "it is damaged; sign in again with `rml login ely --ask --save`"
+        );
     }
 }

@@ -2,9 +2,10 @@ use crate::cli::fail;
 use crate::cli::text::{printable, sanitize};
 use clap::{Args, Subcommand, ValueEnum};
 use clap_complete::engine::ArgValueCompleter;
+use rmlib::core::secret::is_encrypted;
 use rmlib::extra::profiles::{self, DefaultAccount, ProfileKind};
 use serde_json::json;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[derive(ValueEnum, Clone, Copy)]
 pub enum Provider {
@@ -75,6 +76,16 @@ fn described(account: &DefaultAccount) -> serde_json::Value {
         }
     }
 }
+
+fn encrypted(dir: Option<&Path>, kind: ProfileKind, name: &str) -> bool {
+    let check = || {
+        let path = profiles::profile_path_at(dir, kind, name);
+        path.is_ok_and(|path| is_encrypted(&path).unwrap_or(true))
+    };
+    // Reading encrypts the file of an older version
+    check() || (profiles::load_profile_at(dir, kind, name).is_ok() && check())
+}
+
 pub fn handle(args: ProfileArgs) {
     let kind = match args.provider {
         Provider::Ms => ProfileKind::Ms,
@@ -83,13 +94,8 @@ pub fn handle(args: ProfileArgs) {
     let dir = args.auth_path.map(musutils::fs::expand);
     let dir = dir.as_deref();
     let value = match args.action {
-        Action::List { offline } => {
-            let names = if offline {
-                profiles::offline_players_at(dir)
-            } else {
-                profiles::list_profiles_at(dir, kind)
-            }
-            .unwrap_or_else(|e| fail(e));
+        Action::List { offline: true } => {
+            let names = profiles::offline_players_at(dir).unwrap_or_else(|e| fail(e));
             if !args.json {
                 for name in names {
                     println!("{}", sanitize(&name))
@@ -97,6 +103,23 @@ pub fn handle(args: ProfileArgs) {
                 return;
             }
             json!(names)
+        }
+        Action::List { offline: false } => {
+            let names = profiles::list_profiles_at(dir, kind).unwrap_or_else(|e| fail(e));
+            let encrypted = |name: &String| encrypted(dir, kind, name);
+            if !args.json {
+                for name in names {
+                    let mark = if encrypted(&name) {
+                        ""
+                    } else {
+                        "\tnot encrypted"
+                    };
+                    println!("{}{mark}", crate::cli::text::sanitize(&name))
+                }
+                return;
+            }
+            let row = |name: &String| json!({"username":name,"encrypted":encrypted(name)});
+            json!(names.iter().map(row).collect::<Vec<_>>())
         }
         Action::Show { name } => {
             let p = profiles::load_profile_at(dir, kind, &name)
