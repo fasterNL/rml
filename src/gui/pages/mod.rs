@@ -7,6 +7,7 @@ mod accounts;
 mod appearance;
 mod clean;
 mod commands;
+mod curseforge;
 #[cfg(feature = "discord")]
 mod discord;
 mod game;
@@ -53,6 +54,7 @@ use super::theme::Ui;
 use super::theme::files::Themes;
 use super::widgets::Element;
 use super::widgets::dialog::Dialog;
+use crate::shared::curseforge::Site;
 use crate::shared::{Outcome, error};
 
 /// What pages can look at. Only the application changes it.
@@ -92,6 +94,21 @@ impl Message {
 }
 
 impl Env {
+    pub fn downloads(&self) -> std::path::PathBuf {
+        // Pages ask while they draw, and on Linux a file is read for it
+        static USUAL: std::sync::LazyLock<std::path::PathBuf> =
+            std::sync::LazyLock::new(rmlib::extra::curseforge::downloads_dir);
+        match self.sandbox() {
+            Some(dir) => dir.join("Downloads"),
+            None => USUAL.clone(),
+        }
+    }
+
+    /// A folder that is not there would fail the whole plan.
+    fn searched(&self, looked: bool) -> Option<std::path::PathBuf> {
+        looked.then(|| self.downloads()).filter(|dir| dir.is_dir())
+    }
+
     /// In tests: the directory that stands in for everything of the user.
     pub fn sandbox(&self) -> Option<std::path::PathBuf> {
         let root = self.fixed.as_ref()?.root();
@@ -337,6 +354,21 @@ pages! {
     Appearance(appearance: appearance::Appearance) = Route::Section(Section::Appearance),
 }
 
+impl Pages {
+    /// The site that the navigation opens: that of the project shown, or the one
+    /// chosen last in the search.
+    pub fn site(&self, route: &Route) -> Site {
+        match route {
+            Route::Project { site, .. } => *site,
+            _ => self.modrinth.site(),
+        }
+    }
+
+    pub fn turn_to(&mut self, site: Site) {
+        self.modrinth.turn_to(site);
+    }
+}
+
 /// Whether the user typed a full path or one from the home directory. Asked of the
 /// text: `expand` would take any other from the directory the window was started in.
 fn is_full(text: &str) -> bool {
@@ -349,10 +381,11 @@ fn is_full(text: &str) -> bool {
 pub mod testing {
     pub use super::appearance::Message as AppearanceMessage;
     pub use super::commands::Message as CommandsMessage;
+    pub use super::curseforge::no_key;
     pub use super::hosting::testing::*;
     pub use super::instance::testing::*;
     pub use super::library::{Library, Loader as LibraryLoader, Message as LibraryMessage};
-    pub use super::modrinth::Modrinth;
+    pub use super::modrinth::{Message as FindMessage, Modrinth};
     pub use super::project::{Message as ProjectMessage, ProjectPage, Tab as ProjectTab};
     pub use super::target::Target;
     pub use super::versions::{Message as VersionsMessage, Tab as VersionsTab, Versions};
@@ -407,6 +440,10 @@ pub mod testing {
         /// What the import page would make and did make.
         pub fn import(&self) -> (String, Option<String>) {
             self.instance_import.state()
+        }
+
+        pub fn import_waits(&self) -> Vec<String> {
+            self.instance_import.waits()
         }
 
         pub fn instance(&mut self) -> &mut InstancePage {

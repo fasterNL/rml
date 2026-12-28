@@ -124,6 +124,7 @@ pub enum Message {
     Image(Loaded),
     /// Background work of the application itself failed.
     Failed(String),
+    Warned(String),
     Nothing,
     Tick(Instant),
     /// The page shown looks again at what changes by itself.
@@ -347,6 +348,7 @@ impl App {
             Message::Game(event) => return self.game(event),
             Message::Image(loaded) => self.env.images.accept(loaded),
             Message::Failed(text) => self.toast(Toast::new(Kind::Error, text)),
+            Message::Warned(text) => self.toast(Toast::new(Kind::Warning, text)),
             Message::Nothing => {}
             Message::Frame => self.clock += FRAME.as_secs_f32(),
             Message::Focused(focused) => {
@@ -453,7 +455,11 @@ impl App {
                 }
             }
             Message::PaletteChosen => {
-                let pick = self.palette.as_ref().and_then(|p| p.chosen(&self.env));
+                let site = self.pages.site(&self.route);
+                let pick = self
+                    .palette
+                    .as_ref()
+                    .and_then(|p| p.chosen(&self.env, site));
                 if let Some(pick) = pick {
                     return self.handle(Message::PalettePicked(pick));
                 }
@@ -642,6 +648,9 @@ impl App {
     }
 
     fn go(&mut self, route: Route) -> Task<Message> {
+        if route == Route::Section(Section::Modrinth) {
+            self.pages.turn_to(self.pages.site(&self.route));
+        }
         if route != self.route {
             self.leave_page();
             self.history.push(std::mem::replace(&mut self.route, route));
@@ -842,6 +851,7 @@ impl App {
             return Task::none();
         }
         if !self.env.games.is_active(&key) {
+            tasks.push(self.tell_unfinished(&key));
             self.env.now = Instant::now();
             let job = preparation(&spec, self.env.instances(), self.env.fixed.is_some());
             if let Some(job) = job {
@@ -855,6 +865,23 @@ impl App {
         }
         tasks.push(self.go(Route::Game(key)));
         Task::batch(tasks)
+    }
+
+    /// Warns that the modpack still lacks files.
+    pub(super) fn tell_unfinished(&self, key: &str) -> Task<Message> {
+        let Some(name) = key.strip_prefix("instance ").map(str::to_string) else {
+            return Task::none();
+        };
+        let instances = self.env.instances();
+        Task::future(async move {
+            let read = move || Some((instances().ok()?.awaited_files(&name).len(), name));
+            match tokio::task::spawn_blocking(read).await {
+                Ok(Some((waits @ 1.., name))) => {
+                    Message::Warned(strings::curseforge::played_unfinished(waits, &clean(&name)))
+                }
+                _ => Message::Nothing,
+            }
+        })
     }
 
     fn start_game(&mut self, key: &str) -> Task<Message> {
@@ -1059,7 +1086,8 @@ impl App {
             if named(Named::Escape) {
                 self.palette = None;
             } else if named(Named::ArrowDown) || named(Named::ArrowUp) {
-                return palette.step(named(Named::ArrowDown), &self.env);
+                let site = self.pages.site(&self.route);
+                return palette.step(named(Named::ArrowDown), &self.env, site);
             }
             return Task::none();
         }

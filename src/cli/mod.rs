@@ -5,6 +5,8 @@ pub mod completion;
 #[cfg(any(feature = "instances", feature = "resman-screenshots"))]
 pub(crate) mod date;
 mod handler;
+#[cfg(feature = "curseforge")]
+pub(crate) mod html;
 #[cfg(any(feature = "ely", feature = "gui", feature = "resman-screenshots"))]
 pub(crate) mod opener;
 pub mod pipe;

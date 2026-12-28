@@ -90,10 +90,11 @@ The CLI is a thin layer on top of `rmlib`. `rml` must not re-implement launcher 
    | `forge` | `rml modloaders forge …` subcommands; `--forge` flag on `rml run` |
    | `instances` | `rml instance …`, `rml run <INSTANCE>`, `rml crash`, `rml clean` (on by default; implies `profiles`) |
    | `resman` | `rml resman …` command group |
+   | `curseforge` | `rml curseforge …`; modpacks and upgrades from CurseForge (on by default; implies `modrinth`) |
    | `resman-mods` | `rml resman mods …`; `rml resman mods upgrade` also needs `instances` and `modrinth` |
    | `resman-worlds` | `rml resman worlds …` (on by default; implies `resman`) |
    | `discord` | `rml discord …` and the activity of games in the Discord profile (on by default; implies `instances`) |
-   | `tui` | `rml tui` (off by default; implies `instances`, `modrinth` and `resman-mods`) |
+   | `tui` | `rml tui` (off by default; implies `instances`, `modrinth`, `curseforge` and `resman-mods`) |
    | `gui` | `rml gui` (off by default; implies what its pages need) |
 
    Without a feature, the corresponding command / flag is **absent** from `rml --help`, and the underlying `rmlib` module is not compiled into the binary. `rml --no-default-features` is a minimal launcher: vanilla only, no `login`, no `modloaders`.
@@ -293,10 +294,11 @@ CLI — тонкий слой над `rmlib`. `rml` не должен занов
    | `neoforge` | подкоманды `rml modloaders neoforge …`; флаг `--neoforge` у `rml run` |
    | `forge` | подкоманды `rml modloaders forge …`; флаг `--forge` у `rml run` |
    | `resman` | группа команд `rml resman …` |
+   | `curseforge` | `rml curseforge …`; сборки и обновления с CurseForge (по умолчанию; подразумевает `modrinth`) |
    | `resman-mods` | `rml resman mods …`; `rml resman mods upgrade` также требует `instances` и `modrinth` |
    | `resman-worlds` | `rml resman worlds …` (по умолчанию; подразумевает `resman`) |
    | `discord` | `rml discord …` и показ игр в профиле Discord (по умолчанию; подразумевает `instances`) |
-   | `tui` | `rml tui` (по умолчанию выключена; подразумевает `instances`, `modrinth` и `resman-mods`) |
+   | `tui` | `rml tui` (по умолчанию выключена; подразумевает `instances`, `modrinth`, `curseforge` и `resman-mods`) |
    | `gui` | `rml gui` (по умолчанию выключена; подразумевает всё нужное её страницам) |
 
    Без фичи соответствующая команда/флаг **отсутствует** в `rml --help`, а соответствующий модуль `rmlib` не компилируется в бинарь. `rml --no-default-features` — минимальный лаунчер: только vanilla, без `login` и `modloaders`.

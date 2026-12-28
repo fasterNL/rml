@@ -16,11 +16,29 @@ pub struct Downloaded {
     _dir: TempDir,
 }
 
-/// Else `pack` is the name of a modpack on Modrinth.
+#[cfg(feature = "curseforge")]
+impl Downloaded {
+    /// An archive in `dir`, or one of the player.
+    pub fn at(archive: PathBuf, dir: TempDir) -> Self {
+        Self { archive, _dir: dir }
+    }
+}
+
+/// Else `pack` is the name of a modpack on Modrinth or CurseForge.
 pub fn is_file(pack: &Path) -> bool {
     pack.is_file()
         || pack.components().count() != 1
-        || pack.extension().is_some_and(|e| e == "mrpack")
+        || pack
+            .extension()
+            .is_some_and(|e| e == "mrpack" || (cfg!(feature = "curseforge") && e == "zip"))
+}
+
+pub fn kinds(channel: VersionType) -> &'static str {
+    match channel {
+        VersionType::Release => "release",
+        VersionType::Beta => "release or beta",
+        VersionType::Alpha => "version",
+    }
 }
 
 pub async fn download(version: &Version) -> Downloaded {
@@ -64,14 +82,10 @@ pub async fn update(
         );
     }
     if found.update.is_none() {
-        let kind = match channel {
-            VersionType::Release => "release",
-            VersionType::Beta => "release or beta",
-            VersionType::Alpha => "version",
-        };
         println!(
-            "'{name}' has {}; there is no newer {kind} for Minecraft {}",
+            "'{name}' has {}; there is no newer {} for Minecraft {}",
             sanitize(&found.current.version_number),
+            kinds(channel),
             sanitize(&found.minecraft)
         );
     }

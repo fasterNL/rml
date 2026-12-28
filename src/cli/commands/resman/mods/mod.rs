@@ -23,10 +23,10 @@ pub enum ModsCommands {
     /// Check or install a compatible Modrinth release
     Update(super::manage::UpdateArgs),
     #[cfg(all(feature = "instances", feature = "modrinth", not(feature = "server")))]
-    /// Upgrade the Modrinth mods of an instance
+    /// Upgrade the mods of an instance
     Upgrade(super::upgrade::UpgradeArgs),
     #[cfg(all(feature = "modrinth", feature = "server"))]
-    /// Upgrade the Modrinth mods of an instance or a server
+    /// Upgrade the mods of an instance or a server
     Upgrade(super::upgrade::ModsUpgradeArgs),
     /// List installed mods
     List(list::ListArgs),

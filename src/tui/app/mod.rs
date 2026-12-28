@@ -4,6 +4,7 @@
 mod accounts;
 mod commands;
 mod content;
+mod curseforge;
 #[cfg(feature = "discord")]
 mod discord;
 #[cfg(feature = "server")]
@@ -30,6 +31,7 @@ pub use accounts::{AccountTab, Accounts};
 pub use commands::Console;
 #[cfg(feature = "discord")]
 pub use discord::*;
+pub use curseforge::{PlanRequest, Planned, Site};
 #[cfg(feature = "server")]
 pub use hosting::*;
 pub use list::{List, Row};
@@ -508,7 +510,8 @@ impl App {
                 .filter(|_| !on_worlds)
                 .map(|r| (self.kind.group(), r.path.clone())),
             world: row.filter(|_| on_worlds).map(|r| r.file.clone()),
-            project: self.search.results.current().map(|h| h.id.clone()),
+            project: self.search.selected(Site::Modrinth),
+            curseforge_project: self.search.selected(Site::CurseForge),
             skin: self.accounts.skin(),
             runtime: self.versions.java.current().map(|j| j.name.clone()),
             account: self

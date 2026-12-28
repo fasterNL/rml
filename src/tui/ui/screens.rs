@@ -156,7 +156,7 @@ impl Ui<'_> {
         } else if app.kind.is_worlds() {
             "Worlds appear here once the game made them"
         } else {
-            "i finds some on Modrinth"
+            "i finds some on Modrinth or CurseForge"
         };
         if self.nothing(frame, inner, list, &head, hint) {
             if let Some(right) = right {
@@ -247,7 +247,7 @@ impl Ui<'_> {
         let filters = &search.filters;
         let [top, rest] = split_top(area, 3);
         let mut chips = vec![Span::raw(" ")];
-        let mut used = 14;
+        let mut used = 6 + filters.site.title().len();
         for (text, tone) in [
             (filters.kind.as_str(), Tone::Accent),
             (filters.game_version.as_str(), Tone::Info),
@@ -261,8 +261,9 @@ impl Ui<'_> {
                 chips.push(Span::raw(" "));
             }
         }
+        let site = filters.site.title();
         #[allow(unused_mut)]
-        let mut title = Line::styled(" Modrinth ", self.theme.strong(Tone::Accent));
+        let mut title = Line::styled(format!(" {site} "), self.theme.strong(Tone::Accent));
         #[cfg(feature = "server")]
         if let Some(server) = &search.server {
             let text = format!(
@@ -305,7 +306,7 @@ impl Ui<'_> {
         let (head, hint) = if self.app.offline {
             (
                 "Offline session",
-                "offline mode is on: Modrinth needs the network",
+                "offline mode is on: searching needs the network",
             )
         } else {
             (

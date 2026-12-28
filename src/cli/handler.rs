@@ -337,6 +337,8 @@ pub async fn handle_cli() -> bool {
             },
             #[cfg(feature = "ely")]
             Commands::Ely(args) => commands::ely::handle(args).await,
+            #[cfg(feature = "curseforge")]
+            Commands::Curseforge(args) => commands::curseforge::handle(args).await,
             #[cfg(feature = "modrinth")]
             Commands::Modrinth(m) => {
                 let json = m.json;

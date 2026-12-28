@@ -16,7 +16,7 @@ rml resman mods <COMMAND>
 | `enable` | Enable a mod (remove the `.disabled` suffix). |
 | `disable` | Disable a mod (append the `.disabled` suffix). |
 | `toggle` | Toggle a mod's enabled state. |
-| `upgrade` | Upgrade the Modrinth mods of an [instance](#upgrade). |
+| `upgrade` | Upgrade the mods of an [instance](#upgrade) from Modrinth and [CurseForge](#mods-of-curseforge). |
 
 Backed by `rmlib::extra::resman::mods`.
 
@@ -44,6 +44,7 @@ Upgrades the [instance's](../instance.md) mods that Modrinth knows, for its Mine
 | `-y, --yes` | Do not ask; required without a terminal. |
 | `--channel <release\|beta\|alpha>` | Least stable releases to take. Default `release`. |
 | `--allow-incompatible` | Proceed despite the problems listed. |
+| `--downloads[=DIR]` | Take [files for a browser](#mods-of-curseforge) from this folder. Not with `--server`. |
 | `-j, --json` | Print the plan and result as JSON. |
 
 ```sh
@@ -66,6 +67,17 @@ Upgrade `sodium-extra` too, or leave `sodium` at its version.
 Disabled mods stay disabled, and nothing is ever downgraded. Every file is downloaded and verified first; then an [automatic snapshot](../snapshots.md) is taken and the files are swapped. A failure restores the snapshot, and `rml instance rollback <INSTANCE>` undoes a finished upgrade. An existing `rml-mods.lock.json` is kept up to date.
 
 A dependency you installed from somewhere other than Modrinth is not recognized and would be added again: check the plan.
+
+### Mods of CurseForge
+
+With [an API key](../curseforge.md#the-api-key) `rml` also asks CurseForge, but only about the mods that Modrinth does not know. The plan then names the site of each file:
+
+```text
+  upgrade  some-mod-1.1.jar (1.1) -> some-mod-1.2.jar (some-mod-1.2) from CurseForge
+  browser  Other Mod (other-3.jar): https://www.curseforge.com/minecraft/mc-mods/other-mod/files/1234567
+```
+
+A `browser` line is a new file that [only a browser may download](../curseforge.md#files-for-a-browser). Your old one stays until you download it and repeat the command with `--downloads[=DIR]`. If CurseForge does not answer, the plan says so and the mods of Modrinth are upgraded all the same. In the JSON output `source` is `modrinth` or `curseforge`, and `blocked` lists the files for a browser.
 
 ## Managing one file
 

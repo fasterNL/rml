@@ -1,4 +1,4 @@
-//! What something of Modrinth can be installed into, for the pages that ask.
+//! What something of a site can be installed into, for the pages that ask.
 
 use std::path::PathBuf;
 
@@ -18,6 +18,7 @@ use crate::gui::widgets::button::surface;
 use crate::gui::widgets::data::list;
 use crate::gui::widgets::dialog::Dialog;
 use crate::gui::widgets::input;
+use crate::shared::curseforge::Site;
 use crate::shared::library::{self, TargetKind};
 use crate::shared::modrinth::Installed;
 use crate::shared::text::sanitize;
@@ -144,8 +145,8 @@ pub async fn load(
     done.ok().and_then(Result::ok).unwrap_or_default()
 }
 
-/// The files of the target that Modrinth knows.
-pub async fn installed(dir: PathBuf) -> Vec<Installed> {
+/// The files of the target that the site knows.
+pub async fn installed(site: Site, dir: PathBuf) -> Vec<Installed> {
     // Data packs lie in the worlds of a game, or in the world of a server
     let folders = [
         "mods",
@@ -155,7 +156,10 @@ pub async fn installed(dir: PathBuf) -> Vec<Installed> {
         "saves/*/datapacks",
         "*/datapacks",
     ];
-    crate::shared::modrinth::installed(&dir, &folders).await
+    match site {
+        Site::Modrinth => crate::shared::modrinth::installed(&dir, &folders).await,
+        Site::CurseForge => crate::shared::curseforge::installed(&dir, &folders).await,
+    }
 }
 
 pub fn focus<M: Send + 'static>(id: &'static str) -> Do<M> {
@@ -165,6 +169,7 @@ pub fn focus<M: Send + 'static>(id: &'static str) -> Do<M> {
 /// The dialog to choose one.
 pub fn dialog<'a, M: Clone + 'a>(
     env: &'a Env,
+    site: Site,
     targets: &'a [Target],
     find: &'a str,
     on_find: impl Fn(String) -> M + 'a,
@@ -181,9 +186,9 @@ pub fn dialog<'a, M: Clone + 'a>(
         false,
         on_find,
     );
-    let fits = targets
-        .iter()
-        .filter(|t| t.name.to_lowercase().contains(&wanted));
+    let mut targets = targets.iter().filter(|t| t.to.takes(site)).peekable();
+    let none = targets.peek().is_none();
+    let fits = targets.filter(|t| t.name.to_lowercase().contains(&wanted));
     let rows = fits.map(|t| {
         let content = row![
             ui.text(sanitize(&t.name)).font(ui.fonts.medium).width(Fill),
@@ -196,7 +201,7 @@ pub fn dialog<'a, M: Clone + 'a>(
             .padding([ui.size.row_y, 8.0])
             .into()
     });
-    let body: Element<'a, M> = if targets.is_empty() {
+    let body: Element<'a, M> = if none {
         ui.muted(words::no_target()).into()
     } else {
         column![field, list(ui, rows)].spacing(8).into()

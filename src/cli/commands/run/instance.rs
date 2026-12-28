@@ -231,6 +231,14 @@ pub async fn run(name: &str, args: RunArgs) {
         );
     }
     let instances = super::super::instance::instances();
+    let waits = super::super::instance::awaited(&instances, name);
+    if waits > 0 {
+        eprintln!(
+            "{}: '{name}' lacks files of its modpack that only a browser may download ({waits}): {}",
+            Status::Warn.for_stderr(),
+            super::super::instance::finish(name)
+        );
+    }
     let mut options = PlayOptions::default();
     options.offline = args.offline;
     options.extras = args.extras.extras();

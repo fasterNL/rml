@@ -27,6 +27,6 @@ Name, version and dependencies come from the `plugin.yml` or `paper-plugin.yml` 
 rml resman plugins upgrade --server <NAME> (--all | <FILE>... | --check) [OPTIONS]
 ```
 
-Upgrades the plugins that Modrinth knows, for the Minecraft version and core of the stopped server. The options, the plan, the JSON output and the confirmation are those of [mods upgrade](mods.md#upgrade). A failure puts the files back. For Folia only versions made for it are taken.
+Upgrades the plugins that Modrinth knows, for the Minecraft version and core of the stopped server. The options except `--downloads`, the plan, the JSON output and the confirmation are those of [mods upgrade](mods.md#upgrade). A failure puts the files back. For Folia only versions made for it are taken.
 
 To install plugins, see [mods and plugins](../server.md#mods-and-plugins).

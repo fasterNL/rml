@@ -1,6 +1,6 @@
 # `rml modrinth`
 
-Modrinth API commands.
+Modrinth API commands. For the other site see [curseforge](curseforge.md).
 
 *Available when `rml` is built with the `modrinth` feature (enabled by default).*
 

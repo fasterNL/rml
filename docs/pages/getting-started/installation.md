@@ -70,3 +70,10 @@ This builds the commands alone. For the interfaces add the features `tui`, `gui`
 ```sh
 cargo build --release --features tui,gui
 ```
+
+### The key of CurseForge
+CurseForge gives [an API key](https://console.curseforge.com) to each launcher. To build yours into the program, set `RML_CURSEFORGE_KEY` for the build:
+```sh
+RML_CURSEFORGE_KEY='$2a$10$…' cargo build --release
+```
+Anyone can read the key out of the finished program, so use one that you can replace. Without the variable the program has no key, and [its users set their own](../commands/curseforge.md#the-api-key).

@@ -40,6 +40,8 @@ pub struct Target {
 pub struct LibraryRow {
     pub target: Target,
     pub pack: String,
+    /// How many files of the modpack are still to be downloaded in a browser.
+    pub waits: usize,
     /// The settings cannot be read.
     pub broken: bool,
     /// Time played, for the row.
@@ -284,6 +286,11 @@ fn instance_row(instances: &Instances, instance: &Instance, only: bool) -> Libra
     if !pack.is_empty() {
         details.push(("Pack", pack.clone()));
     }
+    let waits = instances.awaited_files(&instance.name).len();
+    if waits > 0 {
+        let text = format!("{waits} for a browser; repairing the modpack finds them");
+        details.push(("Unfinished", text));
+    }
     let mut played_as = config.clone();
     // An unreadable file stops the launch, which then says why
     let auth = config.resolved_in(&instance.dir).auth_path;
@@ -376,6 +383,7 @@ fn instance_row(instances: &Instances, instance: &Instance, only: bool) -> Libra
             saved: true,
         },
         pack,
+        waits,
         broken: false,
         played,
         recent,

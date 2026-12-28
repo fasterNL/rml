@@ -620,6 +620,7 @@ pub mod testing {
     pub use super::actions::Message as ActionMessage;
     pub use super::content::Message as ContentMessage;
     pub use super::friends::Message as FriendsMessage;
+    pub use super::pack::{Message as PackMessage, repair_without_key};
     pub use super::settings::{Key as SettingKey, Message as SettingsMessage};
     pub use super::snapshots::Message as SnapshotMessage;
     pub use super::worlds::Message as WorldMessage;
@@ -631,6 +632,13 @@ pub mod testing {
 
         pub fn name(&self) -> &str {
             &self.name
+        }
+
+        pub fn upgrade(&self) -> Option<Arc<rmlib::extra::instances::UpgradePlan>> {
+            match self.open.as_ref()? {
+                Open::Content(content::Dialogs::Upgrade(upgrade)) => upgrade.made(),
+                _ => None,
+            }
         }
 
         pub fn has_dialog(&self) -> bool {

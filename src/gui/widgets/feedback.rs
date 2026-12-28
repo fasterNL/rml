@@ -142,7 +142,7 @@ impl Kind {
 pub fn banner<'a, M: 'a>(
     ui: &Ui,
     kind: Kind,
-    title: &'a str,
+    title: impl iced::widget::text::IntoFragment<'a>,
     text: &'a str,
     button: Option<Element<'a, M>>,
 ) -> Element<'a, M> {

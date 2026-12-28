@@ -767,6 +767,19 @@ fn the_plugins_of_a_server_are_changed_and_searched_for() {
 }
 
 #[test]
+#[cfg(feature = "resman-plugins")]
+fn a_server_is_searched_for_on_modrinth_only() {
+    let mut app = with_plugins();
+    app.search.filters.site = Site::CurseForge;
+    press(&mut app, KeyCode::Char('a'));
+    assert_eq!(app.search.filters.site, Site::Modrinth);
+    assert_eq!(app.search.filters.kind, "plugin");
+    press(&mut app, KeyCode::Esc);
+    assert!(press(&mut app, KeyCode::Char('c')).is_empty());
+    assert_eq!(app.search.filters.site, Site::Modrinth);
+}
+
+#[test]
 fn w_says_why_a_crashed_server_crashed() {
     let mut app = hosting(vec![row("my", ServerState::Crashed)], &[]);
     let effects = press(&mut app, KeyCode::Char('w'));

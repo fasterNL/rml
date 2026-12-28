@@ -12,7 +12,7 @@ rml resman resourcepacks <COMMAND>
 |---|---|
 | `list` | List installed resource packs. |
 | `info` | Show info for one resource pack. |
-| `upgrade` | Upgrade the Modrinth resource packs of an [instance](#upgrade). |
+| `upgrade` | Upgrade the resource packs of an [instance](#upgrade) from Modrinth and [CurseForge](mods.md#mods-of-curseforge). |
 
 Backed by `rmlib::extra::resman::resourcepacks`.
 
@@ -93,7 +93,7 @@ Copies `.zip` files into the instance or directory named by `--instance-name <NA
 rml resman resourcepacks upgrade <INSTANCE> (--all | <FILE>... | --check) [OPTIONS]
 ```
 
-Upgrades the resource packs of an [instance](../instance.md) that Modrinth knows, for its Minecraft version. The options, the plan, the JSON output and the confirmation are those of [mods upgrade](mods.md#upgrade); `<FILE>...` are names in the `resourcepacks` folder.
+Upgrades the resource packs of an [instance](../instance.md) that Modrinth knows, for its Minecraft version. The options, the plan, the JSON output and the confirmation are those of [mods upgrade](mods.md#upgrade); `<FILE>...` are names in the `resourcepacks` folder. With an API key packs that Modrinth does not know are taken from [CurseForge](mods.md#mods-of-curseforge).
 
 ```sh
 rml resman resourcepacks upgrade fun --check

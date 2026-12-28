@@ -558,7 +558,7 @@ impl Ui<'_> {
             let rows = wrap(value, room.saturating_sub(label));
             for (i, row) in rows.into_iter().enumerate() {
                 let head = if i == 0 { *name } else { "" };
-                let style = if *name == "Problem" {
+                let style = if matches!(*name, "Problem" | "Unfinished") {
                     self.theme.tone(Tone::Bad)
                 } else {
                     Style::new()

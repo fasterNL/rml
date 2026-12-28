@@ -17,6 +17,7 @@ use crate::gui::effect::{Do, Effect};
 use crate::gui::icons::Icon;
 use crate::gui::images::block;
 use crate::gui::pages::Env;
+use crate::gui::pages::curseforge::{self, Browser};
 use crate::gui::pick::NoPicker;
 use crate::gui::pick::{self, Ask};
 use crate::gui::route::{Destination, InstanceTab, Route};
@@ -32,6 +33,7 @@ use crate::gui::widgets::input::{self, check, labelled, segments, switch};
 use crate::gui::widgets::path::{self, Act};
 use crate::gui::widgets::{Element, picture, slot};
 use crate::shared::content::{self, ContentKind};
+use crate::shared::curseforge::Site;
 use crate::shared::images::Source;
 use crate::shared::text::{clean, sanitize};
 use crate::shared::{Outcome, error};
@@ -104,6 +106,8 @@ pub(super) struct Upgrade {
     files: Vec<String>,
     channel: VersionType,
     allow: bool,
+    /// The downloads were searched too.
+    looked: bool,
     /// Absent while it is made.
     plan: Option<Outcome<Arc<UpgradePlan>>>,
     /// Which of the questions this answers.
@@ -132,6 +136,8 @@ pub enum Message {
     Check(ContentKind, Vec<String>),
     Channel(VersionType),
     Allow(bool),
+    Look,
+    Browser(Browser),
     Planned(u64, Outcome<Arc<UpgradePlan>>),
     Apply,
     Lock,
@@ -178,6 +184,13 @@ async fn look_up(path: PathBuf) -> Outcome<Vec<(&'static str, String)>> {
         .into_iter()
         .filter_map(|(label, value)| Some((label, clean(&value?))))
         .collect())
+}
+
+#[cfg(test)]
+impl Upgrade {
+    pub fn made(&self) -> Option<Arc<UpgradePlan>> {
+        self.plan.as_ref()?.as_ref().ok().cloned()
+    }
 }
 
 impl InstancePage {
@@ -348,6 +361,7 @@ impl InstancePage {
                     files,
                     channel: VersionType::Release,
                     allow: false,
+                    looked: false,
                     plan: None,
                     asked: 0,
                 })));
@@ -359,6 +373,13 @@ impl InstancePage {
                 }
                 return self.plan(env);
             }
+            Message::Look => {
+                if let Some(Open::Content(Dialogs::Upgrade(upgrade))) = &mut self.open {
+                    upgrade.looked = true;
+                }
+                return self.plan(env);
+            }
+            Message::Browser(act) => return act.effect(),
             Message::Allow(on) => {
                 if let Some(Open::Content(Dialogs::Upgrade(upgrade))) = &mut self.open {
                     upgrade.allow = on;
@@ -470,7 +491,7 @@ impl InstancePage {
         })
     }
 
-    /// Asks Modrinth what an upgrade would do. Nothing is changed.
+    /// Asks the sites what an upgrade would do. Nothing is changed.
     fn plan(&mut self, env: &Env) -> Effect<Page> {
         self.asked_plan += 1;
         let asked = self.asked_plan;
@@ -485,11 +506,12 @@ impl InstancePage {
         options.kind = kind;
         options.channel = upgrade.channel;
         options.files.clone_from(&upgrade.files);
+        options.downloads = env.searched(upgrade.looked);
         let (name, instances) = (self.name.clone(), env.instances());
         Do::Run(Task::future(async move {
             let plan = async {
-                let plan = instances()?.plan_upgrade(&name, &options).await;
-                plan.map(Arc::new).map_err(error)
+                let plan = crate::shared::curseforge::plan_upgrade(instances()?, &name, options);
+                plan.await.map(Arc::new)
             };
             Page::Content(Message::Planned(asked, plan.await))
         }))
@@ -552,6 +574,7 @@ impl InstancePage {
         };
         let project = kind.project_type().unwrap_or("mod");
         let find = Page::Go(Route::Find {
+            site: Site::Modrinth,
             into: Some(Destination::Instance(self.name.clone())),
             kind: match kind {
                 ContentKind::Packs => ProjectType::Resourcepack,
@@ -919,9 +942,10 @@ fn upgrade_dialog<'a>(env: &'a Env, upgrade: &'a Upgrade) -> Dialog<'a, Page> {
     let plan: Element<'a, Page> = match &upgrade.plan {
         None => ui.muted(words::checking()).into(),
         Some(Err(e)) => ui.text(e.as_str()).color(ui.c.error.text).into(),
-        Some(Ok(plan)) => plan_view(env, plan),
+        Some(Ok(plan)) => plan_view(env, plan, upgrade.looked),
     };
     let title = match &upgrade.plan {
+        Some(Ok(plan)) if plan.is_empty() && !plan.blocked.is_empty() => words::check().into(),
         Some(Ok(plan)) if plan.is_empty() => words::up_to_date().into(),
         Some(Ok(plan)) => words::upgrade_count(plan.upgrades.len() + plan.added.len()),
         _ => words::check().into(),
@@ -935,7 +959,7 @@ fn upgrade_dialog<'a>(env: &'a Env, upgrade: &'a Upgrade) -> Dialog<'a, Page> {
 }
 
 /// What an upgrade would do, one line for each file.
-fn plan_view<'a>(env: &'a Env, plan: &'a UpgradePlan) -> Element<'a, Page> {
+fn plan_view<'a>(env: &'a Env, plan: &'a UpgradePlan, looked: bool) -> Element<'a, Page> {
     let ui = &env.ui;
     let line = |tone, mark: &'static str, text: String| {
         row![
@@ -950,6 +974,7 @@ fn plan_view<'a>(env: &'a Env, plan: &'a UpgradePlan) -> Element<'a, Page> {
     lines.push(ui.muted(clean(&plan.target())).into());
     for m in &plan.upgrades {
         let text = format!("{}: {} → {}", m.file, m.from_version, m.to_version);
+        let text = curseforge::with_site(plan, m.source, text);
         lines.push(line(
             Some(ui.c.info),
             crate::gui::strings::shared::mark("upgrade"),
@@ -961,6 +986,7 @@ fn plan_view<'a>(env: &'a Env, plan: &'a UpgradePlan) -> Element<'a, Page> {
         if !m.needed_by.is_empty() {
             text = words::required_by(&text, &m.needed_by);
         }
+        let text = curseforge::with_site(plan, m.source, text);
         lines.push(line(
             Some(ui.c.success),
             crate::gui::strings::shared::mark("add"),
@@ -1002,5 +1028,17 @@ fn plan_view<'a>(env: &'a Env, plan: &'a UpgradePlan) -> Element<'a, Page> {
     if !plan.problems.is_empty() {
         lines.push(ui.muted(words::blocked()).into());
     }
+    if let Some(e) = &plan.curseforge_error {
+        let text = crate::gui::strings::curseforge::no_site(&clean(e));
+        lines.push(ui.text(text).color(ui.c.warning.text).into());
+    }
+    lines.extend(curseforge::blocked(
+        ui,
+        &plan.blocked,
+        &env.downloads(),
+        looked,
+        |act| Page::Content(Message::Browser(act)),
+        Page::Content(Message::Look),
+    ));
     column(lines).spacing(6).into()
 }

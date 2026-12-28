@@ -10,6 +10,8 @@
 pub mod check_upgrades;
 pub mod clone;
 pub mod create;
+#[cfg(feature = "curseforge")]
+mod curseforge;
 pub mod delete;
 pub mod edit;
 #[cfg(feature = "modrinth")]
@@ -56,7 +58,7 @@ pub enum InstanceCommands {
     /// Delete an instance and everything in it
     Delete(delete::DeleteArgs),
     #[cfg(feature = "modrinth")]
-    /// Create an instance from a modpack: a .mrpack file or one on Modrinth
+    /// Create an instance from a modpack: a file, or one by the name in its address
     Install(install::InstallArgs),
     #[cfg(feature = "modrinth")]
     /// Bring an instance to another version of its modpack
@@ -161,6 +163,27 @@ fn set_icon(instances: &Instances, name: &str, icon: Option<&str>) -> Result<(),
 fn add_icon(instances: &Instances, name: &str, json: &mut serde_json::Value) {
     if let Ok(Some(icon)) = instances.icon(name) {
         json["config"]["icon"] = icon.into();
+    }
+}
+
+/// How many files of its modpack the instance waits for.
+#[cfg_attr(not(feature = "curseforge"), allow(unused_variables))]
+pub fn awaited(instances: &Instances, name: &str) -> usize {
+    #[cfg(feature = "curseforge")]
+    return instances.awaited_files(name).len();
+    #[cfg(not(feature = "curseforge"))]
+    0
+}
+
+pub fn finish(name: &str) -> String {
+    let name = super::run::quoted(name);
+    format!("run `rml instance repair {name} --downloads`")
+}
+
+fn add_awaited(instances: &Instances, name: &str, json: &mut serde_json::Value) {
+    match awaited(instances, name) {
+        0 => {}
+        waits => json["awaited_files"] = waits.into(),
     }
 }
 

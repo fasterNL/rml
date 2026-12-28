@@ -5,13 +5,13 @@ use iced::{Center, Fill, Task};
 
 use super::load::Data;
 use super::worlds::view_shot;
-use super::{InstancePage, Message as Page, actions, unreadable};
+use super::{InstancePage, Message as Page, actions, pack, unreadable};
 use crate::gui::icons::Icon;
 use crate::gui::images::block;
 use crate::gui::pages::Env;
 use crate::gui::route::{InstanceTab, Route, Section};
 use crate::gui::strings::size;
-use crate::gui::strings::{self, instance as words};
+use crate::gui::strings::{self, curseforge, instance as words};
 use crate::gui::theme::XL;
 use crate::gui::widgets::button::{link, text_button};
 use crate::gui::widgets::clamp::clamp;
@@ -53,6 +53,14 @@ impl InstancePage {
                 .on_press(Page::Tab(InstanceTab::Logs));
             feedback::banner(ui, Kind::Error, words::crashed(), summary, Some(see.into()))
         });
+        let unfinished = (data.waits > 0).then(|| {
+            let finish = text_button(ui, curseforge::finish())
+                .small()
+                .on_press(Page::Pack(pack::Message::Finish));
+            let title = curseforge::lacks(data.waits);
+            let text = curseforge::lacks_text();
+            feedback::banner(ui, Kind::Warning, title, text, Some(finish.into()))
+        });
         let played = &data.playtime;
         let number = |name: &'static str, value: String| {
             column![ui.small(name), ui.heading(value, XL)]
@@ -73,6 +81,7 @@ impl InstancePage {
         ]
         .spacing(12);
         let main = column![
+            unfinished,
             crash,
             numbers,
             self.jump_back(env, data),

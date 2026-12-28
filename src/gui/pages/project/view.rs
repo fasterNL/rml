@@ -9,9 +9,9 @@ use super::text::{Block, Piece};
 use super::{Data, Message, Open, PART, Planned, ProjectPage, Tab};
 use crate::gui::icons::Icon;
 use crate::gui::images::block;
-use crate::gui::pages::{Env, Header, target};
+use crate::gui::pages::{Env, Header, curseforge, target};
 use crate::gui::route::{Route, Section};
-use crate::gui::strings::{self, catalog as words};
+use crate::gui::strings::{self, catalog as words, curseforge as cf_words};
 use crate::gui::tasks::{Entry, State};
 use crate::gui::theme::{LG, XL};
 use crate::gui::widgets::button::{icon_button, surface, text_button};
@@ -22,6 +22,7 @@ use crate::gui::widgets::feedback::progress;
 use crate::gui::widgets::input::{self, check, select, switch};
 use crate::gui::widgets::path;
 use crate::gui::widgets::{Element, picture, rule, slot};
+use crate::shared::curseforge::Site;
 use crate::shared::images::Source;
 use crate::shared::text::{clean, clean_lines, sanitize};
 
@@ -79,7 +80,7 @@ impl ProjectPage {
     pub(super) fn top<'a>(&'a self, env: &'a Env) -> Header<'a, Message> {
         let ui = &env.ui;
         let section = Route::Section(Section::Modrinth);
-        let crumbs = vec![(Section::Modrinth.title().to_string(), section)];
+        let crumbs = vec![(self.site.title().to_string(), section)];
         let Some(data) = self.data() else {
             return Header {
                 crumbs,
@@ -91,12 +92,7 @@ impl ProjectPage {
             .icon_url
             .clone()
             .and_then(|url| env.images.get(&Source::Url(url)));
-        let link = format!(
-            "https://modrinth.com/{}/{}",
-            sanitize(&project.project_type),
-            sanitize(&project.slug)
-        );
-        let json = serde_json::to_string_pretty(project).unwrap_or_default();
+        let (link, json) = (sanitize(&data.page()), data.json());
         let copy = |shape, word, text| icon_button(ui, shape, word, false, Message::Copy(text));
         // One install at a time: how far it is stands below
         let idle = !busy(env, &project.id);
@@ -268,7 +264,13 @@ impl ProjectPage {
 
         let numbers = [
             (words::downloads_word(), project.downloads.to_string()),
-            (words::followers(), project.followers.to_string()),
+            (
+                match self.site {
+                    Site::Modrinth => words::followers(),
+                    Site::CurseForge => cf_words::likes(),
+                },
+                project.followers.to_string(),
+            ),
             (words::client_side(), clean(&project.client_side)),
             (words::server_side(), clean(&project.server_side)),
             (words::loader(), clean(&project.loaders.join(", "))),
@@ -306,11 +308,11 @@ impl ProjectPage {
             (words::wiki(), &project.wiki_url),
             (words::discord(), &project.discord_url),
         ];
-        let page = format!(
-            "https://modrinth.com/{}/{}",
-            project.project_type, project.slug
-        );
-        let links = std::iter::once((words::page(), Some(page)))
+        let page = match self.site {
+            Site::Modrinth => words::page(),
+            Site::CurseForge => cf_words::page(),
+        };
+        let links = std::iter::once((page, Some(data.page())))
             .chain(links.map(|(word, url)| (word, url.clone())));
         let links = links.filter_map(|(word, url)| {
             let url = super::text::web(url.as_deref()?)?;
@@ -555,6 +557,7 @@ impl ProjectPage {
             .align_y(Center);
             let open = d.project.clone().map(|id| {
                 Message::Go(Route::Project {
+                    site: self.site,
                     id,
                     into: self.target.clone(),
                     install: false,
@@ -594,6 +597,7 @@ impl ProjectPage {
         Some(match self.open.as_ref()? {
             Open::Targets(find) => target::dialog(
                 env,
+                self.site,
                 self.targets.as_deref().unwrap_or_default(),
                 find,
                 Message::Find,
@@ -708,7 +712,10 @@ impl ProjectPage {
         let mut lines: Vec<Element<'a, Message>> = Vec::new();
         match &planned.plan {
             None => lines.push(ui.muted(words::planning()).into()),
-            Some(Err(e)) => lines.push(ui.text(e.as_str()).color(ui.c.error.text).into()),
+            Some(Err(e)) => lines.push(curseforge::failed(ui, e, super::in_browser)),
+            Some(Ok(Plan::Pack { blocked, .. })) if !blocked.is_empty() => {
+                lines.push(ui.muted(cf_words::pack_blocked()).into());
+            }
             Some(Ok(Plan::Pack { name, .. })) => {
                 lines.push(line("new", Some(ui.c.success), name.clone()));
                 lines.push(ui.muted(words::new_instance_pack()).into());
@@ -716,10 +723,12 @@ impl ProjectPage {
             Some(Ok(Plan::Mods { plan, server })) => {
                 for m in &plan.upgrades {
                     let text = format!("{}: {} → {}", m.file, m.from_version, m.to_version);
+                    let text = curseforge::with_site(plan, m.source, text);
                     lines.push(line("replace", Some(ui.c.info), clean(&text)));
                 }
                 for m in &plan.added {
                     let text = format!("{} ({})", m.file, m.version);
+                    let text = curseforge::with_site(plan, m.source, text);
                     lines.push(line(
                         crate::gui::strings::shared::mark("add"),
                         Some(ui.c.success),
@@ -749,7 +758,9 @@ impl ProjectPage {
                         clean(&m.to_string()),
                     ));
                 }
-                if plan.is_empty() {
+                if plan.is_empty() && !plan.blocked.is_empty() {
+                    lines.push(ui.muted(cf_words::nothing_without()).into());
+                } else if plan.is_empty() {
                     lines.push(ui.muted(words::nothing_to_do()).into());
                 } else if server.is_none() {
                     lines.push(ui.muted(words::snapshot_note()).into());
@@ -791,11 +802,24 @@ impl ProjectPage {
                         text,
                     ));
                 }
+                if files.is_empty() {
+                    lines.push(ui.muted(cf_words::nothing_without()).into());
+                }
                 if files.iter().any(|f| f.exists) {
                     let on = planned.replace;
                     lines.push(check(ui, words::replace(), on, Message::Replace));
                 }
             }
+        }
+        if let Some(Ok(plan)) = &planned.plan {
+            lines.extend(curseforge::blocked(
+                ui,
+                plan.blocked(),
+                &env.downloads(),
+                planned.looked,
+                super::in_browser,
+                Message::LookForFiles,
+            ));
         }
         let install = self.ready().map(|_| Message::Apply);
         let title = data.map_or_else(String::new, |d| sanitize(&d.project.title));

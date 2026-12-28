@@ -104,17 +104,34 @@ Without `--version` the newest release is taken; `--channel beta` and `--channel
 
 A modpack can contain any mod: install packs only from sources you trust.
 
+### Modpacks of CurseForge
+
+```sh
+rml instance install <FILE.zip> [--name <NAME>] [--downloads[=DIR]]
+rml instance install --curseforge <MODPACK> [--name <NAME>] [--version <V> | --channel <release|beta|alpha>] [--downloads[=DIR]]
+```
+
+The same for a `.zip` from [curseforge.com](https://www.curseforge.com/minecraft/search?class=modpacks), a file or one by the name in its address. Both need [an API key](curseforge.md#the-api-key): the `.zip` names its mods only by numbers. `--version` takes the name or the number of a file. Optional mods are installed disabled: [turn on](resman/mods.md) those you want.
+
+Some mods can be [for a browser only](curseforge.md#files-for-a-browser). The instance is made without them, and `rml` lists their pages. Until they are there it is marked as unfinished in `instance list` and `instance show`, and `rml run` warns about it. Download the files, then finish the instance:
+
+```sh
+rml instance repair fun --downloads
+```
+
+What is still missing is listed again, and the exit code is 1.
+
 ## upgrade, repair
 
 ```sh
-rml instance upgrade <NAME> [--version <V> | --channel <release|beta|alpha>] [--take <PATH>] [--no-world-backup] [--check] [-y]
-rml instance upgrade <NAME> <FILE.mrpack> [--take <PATH>] [--no-world-backup] [--check] [-y]
-rml instance repair <NAME> [PATH...] [--pack <FILE.mrpack>] [--check] [-y]
+rml instance upgrade <NAME> [--version <V> | --channel <release|beta|alpha>] [--take <PATH>] [--no-world-backup] [--downloads[=DIR]] [--check] [-y]
+rml instance upgrade <NAME> <FILE> [--take <PATH>] [--no-world-backup] [--downloads[=DIR]] [--check] [-y]
+rml instance repair <NAME> [PATH...] [--pack <FILE>] [--downloads[=DIR]] [--check] [-y]
 ```
 
 `upgrade` brings an instance made with `install` to another version of its modpack. It prints what would change and asks for confirmation; without a terminal pass `-y, --yes`. `--check` only prints it.
 
-Without a file the newest version for the same Minecraft and loader is taken from Modrinth. If the newest one of all is for a later Minecraft, `rml` says so and leaves it to you: `--version <V>` takes any version of the pack, also an older one. A pack that Modrinth does not know needs the file.
+Without a file the newest version for the same Minecraft and loader is taken from the site of the pack, Modrinth or CurseForge. If the newest one of all is for a later Minecraft, `rml` says so and leaves it to you: `--version <V>` takes any version of the pack, also an older one. A pack that the site does not know needs the file.
 
 ```text
 Fun 1.0 -> Fun 2.0
@@ -134,21 +151,21 @@ to download: 2.1 MiB
 
 In the printed plan, `(yours: …)` after a `replace` or `remove` line says that your file is lost and why: `changed in the instance`, or `another version, put back to that of the pack` for a mod you installed in another version. `rml instance rollback` brings them back.
 
-`repair` downloads the files of the pack that are missing. Files that differ from the pack are only listed: name those that should be replaced. Files that were inside the pack, such as settings and scripts, need the `.mrpack` that the instance was made from, given with `--pack`. After an installation by name, download that version from the page of the modpack.
+`repair` downloads the files of the pack that are missing. Files that differ from the pack are only listed: name those that should be replaced. Files that were inside the pack, such as settings and scripts, need the `.mrpack` or `.zip` that the instance was made from, given with `--pack`. After an installation by name, download that version from the page of the modpack.
 
 Close the game first. Instances made by rml 0.17 or older have no list of their files: create them again from the `.mrpack`.
 
 ## check-upgrades
 
 ```sh
-rml instance check-upgrades [--kind mods|resourcepacks|shaders] [--channel release|beta|alpha] [-j]
+rml instance check-upgrades [--kind mods|resourcepacks|shaders] [--channel release|beta|alpha] [--downloads[=DIR]] [-j]
 ```
 
 Shows for every instance what an upgrade would change, and changes nothing. An instance that cannot be checked, such as one without a mod loader, shows its error. In `rml tui` it is in the `m` menu of the library.
 
 ## import and install: --check
 
-`rml instance import <PATH> --check` and `rml instance install <MODPACK> --check` show the name, Minecraft, loader, files and what would be left out, and write and download nothing. Only the `.mrpack` of a modpack given by its name is downloaded, and deleted again. `-j` with it prints JSON. In `rml tui` they are options of both forms.
+`rml instance import <PATH> --check` and `rml instance install <MODPACK> --check` show the name, Minecraft, loader, files and what would be left out, and write and download nothing. Only the file of a modpack given by its name is downloaded, and deleted again. `-j` with it prints JSON. In `rml tui` they are options of both forms.
 
 ## import, export, shortcut, playtime
 
