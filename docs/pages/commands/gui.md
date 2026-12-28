@@ -95,6 +95,8 @@ English, Ukrainian and Russian. The window takes the language of the system; ano
 
 ## Skins and accounts
 
+The window renews saved accounts that are about to expire, at start and every hour, and says so if one needs a new sign-in. After **Ely.by in the browser** it also connects the same account on the ely.by site, opening the browser once more if needed.
+
 An account of the ely.by site, which keeps your skins, is not the same as an ely.by game account. Add one or more of them on **Accounts**, by the key or from the browser as in [`rml ely session`](ely.md#session), and link each to its game account: a **Skins** button then shows there. Microsoft accounts and offline names cannot be linked.
 
 On **Skins**, drag the large player to turn it and use the wheel to come closer.

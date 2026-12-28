@@ -100,4 +100,14 @@ fn clap_schema() {
 fn ely_browser_login_needs_no_password() {
     use clap::Parser;
     assert!(Cli::try_parse_from(["rml", "login", "ely", "--browser"]).is_ok());
+    #[cfg(feature = "profiles")]
+    {
+        let parse = |args: &[&str]| Cli::try_parse_from([&["rml", "login", "ely"], args].concat());
+        assert!(parse(&["--renew", "Alex", "--json"]).is_ok());
+        assert!(parse(&["--browser", "--save", "--no-site"]).is_ok());
+        assert!(parse(&["--no-site", "--patch"]).is_err());
+        for other in ["--browser", "--save", "--patch", "--ask", "--login=a"] {
+            assert!(parse(&["--renew", "Alex", other]).is_err(), "{other}");
+        }
+    }
 }

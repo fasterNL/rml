@@ -1,6 +1,8 @@
 #[cfg(feature = "ely")]
 pub mod ely;
 pub mod ms;
+#[cfg(feature = "profiles")]
+mod renew;
 
 use clap::Subcommand;
 #[cfg(feature = "ely")]

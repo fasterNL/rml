@@ -23,34 +23,6 @@ pub struct RefreshArgs {
     pub profile: Option<String>,
 }
 
-#[cfg(feature = "profiles")]
-async fn renew(name: &str, dir: Option<&std::path::Path>, json: bool) {
-    let before = load_profile_at(dir, ProfileKind::Ms, name)
-        .unwrap_or_else(|e| crate::cli::fail(e))
-        .map(|p| p.access_token);
-    let profile = profiles::refresh_ms_profile_at(dir, name)
-        .await
-        .unwrap_or_else(|e| crate::cli::fail(format_args!("failed to renew {name:?}: {e}")));
-    let renewed = before.is_some_and(|token| token != profile.access_token);
-    if json {
-        println!(
-            "{}",
-            serde_json::json!({
-                "profile": profile.username,
-                "renewed": renewed,
-                "expires_at": profile.expires_at,
-            })
-        );
-        return;
-    }
-    let what = if renewed { "renewed" } else { "still valid:" };
-    println!(
-        "{}: {what} {}",
-        Status::Ok.as_auto_colored_str(),
-        sanitize(&profile.username)
-    );
-}
-
 /// One that cannot be decrypted is left out with a warning, so that the others are renewed.
 #[cfg(feature = "profiles")]
 fn profiles_of(
@@ -78,7 +50,8 @@ fn profiles_of(
 pub async fn handler(args: RefreshArgs, auth_path: Option<std::path::PathBuf>) {
     #[cfg(feature = "profiles")]
     if let Some(name) = &args.profile {
-        return renew(name, auth_path.as_deref(), args.json).await;
+        let dir = auth_path.as_deref();
+        return super::super::renew::renew(ProfileKind::Ms, name, dir, args.json).await;
     }
     let saved = match rmlib::core::auth::load_tokens_at(auth_path.as_deref()) {
         Ok(Some(t)) => t,
@@ -108,11 +81,16 @@ pub async fn handler(args: RefreshArgs, auth_path: Option<std::path::PathBuf>) {
                 .await
                 .unwrap_or_else(|e| crate::cli::fail(e));
             if fresh.has_license {
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |d| d.as_secs());
                 for found in profiles_of(&fresh.uuid, names, dir) {
                     let mut p = found.unwrap_or_else(|e| crate::cli::fail(e));
                     p.access_token = fresh.access_token.clone();
                     p.xuid = Some(fresh.xuid.clone());
                     p.has_license = Some(true);
+                    p.refresh_token = Some(tokens.refresh_token.clone());
+                    p.expires_at = fresh.expires_in.map(|secs| now + secs);
                     profiles::save_profile_at(dir, ProfileKind::Ms, &p)
                         .unwrap_or_else(|e| crate::cli::fail(e));
                 }
