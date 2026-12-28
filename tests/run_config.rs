@@ -256,6 +256,10 @@ fn a_broken_file_is_not_saved_over() {
         assert!(text(&out.stderr).contains("nothing was saved"), "{out:?}");
         assert_eq!(std::fs::read_to_string(&file).unwrap(), broken);
     }
+    let save = ["--game-path", "pack", "--instance-output"];
+    let out = home.run(&[&["run", "1.21"], &save[..]].concat(), 1);
+    assert!(text(&out.stderr).contains("nothing was saved"), "{out:?}");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), broken);
     // Where there is none yet, one is made
     home.run(&["run", "--instance", "new", "--instance-output"], 0);
     assert!(home.path("new/rml.json").is_file());

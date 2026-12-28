@@ -39,12 +39,16 @@ fn is_plain(word: &str) -> bool {
     !word.is_empty() && word.chars().all(plain)
 }
 
+fn in_single_quotes(word: &str) -> String {
+    format!("'{}'", word.replace('\'', r"'\''"))
+}
+
 /// A word for a field of a form, which reads the same quotes on every system.
 pub fn quoted(word: &str) -> String {
     if is_plain(word) {
         word.to_string()
     } else {
-        format!("'{}'", word.replace('\'', r"'\''"))
+        in_single_quotes(word)
     }
 }
 
@@ -60,14 +64,14 @@ pub fn for_shell(word: &str) -> String {
 /// In the quotes of a shell: `cmd` knows only double ones.
 pub fn enclosed(word: &str) -> String {
     if !cfg!(windows) {
-        return format!("'{}'", word.replace('\'', r"'\''"));
+        return in_single_quotes(word);
     }
-    // Backslashes before a quote count twice
+    // Backslashes before a quote count twice. After `\"` the rest would be outside for `cmd`
     let parts = word.split('"').map(|part| {
         let end = part.trim_end_matches('\\').len();
         format!("{part}{}", &part[end..])
     });
-    format!("\"{}\"", parts.collect::<Vec<_>>().join(r#"\""#))
+    format!("\"{}\"", parts.collect::<Vec<_>>().join("\"\""))
 }
 
 impl Invocation {
@@ -281,7 +285,7 @@ fn a_shown_word_is_one_in_the_shell() {
     ];
     let shown = words.map(for_shell).join(" ");
     if cfg!(windows) {
-        let expected = r#"1.21 "" "my pack" "C:\new packs\\" "-Da=\"b c\"" "a\\\"b""#;
+        let expected = r#"1.21 "" "my pack" "C:\new packs\\" "-Da=""b c""" "a\\""b""#;
         assert_eq!(shown, expected);
     } else {
         let expected = r#"1.21 '' 'my pack' 'C:\new packs\' '-Da="b c"' 'a\"b'"#;

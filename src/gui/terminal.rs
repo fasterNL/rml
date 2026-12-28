@@ -115,14 +115,28 @@ fn keep_open(
     mut output: std::fs::File,
 ) -> std::io::Result<i32> {
     use std::io::{BufRead, Write};
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::System::Console::{GetConsoleMode, SetConsoleMode};
+    let mut mode = 0;
+    // SAFETY: the handle is open, and `mode` is written before it is used
+    let known = unsafe { GetConsoleMode(input.as_raw_handle(), &mut mode) } != 0;
     command.stdin(input.try_clone()?);
     command
         .stdout(output.try_clone()?)
         .stderr(output.try_clone()?);
     let status = command.status()?;
+    // Stopped at a password, a command leaves the console without whole lines
+    if known {
+        // SAFETY: the same handle, still open
+        unsafe { SetConsoleMode(input.as_raw_handle(), mode) };
+    }
     write!(output, "\nPress Enter to close ")?;
     // As bytes: what is typed there need not be UTF-8
-    std::io::BufReader::new(input).read_until(b'\n', &mut Vec::new())?;
+    let (mut input, mut line) = (std::io::BufReader::new(input), Vec::new());
+    // Ctrl+C ends a read, but not the line
+    while !line.ends_with(b"\n") {
+        input.read_until(b'\n', &mut line)?;
+    }
     Ok(status.code().unwrap_or(1))
 }
 
