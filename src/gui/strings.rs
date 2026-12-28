@@ -2874,6 +2874,215 @@ pub mod settings {
     }
 }
 
+// Discord
+#[cfg(feature = "discord")]
+pub mod discord {
+    use std::borrow::Cow;
+
+    use crate::gui::lang;
+    use crate::shared::discord::{Cell, Key, State};
+    use crate::shared::text::clean;
+
+    super::texts! {
+        "discord";
+        title,
+        subtitle,
+        show,
+        about,
+        configure,
+        activity,
+        general,
+        state_launcher,
+        state_install,
+        state_singleplayer,
+        state_multiplayer,
+        when_launcher,
+        when_install,
+        when_singleplayer,
+        when_multiplayer,
+        defaults,
+        all_defaults,
+        line1,
+        line2,
+        no_line,
+        line_help,
+        insert,
+        large,
+        small,
+        own_link,
+        picture_minecraft,
+        picture_launcher,
+        picture_server,
+        picture_player,
+        picture_cover,
+        picture_loader,
+        picture_none,
+        time,
+        time_help,
+        button1,
+        button2,
+        opens,
+        opens_modpack_or_rml,
+        opens_modpack,
+        opens_join,
+        opens_rml,
+        opens_profile,
+        opens_none,
+        buttons_help,
+        hide_address,
+        hide_address_about,
+        hide_world,
+        hide_world_about,
+        hide_nick,
+        hide_nick_about,
+        idle,
+        idle_about,
+        value_instance,
+        value_version,
+        value_loader,
+        value_account,
+        value_mods,
+        value_stage,
+        value_percent,
+        value_world,
+        value_server,
+        value_server_name,
+        value_players,
+        value_max,
+        value_action,
+        card,
+        example,
+        playing,
+        all_off,
+        off_nothing,
+        fix_first,
+        not_running,
+        no_application,
+        wrong_empty,
+        wrong_control,
+    }
+
+    pub fn state(state: State) -> &'static str {
+        match state {
+            State::Launcher => state_launcher(),
+            State::Install => state_install(),
+            State::Singleplayer => state_singleplayer(),
+            State::Multiplayer => state_multiplayer(),
+        }
+    }
+
+    pub fn when(state: State) -> &'static str {
+        match state {
+            State::Launcher => when_launcher(),
+            State::Install => when_install(),
+            State::Singleplayer => when_singleplayer(),
+            State::Multiplayer => when_multiplayer(),
+        }
+    }
+
+    /// The name of a key and what it does.
+    pub fn key(key: Key) -> (&'static str, &'static str) {
+        match key.name() {
+            "hide-address" => (hide_address(), hide_address_about()),
+            "hide-world" => (hide_world(), hide_world_about()),
+            "hide-nick" => (hide_nick(), hide_nick_about()),
+            "idle" => (idle(), idle_about()),
+            other => (other, ""),
+        }
+    }
+
+    /// A picture, or what a button opens. What is not known stays as `about` has it.
+    pub fn choice(cell: Cell, name: &str, about: &'static str) -> &'static str {
+        match (cell, name) {
+            (Cell::Picture(..), "minecraft") => picture_minecraft(),
+            (Cell::Picture(..), "launcher") => picture_launcher(),
+            (Cell::Picture(..), "server") => picture_server(),
+            (Cell::Picture(..), "player") => picture_player(),
+            (Cell::Picture(..), "cover") => picture_cover(),
+            (Cell::Picture(..), "loader") => picture_loader(),
+            (Cell::Picture(..), "none") => picture_none(),
+            (_, "modpack or rml") => opens_modpack_or_rml(),
+            (_, "modpack") => opens_modpack(),
+            (_, "join") => opens_join(),
+            (_, "rml") => opens_rml(),
+            (_, "profile") => opens_profile(),
+            (_, "none") => opens_none(),
+            _ => about,
+        }
+    }
+
+    pub fn value(name: &str, about: &'static str) -> &'static str {
+        match name {
+            "instance" => value_instance(),
+            "version" => value_version(),
+            "loader" => value_loader(),
+            "account" => value_account(),
+            "mods" => value_mods(),
+            "stage" => value_stage(),
+            "percent" => value_percent(),
+            "world" => value_world(),
+            "server" => value_server(),
+            "server_name" => value_server_name(),
+            "players" => value_players(),
+            "max" => value_max(),
+            "action" => value_action(),
+            _ => about,
+        }
+    }
+
+    pub fn off_instead(shown: State) -> String {
+        lang::fill("discord.off_instead", &[("state", &state(shown))])
+    }
+
+    /// One of the obstacles, which are English for the terminal too.
+    pub fn not_shown(reason: &str) -> String {
+        match reason {
+            "Discord is not running" => not_running().into(),
+            "this build of rml has no Discord application" => no_application().into(),
+            other => lang::fill("discord.not_shown", &[("reason", &clean(other))]),
+        }
+    }
+
+    /// What is wrong with a field, which is English for the terminal too.
+    pub fn wrong(error: &str) -> Cow<'_, str> {
+        known(error).unwrap_or_else(|| clean(error).into())
+    }
+
+    fn known(error: &str) -> Option<Cow<'_, str>> {
+        let up_to = |key: &str, most: &str| Some(lang::fill(key, &[("most", &most)]).into());
+        if error.starts_with("invalid idle ") {
+            let (_, most) = error.strip_suffix(')')?.rsplit_once(" to ")?;
+            return up_to("discord.wrong_idle", most);
+        }
+        // The prefix names the state and the field, which are on the screen
+        let (_, said) = error.split_once(": ")?;
+        if said.starts_with("invalid picture ") || said.starts_with("invalid button ") {
+            let (_, rest) = said.rsplit_once(" a link of up to ")?;
+            return up_to("discord.wrong_link", rest.split_once(' ')?.0);
+        }
+        if let Some((name, states)) = said.split_once(" is only for ") {
+            let has = |one: &State| states.split([',', ' ']).any(|word| word == one.name());
+            let states: Vec<&str> = State::ALL.into_iter().filter(has).map(state).collect();
+            let states = states.join(", ");
+            return Some(
+                lang::fill("discord.only_for", &[("name", &name), ("states", &states)]).into(),
+            );
+        }
+        if let Some(rest) = said.strip_prefix("there is no ") {
+            let (name, _) = rest.split_once("; ")?;
+            return Some(lang::fill("discord.no_value", &[("name", &name)]).into());
+        }
+        if let Some((_, rest)) = said.split_once(" has at most ") {
+            return up_to("discord.too_long", rest.split_once(' ')?.0);
+        }
+        if said.contains(" cannot be empty") {
+            return Some(wrong_empty().into());
+        }
+        let control = said.ends_with(" cannot have line breaks or control characters");
+        control.then(|| wrong_control().into())
+    }
+}
+
 // Commands
 pub mod commands {
     use crate::gui::lang;

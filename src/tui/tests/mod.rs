@@ -1,3 +1,5 @@
+#[cfg(feature = "discord")]
+mod discord;
 mod draw;
 mod forms;
 #[cfg(feature = "server")]

@@ -154,6 +154,14 @@ impl App {
                 }
                 Err(e) => self.settings.fail(e),
             },
+            #[cfg(feature = "discord")]
+            Reply::Discord(request, result) => {
+                if let Some(draft) = self.fetched(request, result)
+                    && matches!(self.overlay, Overlay::None)
+                {
+                    self.overlay = Overlay::Discord(Box::new(DiscordView::new(*draft)));
+                }
+            }
             Reply::Project(request, result) => {
                 if let Some(view) = self.fetched(request, result)
                     && matches!(self.overlay, Overlay::None)

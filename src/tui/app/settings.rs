@@ -168,7 +168,11 @@ impl App {
             ("offline" | "images", KeyCode::Enter | KeyCode::Char(' ')) => {
                 return self.flip(row.key, row.configured != "on");
             }
-            ("theme" | "background_effect" | "offline" | "images", code) => {
+            #[cfg(feature = "discord")]
+            ("discord", KeyCode::Enter | KeyCode::Char(' ')) => {
+                return self.fetch("reading the settings", Effect::LoadDiscord);
+            }
+            ("theme" | "background_effect" | "offline" | "images" | "discord", code) => {
                 return self.other_key(code);
             }
             _ => return self.directory_key(row, key.code),

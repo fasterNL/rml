@@ -80,7 +80,12 @@ pub fn run(args: &GuiArgs) -> crate::shared::Outcome<()> {
     for font in theme::fonts::FILES {
         window = window.font(*font);
     }
-    window.run().map_err(|e| strings::no_window(&e.to_string()))
+    #[cfg(feature = "discord")]
+    let discord = crate::shared::discord::Launcher::start();
+    let closed = window.run().map_err(|e| strings::no_window(&e.to_string()));
+    #[cfg(feature = "discord")]
+    drop(discord);
+    closed
 }
 
 /// The grass block, 32 by 32.

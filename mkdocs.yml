@@ -59,6 +59,7 @@ nav:
       - server: pages/commands/server.md
       - tui: pages/commands/tui.md
       - gui: pages/commands/gui.md
+      - discord: pages/commands/discord.md
       - crash: pages/commands/crash.md
       - clean: pages/commands/clean.md
       - verify: pages/commands/verify.md

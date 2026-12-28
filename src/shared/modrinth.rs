@@ -246,11 +246,22 @@ pub async fn install_pack(
         .await
         .map_err(error)?;
     let progress = say.clone();
+    #[cfg(feature = "discord")]
+    let discord =
+        super::discord::Game::of_pack(&instances, &archive, None, Some(&chosen.project_id));
     let made = instances
-        .import_mrpack(&archive, None, move |done, total| {
+        .import_mrpack(&archive, None, |done, total| {
+            #[cfg(feature = "discord")]
+            if let Some(discord) = &discord {
+                discord.progress(done, total);
+            }
             progress(format!("downloading {done}/{total} files"));
         })
-        .await
-        .map_err(error)?;
+        .await;
+    #[cfg(feature = "discord")]
+    if let Some(discord) = discord {
+        discord.close_later(std::time::Duration::ZERO);
+    }
+    let made = made.map_err(error)?;
     Ok((clean(&chosen.name), made.instance.name))
 }

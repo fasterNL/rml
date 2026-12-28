@@ -437,6 +437,8 @@ pub enum Overlay {
     },
     BackgroundPicker(List<BackgroundEffect>),
     Form(Box<Form>),
+    #[cfg(feature = "discord")]
+    Discord(Box<super::DiscordView>),
     /// The filters of the search, as the arguments of `rml modrinth search`.
     Filters(Box<Form>),
     /// The output of the last command.
@@ -517,6 +519,10 @@ pub enum Effect {
     /// The `offline` or `images` row, on or off.
     SaveSwitch(&'static str, bool),
     SaveBackground(BackgroundEffect),
+    #[cfg(feature = "discord")]
+    LoadDiscord(u64),
+    #[cfg(feature = "discord")]
+    SaveDiscord(Box<crate::shared::discord::Draft>),
     LoadLog(u64, PathBuf, LogSource, Option<Stamp>),
     Crash(u64, Target),
     /// Run `rml` in the background and show its output.
@@ -566,6 +572,8 @@ pub enum Reply {
     /// The skins and how many pages there are.
     Skins(u64, Outcome<(Vec<SkinRow>, u32)>),
     Settings(u64, Outcome<Vec<SettingRow>>),
+    #[cfg(feature = "discord")]
+    Discord(u64, Outcome<Box<crate::shared::discord::Draft>>),
     /// What one directory takes, by the key of its setting.
     Size(u64, Outcome<(&'static str, rmlib::core::dir_size::DirSize)>),
     Log(u64, Outcome<Option<(Vec<String>, Option<Stamp>)>>),

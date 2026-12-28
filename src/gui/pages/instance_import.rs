@@ -27,6 +27,8 @@ use crate::gui::widgets::feedback::{self, Kind, Toast};
 use crate::gui::widgets::forms;
 use crate::gui::widgets::input;
 use crate::gui::widgets::{Element, picture, rule, slot};
+#[cfg(feature = "discord")]
+use crate::shared::discord::Game;
 use crate::shared::text::{clean, sanitize};
 use crate::shared::{Outcome, error, file_name};
 
@@ -162,6 +164,8 @@ impl InstanceImport {
         let title = strings::importing(&sanitize(&name));
         let key = Spec::instance_key(&name);
         let path = preview.path.clone();
+        #[cfg(feature = "discord")]
+        let tested = env.fixed.is_some();
         let job = match preview.source {
             Source::Prism => Job::files(title, Changed::Library, move || {
                 let done = instances()?.import_prism(&path, Some(&name));
@@ -174,11 +178,26 @@ impl InstanceImport {
                     .map_err(error)??;
                 progress.stage(strings::stage_pack());
                 let told = progress.clone();
+                #[cfg(feature = "discord")]
+                let discord = if tested {
+                    None
+                } else {
+                    Game::of_pack(&instances, &path, Some(&name), None)
+                };
                 let made =
-                    instances.import_mrpack_without(&path, Some(&name), &skip, move |done, all| {
+                    instances.import_mrpack_without(&path, Some(&name), &skip, |done, all| {
+                        #[cfg(feature = "discord")]
+                        if let Some(discord) = &discord {
+                            discord.progress(done, all);
+                        }
                         told.files(done, all)
                     });
-                let made = progress.bytes.track(made).await.map_err(error)?;
+                let made = progress.bytes.track(made).await;
+                #[cfg(feature = "discord")]
+                if let Some(discord) = discord {
+                    discord.close_later(std::time::Duration::ZERO);
+                }
+                let made = made.map_err(error)?;
                 Ok(strings::imported(&sanitize(&made.instance.name)))
             }),
         };

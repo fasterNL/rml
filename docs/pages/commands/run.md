@@ -52,6 +52,8 @@ Run Minecraft client, or start an [instance](instance.md).
 | `--quilt <QUILT_VERSION>` | **Optional.** Specify Quilt Loader version to run. Conflicts with `--fabric` and `--neoforge`. | — |
 | `--neoforge <NEOFORGE_VERSION>` | **Optional.** Specify NeoForge version to run. Conflicts with `--fabric` and `--quilt`. | — |
 
+Your Discord profile can show the game, see [discord](discord.md).
+
 ### Launch summary
 
 Before starting Java, `rml run` prints the resolved launch configuration to stderr:

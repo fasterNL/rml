@@ -147,6 +147,8 @@ impl Ui<'_> {
             }
             Overlay::Form(form) => self.form(frame, area, form, "Command"),
             Overlay::Filters(form) => self.form(frame, area, form, "Filters"),
+            #[cfg(feature = "discord")]
+            Overlay::Discord(view) => self.discord(frame, area, view),
             Overlay::Console => self.console(frame, area),
             Overlay::Terminal => self.terminal(frame, area),
         }

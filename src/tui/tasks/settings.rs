@@ -54,6 +54,8 @@ pub fn rows() -> Outcome<Vec<SettingRow>> {
             writable: true,
         });
     }
+    #[cfg(feature = "discord")]
+    rows.push(discord_row());
     rows.push(SettingRow {
         key: "theme",
         about: "Launcher theme",
@@ -72,6 +74,28 @@ pub fn rows() -> Outcome<Vec<SettingRow>> {
         ..SettingRow::default()
     });
     Ok(rows)
+}
+
+#[cfg(feature = "discord")]
+fn discord_row() -> SettingRow {
+    use crate::shared::discord::{Settings, obstacles};
+
+    let settings = Settings::read();
+    let value = if settings.enabled { "on" } else { "off" };
+    let effective = match obstacles(&settings).first() {
+        Some(obstacle) if settings.enabled => format!("on, but {obstacle}"),
+        _ => value.to_string(),
+    };
+    SettingRow {
+        key: "discord",
+        about: "Discord activity",
+        configured: value.into(),
+        effective,
+        default: "off".into(),
+        overridden: false,
+        exists: true,
+        writable: true,
+    }
 }
 
 pub fn set(key: &str, value: Option<&str>) -> Outcome<String> {

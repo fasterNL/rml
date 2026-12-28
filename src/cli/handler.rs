@@ -85,6 +85,8 @@ pub async fn handle_cli() -> bool {
                 }
             },
             Commands::Config { command } => commands::config::handle(command),
+            #[cfg(feature = "discord")]
+            Commands::Discord { command } => commands::discord::handle(command),
             Commands::Java(args) => commands::java::handle(args).await,
             Commands::Doctor { network, json } => commands::config::doctor(network, json).await,
             #[cfg(feature = "profiles")]

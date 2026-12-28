@@ -7,6 +7,8 @@ mod accounts;
 mod appearance;
 mod clean;
 mod commands;
+#[cfg(feature = "discord")]
+mod discord;
 mod game;
 mod home;
 mod hosting;
@@ -219,76 +221,76 @@ pub trait Page: Default {
 }
 
 macro_rules! pages {
-    ($($name:ident($field:ident: $page:ty) = $route:pat,)+) => {
+    ($($(#[$when:meta])* $name:ident($field:ident: $page:ty) = $route:pat,)+) => {
         /// A message to one of the pages.
         #[derive(Clone, Debug)]
         pub enum Message {
-            $($name(<$page as Page>::Message)),+
+            $($(#[$when])* $name(<$page as Page>::Message)),+
         }
 
         #[derive(Default)]
         pub struct Pages {
-            $($field: $page),+
+            $($(#[$when])* $field: $page),+
         }
 
         impl Pages {
             pub fn open(&mut self, route: &Route, env: &Env) -> Effect<Message> {
                 match route {
-                    $($route => self.$field.open(route, env).map(Message::$name)),+
+                    $($(#[$when])* $route => self.$field.open(route, env).map(Message::$name)),+
                 }
             }
 
             pub fn update(&mut self, message: Message, env: &Env) -> Effect<Message> {
                 match message {
-                    $(Message::$name(m) => self.$field.update(m, env).map(Message::$name)),+
+                    $($(#[$when])* Message::$name(m) => self.$field.update(m, env).map(Message::$name)),+
                 }
             }
 
             pub fn changed(&mut self, route: &Route, what: Changed, env: &Env) -> Effect<Message> {
                 match route {
-                    $($route => self.$field.changed(what, env).map(Message::$name)),+
+                    $($(#[$when])* $route => self.$field.changed(what, env).map(Message::$name)),+
                 }
             }
 
             pub fn close(&mut self, route: &Route) {
                 match route {
-                    $($route => self.$field.close()),+
+                    $($(#[$when])* $route => self.$field.close()),+
                 }
             }
 
             pub fn printed(&mut self, route: &Route, key: &str) -> Effect<Message> {
                 match route {
-                    $($route => self.$field.printed(key).map(Message::$name)),+
+                    $($(#[$when])* $route => self.$field.printed(key).map(Message::$name)),+
                 }
             }
 
             pub fn every(&self, route: &Route) -> Option<std::time::Duration> {
                 match route {
-                    $($route => self.$field.every()),+
+                    $($(#[$when])* $route => self.$field.every()),+
                 }
             }
 
             pub fn poll(&mut self, route: &Route, env: &Env) -> Effect<Message> {
                 match route {
-                    $($route => self.$field.poll(env).map(Message::$name)),+
+                    $($(#[$when])* $route => self.$field.poll(env).map(Message::$name)),+
                 }
             }
 
             pub fn key(&mut self, route: &Route, key: &Key, env: &Env) -> Effect<Message> {
                 match route {
-                    $($route => self.$field.key(key, env).map(Message::$name)),+
+                    $($(#[$when])* $route => self.$field.key(key, env).map(Message::$name)),+
                 }
             }
 
             pub fn header<'a>(&'a self, route: &Route, env: &'a Env) -> Header<'a, Message> {
                 match route {
-                    $($route => self.$field.header(env).map(Message::$name)),+
+                    $($(#[$when])* $route => self.$field.header(env).map(Message::$name)),+
                 }
             }
 
             pub fn view<'a>(&'a self, route: &Route, env: &'a Env) -> Element<'a, Message> {
                 match route {
-                    $($route => self.$field.view(env).map(Message::$name)),+
+                    $($(#[$when])* $route => self.$field.view(env).map(Message::$name)),+
                 }
             }
 
@@ -298,7 +300,7 @@ macro_rules! pages {
                 env: &'a Env,
             ) -> Option<Dialog<'a, Message>> {
                 match route {
-                    $($route => Some(self.$field.dialog(env)?.map(Message::$name))),+
+                    $($(#[$when])* $route => Some(self.$field.dialog(env)?.map(Message::$name))),+
                 }
             }
         }
@@ -329,6 +331,8 @@ pages! {
     Server(server: hosting::server::ServerPage) = Route::Server { .. },
     ServerNew(server_new: hosting::new::ServerNew) = Route::ServerNew | Route::ServerFrom(_),
     Settings(settings: settings::Settings) = Route::Section(Section::Settings),
+    #[cfg(feature = "discord")]
+    Discord(discord: discord::Discord) = Route::Discord,
     Commands(commands: commands::Commands) = Route::Section(Section::Commands),
     Appearance(appearance: appearance::Appearance) = Route::Section(Section::Appearance),
 }
@@ -435,6 +439,23 @@ pub mod testing_rest {
 
         pub fn skins(&mut self) -> &mut super::skins::Skins {
             &mut self.skins
+        }
+    }
+}
+
+#[cfg(all(test, feature = "discord"))]
+pub mod testing_discord {
+    pub use super::discord::Message as DiscordMessage;
+    pub use super::discord::part::Message as PartMessage;
+    pub use super::settings::Message as SettingsMessage;
+
+    impl super::Pages {
+        pub fn discord(&mut self) -> &mut super::discord::Discord {
+            &mut self.discord
+        }
+
+        pub fn settings_discord(&mut self) -> &mut super::discord::part::Part {
+            self.settings.discord()
         }
     }
 }

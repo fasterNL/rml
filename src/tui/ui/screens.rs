@@ -893,7 +893,7 @@ impl Ui<'_> {
             self.details(frame, inner, None, row.about, Vec::new(), body);
             return;
         }
-        if matches!(row.key, "offline" | "images") {
+        if matches!(row.key, "offline" | "images" | "discord") {
             let mut facts = vec![("Used now", row.effective.clone())];
             if row.overridden {
                 facts.push(("Stored", row.configured.clone()));
@@ -902,6 +902,8 @@ impl Ui<'_> {
             let mut body = self.facts(&facts, self.room(inner));
             let text = if row.overridden {
                 "A flag decides this session; Enter changes what later ones start with."
+            } else if row.key == "discord" {
+                "Enter opens what your Discord profile shows; it is kept in discord.json."
             } else {
                 "Enter switches it; it is kept in tui.json."
             };

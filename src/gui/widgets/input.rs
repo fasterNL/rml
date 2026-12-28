@@ -64,21 +64,50 @@ pub fn labelled<'a, M: 'a>(
     help: Option<&'a str>,
     wrong: Option<&'a str>,
 ) -> Element<'a, M> {
-    let below: Option<Element<'a, M>> = match (wrong, help) {
-        (Some(wrong), _) => Some(
-            row![
-                icon(Icon::Error, 16.0, ui.c.error.text),
-                ui.small(wrong).color(ui.c.error.text)
-            ]
-            .spacing(6)
-            .align_y(Center)
-            .into(),
-        ),
-        (None, Some(help)) => Some(ui.small(help).color(ui.c.text_quiet).into()),
-        (None, None) => None,
-    };
     let label = ui.sized(label, ui.sm()).font(ui.fonts.medium);
-    column![label, field.into(), below].spacing(6).into()
+    column![label, field.into(), below(ui, help, wrong)]
+        .spacing(6)
+        .into()
+}
+
+/// [`labelled`] with room for small buttons at the end of the name.
+#[cfg(feature = "discord")]
+pub fn labelled_with<'a, M: 'a>(
+    ui: &Ui,
+    label: &'a str,
+    end: Option<Element<'a, M>>,
+    field: impl Into<Element<'a, M>>,
+    help: Option<&'a str>,
+    wrong: Option<std::borrow::Cow<'a, str>>,
+) -> Element<'a, M> {
+    let label = ui.sized(label, ui.sm()).font(ui.fonts.medium);
+    let head = row![container(label).width(Fill), end]
+        .height(ui.size.control_small)
+        .align_y(Center);
+    let field = column![field.into(), below(ui, help, wrong)].spacing(6);
+    column![head, field].spacing(2).into()
+}
+
+fn below<'a, M: 'a>(
+    ui: &Ui,
+    help: Option<&'a str>,
+    wrong: Option<impl text::IntoFragment<'a>>,
+) -> Option<Element<'a, M>> {
+    match wrong {
+        Some(wrong) => Some(refused(ui, wrong)),
+        None => help.map(|help| ui.small(help).color(ui.c.text_quiet).into()),
+    }
+}
+
+/// What is wrong with a field.
+pub fn refused<'a, M: 'a>(ui: &Ui, wrong: impl text::IntoFragment<'a>) -> Element<'a, M> {
+    row![
+        icon(Icon::Error, 16.0, ui.c.error.text),
+        ui.small(wrong).color(ui.c.error.text)
+    ]
+    .spacing(6)
+    .align_y(Center)
+    .into()
 }
 
 /// A field to look for something, with the key that leads into it.
