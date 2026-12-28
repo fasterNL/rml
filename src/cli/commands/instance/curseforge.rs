@@ -9,13 +9,14 @@ use rmlib::extra::instances::{
     Instances, PackError, download_curseforge_pack, find_curseforge_pack,
 };
 
-use super::online::{Downloaded, fail};
+use super::online::Downloaded;
 use crate::cli::commands::curseforge::{again, key, output};
 use crate::cli::commands::modrinth::ReleaseType;
+use crate::cli::fail;
 use crate::cli::text::sanitize;
 
 fn client() -> CurseForge {
-    key::client().unwrap_or_else(|e| crate::cli::fail(e))
+    key::client().unwrap_or_else(|e| fail(e))
 }
 
 async fn download(
@@ -29,7 +30,7 @@ async fn download(
         Status::Task.for_stderr(),
         sanitize(&file.file_name)
     );
-    let dir = tempfile::tempdir().unwrap_or_else(|e| crate::cli::fail(e));
+    let dir = tempfile::tempdir().unwrap_or_else(|e| fail(e));
     match download_curseforge_pack(client, project, file, dir.path(), downloads).await {
         Ok(archive) => Downloaded::at(archive, dir),
         Err(e) => {

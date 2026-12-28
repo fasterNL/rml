@@ -25,7 +25,7 @@ pub fn fail(error: impl std::fmt::Display) -> ! {
 
 pub fn blocked(file: &BlockedFile) -> String {
     let (title, name) = (one_line(&file.title), one_line(&file.file_name));
-    format!("  browser  {title} ({name}): {}", file.page)
+    format!("  browser  {title} ({name}): {}", sanitize(&file.page))
 }
 
 pub fn tell_blocked(files: &[BlockedFile], repeat: &str) {

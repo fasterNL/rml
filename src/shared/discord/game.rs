@@ -72,6 +72,7 @@ fn loader_of(options: &LaunchOptions) -> Option<Loader> {
         Loader::Fabric => options.fabric_version.is_some(),
         Loader::Quilt => options.quilt_version.is_some(),
         Loader::NeoForge => options.neoforge_version.is_some(),
+        Loader::Forge => options.forge_version.is_some(),
     })
 }
 

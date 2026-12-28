@@ -271,7 +271,7 @@ pub async fn upgrade(args: UpgradeArgs) {
     };
     let done = upgrade_to(&instances, args, &archive).await;
     drop(downloaded);
-    done.unwrap_or_else(|e| online::fail(e));
+    done.unwrap_or_else(|e| crate::cli::fail(e));
 }
 
 async fn upgrade_to(
@@ -325,7 +325,7 @@ pub async fn repair(args: RepairArgs) {
     let plan = instances
         .plan_pack_repair(&args.name, &options)
         .await
-        .unwrap_or_else(|e| online::fail(e));
+        .unwrap_or_else(|e| crate::cli::fail(e));
     #[cfg(feature = "curseforge")]
     let waits = still_waits(&instances, &args.name, &plan, options.curseforge.is_some());
     #[cfg(not(feature = "curseforge"))]
@@ -351,7 +351,7 @@ pub async fn repair(args: RepairArgs) {
     let lines = lines(&plan);
     apply(&instances, &plan, lines, args.check, args.yes)
         .await
-        .unwrap_or_else(|e| online::fail(e));
+        .unwrap_or_else(|e| crate::cli::fail(e));
     if !args.check && !plan.left_out.is_empty() {
         println!(
             "'{}' does not wait for the files left out any more",
