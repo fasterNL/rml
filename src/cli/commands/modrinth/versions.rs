@@ -3,6 +3,8 @@ use clap::Args;
 use rmlib::extra::modrinth::dto::VersionFilters;
 use rmlib::extra::modrinth::version;
 
+use crate::cli::text::sanitize;
+
 #[derive(Args, Debug)]
 pub struct VersionsArgs {
     #[arg(help = "Project ID or slug")]
@@ -78,11 +80,11 @@ pub async fn handler(args: VersionsArgs, json: bool) {
     for v in &list {
         println!(
             "- {} [{}] {} — mc: {}, loaders: {}",
-            v.version_number,
-            v.version_type,
-            v.id,
-            v.game_versions.join(","),
-            v.loaders.join(",")
+            sanitize(&v.version_number),
+            sanitize(&v.version_type),
+            sanitize(&v.id),
+            sanitize(&v.game_versions.join(",")),
+            sanitize(&v.loaders.join(","))
         );
     }
     println!();

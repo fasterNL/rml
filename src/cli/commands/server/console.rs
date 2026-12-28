@@ -141,7 +141,10 @@ pub fn handle(args: ConsoleArgs) {
 
 fn ended(name: &str) {
     let status = super::servers().status(name);
-    let state = status.map_or_else(|e| e.to_string(), |status| super::state_text(&status));
+    let state = status.map_or_else(
+        |e| super::shown(&e.to_string()),
+        |status| super::state_text(&status),
+    );
     eprintln!(
         "{}: '{name}' {state}",
         musutils::types::Status::Inf.for_stderr()
@@ -180,7 +183,7 @@ fn read_commands(client: &ServerClient, typed: &Typed, sent: &AtomicBool) {
             Ok(_) => sent.store(true, Ordering::SeqCst),
             Err(e) => {
                 typed.take(&format!("> {line}"));
-                super::warn(e);
+                super::warn(super::shown(&e.to_string()));
             }
         }
     }

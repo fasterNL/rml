@@ -6,6 +6,8 @@ use musutils::types::Status;
 use rmlib::core::cancellation::CancellationToken;
 use rmlib::extra::resman::worlds::RestoreOptions;
 
+use crate::cli::text::sanitize;
+
 #[derive(Args, Debug, Clone)]
 pub struct RestoreArgs {
     #[arg(add = ArgValueCompleter::new(crate::cli::completion::world_names))]
@@ -42,6 +44,8 @@ pub fn handle(args: RestoreArgs) {
     let backup = worlds
         .find_backup(&args.world, args.backup.as_deref())
         .unwrap_or_else(|e| crate::cli::fail(e));
+    // The id is the name of a file
+    let id = sanitize(&backup.id);
     let target = args.as_name.as_deref().unwrap_or(&args.world);
     let dir = game_dir.join("saves").join(target);
     let mut options = RestoreOptions::default();
@@ -56,10 +60,7 @@ pub fn handle(args: RestoreArgs) {
                 "world '{target}' exists: pass --yes to replace it, or --as <NAME>"
             ));
         }
-        eprint!(
-            "Replace world '{target}' with backup {}? It is backed up first. [y/N] ",
-            backup.id
-        );
+        eprint!("Replace world '{target}' with backup {id}? It is backed up first. [y/N] ");
         let _ = std::io::stderr().flush();
         let mut answer = String::new();
         if std::io::stdin().read_line(&mut answer).is_err()
@@ -84,9 +85,8 @@ pub fn handle(args: RestoreArgs) {
         );
     }
     println!(
-        "{}: restored '{}' from backup {}",
+        "{}: restored '{}' from backup {id}",
         Status::Ok.as_colored_str(),
-        restored.world,
-        restored.from.id
+        restored.world
     );
 }

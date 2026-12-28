@@ -1,4 +1,5 @@
 use crate::cli::fail;
+use crate::cli::text::printable;
 use clap::Args;
 use serde_json::json;
 #[cfg(feature = "modrinth")]
@@ -64,7 +65,7 @@ pub fn remove(args: RemoveArgs, ext: &str) {
     if args.json {
         println!("{}", json!({"removed":path}))
     } else {
-        println!("Removed {}", path.display())
+        println!("Removed {}", printable(path.display()))
     }
 }
 
@@ -90,6 +91,7 @@ pub struct UpdateArgs {
 
 #[cfg(feature = "modrinth")]
 pub async fn update(args: UpdateArgs, ext: &str) {
+    use crate::cli::text::sanitize;
     use rmlib::extra::modrinth::{
         VersionFilters, VersionType, compatible_loaders, hash, prefer_loader, version,
     };
@@ -160,7 +162,8 @@ pub async fn update(args: UpdateArgs, ext: &str) {
         };
         println!(
             "{status} (installed {}, latest {})",
-            old.version_number, latest.version_number
+            sanitize(&old.version_number),
+            sanitize(&latest.version_number)
         )
     }
 }

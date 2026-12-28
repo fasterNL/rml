@@ -2,6 +2,8 @@ use clap::Args;
 
 use rmlib::extra::modrinth::user;
 
+use crate::cli::text::sanitize;
+
 #[derive(Args, Debug)]
 pub struct TeamArgs {
     #[arg(help = "Team ID")]
@@ -36,7 +38,7 @@ pub async fn handler(args: TeamArgs, json: bool) {
             .as_ref()
             .map(|u| u.name.clone().unwrap_or_else(|| u.username.clone()))
             .unwrap_or_else(|| "-".to_string());
-        println!("- {} — role: {}", name, m.role);
+        println!("- {} — role: {}", sanitize(&name), sanitize(&m.role));
     }
     println!();
 }

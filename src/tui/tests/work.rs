@@ -14,6 +14,9 @@ fn text_from_outside_is_made_safe() {
     );
     assert_eq!(sanitize("a\tb\u{202e}c\u{9b}2Jd\u{1b}"), "a   bcd");
     assert_eq!(sanitize("\u{1b}]unterminated"), "");
+    assert_eq!(sanitize("a\u{9d}0;title\u{9c}b"), "ab");
+    assert_eq!(sanitize("â\u{9d}Funâ\u{9d} adds"), "âFunâ adds");
+    assert_eq!(sanitize(&"\u{9d}".repeat(500_000)), "");
     assert_eq!(sanitize("привет 漢字"), "привет 漢字");
     assert!(!clean("--accessToken s3cretvalue1234567890").contains("s3cret"));
     let lines = clean_lines("one\n\u{1b}[2Jtwo --accessToken s3cretvalue1234567890\n");

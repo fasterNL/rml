@@ -3,6 +3,8 @@ use musutils::types::Status;
 
 use rmlib::extra::modrinth::version;
 
+use crate::cli::text::sanitize;
+
 #[derive(Args, Debug)]
 pub struct VersionArgs {
     #[arg(help = "Version ID")]
@@ -31,41 +33,45 @@ pub async fn handler(args: VersionArgs, json: bool) {
     println!(
         "{} {} ({})",
         Status::Ok.as_auto_colored_str(),
-        v.name,
-        v.version_number
+        sanitize(&v.name),
+        sanitize(&v.version_number)
     );
     println!("{line}");
-    println!("{} id:        {}", Status::Note.as_auto_colored_str(), v.id);
+    println!(
+        "{} id:        {}",
+        Status::Note.as_auto_colored_str(),
+        sanitize(&v.id)
+    );
     println!(
         "{} project:   {}",
         Status::Note.as_auto_colored_str(),
-        v.project_id
+        sanitize(&v.project_id)
     );
     println!(
         "{} type:      {}",
         Status::Note.as_auto_colored_str(),
-        v.version_type
+        sanitize(&v.version_type)
     );
     println!(
         "{} published: {}",
         Status::Note.as_auto_colored_str(),
-        v.date_published
+        sanitize(&v.date_published)
     );
     println!(
         "{} mc:        {}",
         Status::Note.as_auto_colored_str(),
-        v.game_versions.join(", ")
+        sanitize(&v.game_versions.join(", "))
     );
     println!(
         "{} loaders:   {}",
         Status::Note.as_auto_colored_str(),
-        v.loaders.join(", ")
+        sanitize(&v.loaders.join(", "))
     );
     if let Some(f) = v.primary_file() {
         println!(
             "{} file:      {} ({} bytes)",
             Status::Note.as_auto_colored_str(),
-            f.filename,
+            sanitize(&f.filename),
             f.size
         );
     }

@@ -3,6 +3,8 @@ use musutils::types::Status;
 
 use rmlib::extra::modrinth::project;
 
+use crate::cli::text::sanitize;
+
 #[derive(Args, Debug)]
 pub struct ProjectByHashArgs {
     #[arg(help = "SHA-1 or SHA-512 hash of a file")]
@@ -28,10 +30,10 @@ pub async fn handler(args: ProjectByHashArgs, json: bool) {
     println!(
         "{} {} ({}) — id: {}, type: {}, downloads: {}",
         Status::Ok.as_auto_colored_str(),
-        p.title,
-        p.slug,
-        p.id,
-        p.project_type,
+        sanitize(&p.title),
+        sanitize(&p.slug),
+        sanitize(&p.id),
+        sanitize(&p.project_type),
         p.downloads
     );
 }

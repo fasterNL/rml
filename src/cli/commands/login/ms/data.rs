@@ -2,6 +2,7 @@ use clap::Args;
 use musutils::types::Status;
 
 use super::confirm::confirm;
+use crate::cli::text::sanitize;
 
 #[derive(Args, Debug)]
 pub struct DataArgs {
@@ -55,7 +56,7 @@ pub async fn handler(args: DataArgs, auth_path: Option<std::path::PathBuf>) {
             Ok(path) => eprintln!(
                 "{}: profile saved to {}",
                 Status::Ok.as_auto_colored_str(),
-                path.display()
+                sanitize(&path.display().to_string())
             ),
             Err(e) => crate::cli::fail(format_args!("failed to save profile: {}", e)),
         }
@@ -94,22 +95,22 @@ pub async fn handler(args: DataArgs, auth_path: Option<std::path::PathBuf>) {
     println!(
         "{} Username:     {}",
         Status::Note.as_auto_colored_str(),
-        profile.username
+        sanitize(&profile.username)
     );
     println!(
         "{} UUID:         {}",
         Status::Note.as_auto_colored_str(),
-        profile.uuid
+        sanitize(&profile.uuid)
     );
     println!(
         "{} Access token: {}",
         Status::Note.as_auto_colored_str(),
-        profile.access_token
+        sanitize(&profile.access_token)
     );
     println!(
         "{} XUID:         {}",
         Status::Note.as_auto_colored_str(),
-        profile.xuid
+        sanitize(&profile.xuid)
     );
     println!("{line}");
 }

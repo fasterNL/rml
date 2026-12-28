@@ -57,7 +57,7 @@ pub fn handle(args: BackupArgs) {
     for path in &made.backup.skipped {
         super::warn(format!(
             "not in the backup (a link or special file): {}",
-            path.display()
+            super::shown(&path.display().to_string())
         ));
     }
     println!(
@@ -116,7 +116,7 @@ pub fn list(args: BackupsArgs) {
     for backup in backups {
         println!(
             "{}\t{}\t{}",
-            backup.id,
+            super::shown(&backup.id),
             size(backup.size),
             backup.reason.as_str()
         );
@@ -144,7 +144,8 @@ pub fn restore(args: RestoreArgs) {
         }
         eprint!(
             "Replace the world of '{}' with backup {}? It is backed up first. [y/N] ",
-            args.name, backup.id
+            args.name,
+            super::shown(&backup.id)
         );
         let _ = std::io::stderr().flush();
         let mut answer = String::new();
@@ -169,6 +170,6 @@ pub fn restore(args: RestoreArgs) {
         "{}: restored the world of '{}' from backup {}",
         Status::Ok.as_colored_str(),
         args.name,
-        restored.from.id
+        super::shown(&restored.from.id)
     );
 }

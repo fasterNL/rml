@@ -1,6 +1,8 @@
 use clap::Args;
 use rmlib::extra::fabric::fetch_list;
 
+use crate::cli::text::sanitize;
+
 #[derive(Args, Debug)]
 pub struct FetchListArgs {
     #[arg(add = clap_complete::engine::ArgValueCompleter::new(crate::cli::completion::installed_versions))]
@@ -44,7 +46,7 @@ pub async fn handler(args: FetchListArgs) {
         );
 
         for version in &paged_versions {
-            println!("- {}", version);
+            println!("- {}", sanitize(version));
         }
 
         println!();

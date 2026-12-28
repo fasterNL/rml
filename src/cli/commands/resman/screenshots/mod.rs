@@ -7,6 +7,8 @@ use std::path::PathBuf;
 use clap::{Args, Subcommand};
 use rmlib::extra::resman::screenshots::Screenshots;
 
+use crate::cli::text::printable;
+
 #[derive(Args, Debug, Clone)]
 pub struct ScreenshotsArgs {
     #[command(subcommand)]
@@ -63,7 +65,7 @@ fn open_target(target: &Target) -> (Screenshots, String) {
     }
     let dir =
         super::game_directory(target.game_path.as_deref()).unwrap_or_else(|e| crate::cli::fail(e));
-    let label = dir.display().to_string();
+    let label = printable(dir.display());
     (Screenshots::at(dir), label)
 }
 

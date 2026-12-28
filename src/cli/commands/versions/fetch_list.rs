@@ -4,6 +4,8 @@ use rmlib::core::{
     version::{fetch_list, sort_by_type, strip_version},
 };
 
+use crate::cli::text::sanitize_lines;
+
 #[derive(Args, Debug)]
 pub struct FetchListArgs {
     #[arg(
@@ -80,7 +82,10 @@ pub async fn handle(
             page,
             striped_versions.len()
         );
-        musutils::vec::print_json_as_table(&striped_versions);
+        match musutils::vec::json_as_table(&striped_versions) {
+            Ok(table) => println!("{}", sanitize_lines(&table)),
+            Err(_) => musutils::vec::print_json_as_table(&striped_versions),
+        }
 
         println!();
     }

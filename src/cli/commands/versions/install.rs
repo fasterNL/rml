@@ -7,6 +7,8 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Duration;
 
+use crate::cli::text::sanitize_lines;
+
 /// Set by `rml tui` for the commands it runs: progress comes as whole lines.
 pub const TUI_PROGRESS: &str = "RML_TUI_PROGRESS";
 
@@ -218,7 +220,11 @@ pub async fn handle(args: InstallArgs) {
     };
     screen.lock().expect("progress lock poisoned").end_line();
     if let Err(e) = done {
-        eprintln!("{}: {}", musutils::types::Status::Err.as_colored_str(), e);
+        eprintln!(
+            "{}: {}",
+            musutils::types::Status::Err.as_colored_str(),
+            sanitize_lines(&e.to_string())
+        );
         std::process::exit(1);
     }
     if report != Report::Silent && bytes.downloaded() > 0 {

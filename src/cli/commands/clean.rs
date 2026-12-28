@@ -6,6 +6,8 @@ use rmlib::extra::instances::{
     CleanCategory, CleanDirs, CleanItem, CleanOptions, clean, plan_cleanup,
 };
 
+use crate::cli::text::printable;
+
 /// More items of a category than this are only counted.
 const LISTED: usize = 20;
 
@@ -51,7 +53,7 @@ fn print(items: &[CleanItem]) {
         println!("{category}: {} items, {}", items.len(), size(bytes));
         if items.len() <= LISTED {
             for item in items {
-                println!("  {}\t{}", item.path.display(), size(item.bytes));
+                println!("  {}\t{}", printable(item.path.display()), size(item.bytes));
             }
         }
     }
@@ -107,15 +109,17 @@ pub fn handle(args: CleanArgs) {
     } else {
         for (category, reason) in &refused {
             eprintln!(
-                "{}: {category} left alone: {reason}",
-                Status::Warn.for_stderr()
+                "{}: {category} left alone: {}",
+                Status::Warn.for_stderr(),
+                printable(reason)
             );
         }
         for (path, error) in &failed {
             eprintln!(
-                "{}: cannot remove {}: {error}",
+                "{}: cannot remove {}: {}",
                 Status::Err.for_stderr(),
-                path.display()
+                printable(path.display()),
+                printable(error)
             );
         }
         print(&items);

@@ -1,4 +1,5 @@
 use super::CommonArgs;
+use crate::cli::text::{printable, sanitize};
 use clap::Args;
 #[derive(Args, Debug, Clone)]
 pub struct ListArgs {
@@ -35,10 +36,10 @@ pub async fn handler(args: ListArgs) {
         for i in list {
             println!(
                 "{:<32} {:<8} {:>12} {}",
-                i.filename,
+                sanitize(&i.filename),
                 if i.enabled { "enabled" } else { "disabled" },
                 i.size,
-                i.path.display()
+                printable(i.path.display())
             )
         }
     }

@@ -47,8 +47,9 @@ pub fn handle(args: ListArgs) {
             }
         };
         let mut line = format!(
-            "{name}\tMinecraft {}{core}\t{}\t{}",
-            status.version,
+            "{}\tMinecraft {}{core}\t{}\t{}",
+            super::shown(name),
+            super::shown(&status.version),
             super::place(status),
             status.state
         );
@@ -101,7 +102,11 @@ fn all(
     for (name, found) in found {
         match found {
             Ok((server, status)) => print(&servers, name, &server, &status),
-            Err(e) => println!("{name}\tbroken: {e}"),
+            Err(e) => println!(
+                "{}\tbroken: {}",
+                super::shown(name),
+                super::shown(&e.to_string())
+            ),
         }
     }
     for dir in unset {
@@ -172,8 +177,12 @@ fn public_address() -> IpAddr {
 }
 
 fn describe(servers: &Servers, server: &Server, status: &ServerStatus, public: Option<&IpAddr>) {
-    println!("{}: {}", server.name, super::state_text(status));
-    println!("  Minecraft {}", status.version);
+    println!(
+        "{}: {}",
+        super::shown(&server.name),
+        super::state_text(status)
+    );
+    println!("  Minecraft {}", super::shown(&status.version));
     if status.core != ServerCore::Vanilla {
         let build = status.build.as_deref();
         let core = super::server_core_text(servers, &server.name, status.core, build);
@@ -239,7 +248,7 @@ fn describe(servers: &Servers, server: &Server, status: &ServerStatus, public: O
     if status.state == ServerState::Orphaned {
         println!(
             "  its background process is gone; end it with `rml server stop {} --force`",
-            super::word(&server.name)
+            super::shown(&super::word(&server.name))
         );
     }
 }

@@ -7,6 +7,8 @@ use std::path::PathBuf;
 use clap::{Args, Subcommand};
 use rmlib::extra::resman::servers::Servers;
 
+use crate::cli::text::{printable, sanitize};
+
 #[derive(Args, Debug, Clone)]
 pub struct ServersArgs {
     #[command(subcommand)]
@@ -63,11 +65,11 @@ fn open_target(target: &Target) -> (Servers, String) {
     }
     let dir =
         super::game_directory(target.game_path.as_deref()).unwrap_or_else(|e| crate::cli::fail(e));
-    let label = dir.display().to_string();
+    let label = printable(dir.display());
     (Servers::at(dir), label)
 }
 
 /// Text of the file, made safe for a terminal line.
 fn shown(text: &str) -> String {
-    text.replace(char::is_control, "\u{fffd}")
+    sanitize(&text.replace(char::is_control, "\u{fffd}"))
 }

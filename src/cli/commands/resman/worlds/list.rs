@@ -1,5 +1,7 @@
 use clap::Args;
 
+use crate::cli::text::sanitize;
+
 #[derive(Args, Debug, Clone)]
 pub struct ListArgs {
     #[arg(short, long, help = "Print machine-readable JSON output")]
@@ -35,7 +37,7 @@ pub fn handle(args: ListArgs) {
     for world in list {
         println!(
             "{}\t{}\tbackups: {}{}",
-            world.name,
+            sanitize(&world.name),
             super::size(world.size),
             world.backups,
             if world.in_use { "\tin use" } else { "" }

@@ -2,6 +2,7 @@ use clap::Args;
 use musutils::types::Status;
 
 use super::confirm::confirm;
+use crate::cli::text::sanitize;
 
 #[derive(Args, Debug)]
 pub struct RefreshArgs {
@@ -46,7 +47,7 @@ async fn renew(name: &str, dir: Option<&std::path::Path>, json: bool) {
     println!(
         "{}: {what} {}",
         Status::Ok.as_auto_colored_str(),
-        crate::cli::text::sanitize(&profile.username)
+        sanitize(&profile.username)
     );
 }
 
@@ -126,12 +127,12 @@ pub async fn handler(args: RefreshArgs, auth_path: Option<std::path::PathBuf>) {
     println!(
         "{} Access token: {}",
         Status::Note.as_auto_colored_str(),
-        tokens.access_token
+        sanitize(&tokens.access_token)
     );
     println!(
         "{} Refresh token: {}",
         Status::Note.as_auto_colored_str(),
-        tokens.refresh_token
+        sanitize(&tokens.refresh_token)
     );
     println!("{line}");
 }

@@ -7,6 +7,7 @@ use rmlib::extra::instances::{InstanceError, Instances, find_pack_version};
 
 use super::online::{self, Downloaded};
 use crate::cli::commands::modrinth::ReleaseType;
+use crate::cli::text::sanitize;
 
 #[derive(Args, Debug)]
 pub struct InstallArgs {
@@ -61,7 +62,7 @@ async fn from_modrinth(instances: &Instances, args: &InstallArgs) -> Option<Down
     let channel = args.channel.unwrap_or(ReleaseType::Release).into();
     let version = find_pack_version(&project, args.version.as_deref(), channel)
         .await
-        .unwrap_or_else(|e| online::fail(e));
+        .unwrap_or_else(|e| crate::cli::fail(e));
     Some(online::download(&version).await)
 }
 
@@ -95,7 +96,7 @@ pub async fn handle(args: InstallArgs) {
         Ok(done) => println!(
             "{}: created '{}' ({}) with {} pack files; start it with `rml run`",
             Status::Ok.as_colored_str(),
-            done.instance.name,
+            sanitize(&done.instance.name),
             super::summary(&done.instance),
             done.files
         ),

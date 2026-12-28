@@ -5,6 +5,8 @@ use clap_complete::engine::ArgValueCompleter;
 use musutils::types::Status;
 use rmlib::extra::instances::ExportOptions;
 
+use crate::cli::text::printable;
+
 #[derive(Args, Debug)]
 pub struct ExportArgs {
     #[arg(add = ArgValueCompleter::new(crate::cli::completion::instance_names))]
@@ -55,7 +57,7 @@ pub async fn handle(args: ExportArgs) {
                 eprintln!(
                     "{}: not in the pack (a link or special file): {}",
                     Status::Warn.for_stderr(),
-                    path.display()
+                    printable(path.display())
                 );
             }
             println!(

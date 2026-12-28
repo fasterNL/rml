@@ -1,4 +1,5 @@
 use crate::cli::fail;
+use crate::cli::text::printable;
 use clap::Args;
 use std::path::PathBuf;
 #[derive(Args, Debug, Clone)]
@@ -23,6 +24,6 @@ pub fn handle(args: ToggleArgs, enabled: Option<bool>) {
     if args.json {
         println!("{}", serde_json::json!({"path":out,"enabled":en}))
     } else {
-        println!("{}", out.display())
+        println!("{}", printable(out.display()))
     }
 }

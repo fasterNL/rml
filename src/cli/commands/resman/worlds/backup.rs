@@ -4,6 +4,8 @@ use musutils::types::Status;
 use rmlib::core::cancellation::CancellationToken;
 use rmlib::extra::resman::worlds::BackupOptions;
 
+use crate::cli::text::{printable, sanitize};
+
 #[derive(Args, Debug, Clone)]
 pub struct BackupArgs {
     #[arg(
@@ -40,7 +42,8 @@ pub fn handle(args: BackupArgs) {
     options.force = args.force;
     let mut failed = false;
     for name in names {
-        let percent = super::Percent::of(format_args!("backing up world '{name}'"));
+        let shown = sanitize(&name);
+        let percent = super::Percent::of(format_args!("backing up world '{shown}'"));
         let made = worlds.backup_with_cancel(&name, &options, &CancellationToken::new(), |p| {
             percent.show(p)
         });
@@ -51,34 +54,34 @@ pub fn handle(args: BackupArgs) {
                     eprintln!(
                         "{}: not in the backup (a link or special file): {}",
                         Status::Warn.for_stderr(),
-                        path.display()
+                        printable(path.display())
                     );
                 }
                 println!(
-                    "{}: backed up '{name}' as {} ({}) to {}",
+                    "{}: backed up '{shown}' as {} ({}) to {}",
                     Status::Ok.as_colored_str(),
                     backup.id,
                     super::size(backup.size),
-                    backup.path.display()
+                    printable(backup.path.display())
                 );
                 if let Some(keep) = args.keep {
                     match worlds.rotate(&name, keep, None) {
                         Ok(removed) if removed.is_empty() => {}
                         Ok(removed) => println!(
-                            "{}: removed {} old backups of '{name}'",
+                            "{}: removed {} old backups of '{shown}'",
                             Status::Inf.as_colored_str(),
                             removed.len()
                         ),
                         Err(e) => {
                             failed = true;
-                            eprintln!("error: {e}");
+                            crate::cli::print_error(e);
                         }
                     }
                 }
             }
             Err(e) => {
                 failed = true;
-                eprintln!("error: {e}");
+                crate::cli::print_error(e);
             }
         }
     }
