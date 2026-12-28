@@ -1336,6 +1336,8 @@
     "setting_up": "Setting up",
     "completions_about": "Shell completions: run this, with bash, zsh or fish.",
     "completions": "rml completions bash",
+    "completions_powershell_about": "Completions in PowerShell: run this. rml must be in PATH.",
+    "completions_powershell": "md -Force (Split-Path $PROFILE); rml completions powershell | Add-Content $PROFILE",
     "steps_folders": "Folders",
     "steps_account": "Account",
     "steps_look": "Look",

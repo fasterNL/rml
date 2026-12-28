@@ -1362,6 +1362,8 @@
     "setting_up": "Налаштування",
     "completions_about": "Автодоповнення в оболонці: виконайте це з bash, zsh або fish.",
     "completions": "rml completions bash",
+    "completions_powershell_about": "Автодоповнення в PowerShell: виконайте це. rml має бути в PATH.",
+    "completions_powershell": "md -Force (Split-Path $PROFILE); rml completions powershell | Add-Content $PROFILE",
     "steps_folders": "Папки",
     "steps_account": "Акаунт",
     "steps_look": "Вигляд",
