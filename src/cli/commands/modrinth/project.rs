@@ -3,6 +3,9 @@ use musutils::types::Status;
 
 use rmlib::extra::modrinth::project;
 
+use super::output::one_line;
+use crate::cli::text::sanitize;
+
 #[derive(Args, Debug)]
 pub struct ProjectArgs {
     #[arg(help = "Project slug or ID")]
@@ -31,19 +34,19 @@ pub async fn handler(args: ProjectArgs, json: bool) {
     println!(
         "{} {} ({})",
         Status::Ok.as_auto_colored_str(),
-        p.title,
-        p.slug
+        sanitize(&p.title),
+        sanitize(&p.slug)
     );
     println!("{line}");
     println!(
         "{} id:          {}",
         Status::Note.as_auto_colored_str(),
-        p.id
+        sanitize(&p.id)
     );
     println!(
         "{} type:        {}",
         Status::Note.as_auto_colored_str(),
-        p.project_type
+        sanitize(&p.project_type)
     );
     println!(
         "{} downloads:   {}",
@@ -58,36 +61,36 @@ pub async fn handler(args: ProjectArgs, json: bool) {
     println!(
         "{} client side: {}",
         Status::Note.as_auto_colored_str(),
-        p.client_side
+        sanitize(&p.client_side)
     );
     println!(
         "{} server side: {}",
         Status::Note.as_auto_colored_str(),
-        p.server_side
+        sanitize(&p.server_side)
     );
     if let Some(l) = &p.license {
         println!(
             "{} license:     {} ({})",
             Status::Note.as_auto_colored_str(),
-            l.name,
-            l.id
+            sanitize(&l.name),
+            sanitize(&l.id)
         );
     }
     println!(
         "{} loaders:     {}",
         Status::Note.as_auto_colored_str(),
-        p.loaders.join(", ")
+        sanitize(&p.loaders.join(", "))
     );
     println!(
         "{} game vers:   {}",
         Status::Note.as_auto_colored_str(),
-        p.game_versions.join(", ")
+        sanitize(&p.game_versions.join(", "))
     );
     if !p.description.is_empty() {
         println!(
             "{} description: {}",
             Status::Note.as_auto_colored_str(),
-            p.description
+            one_line(&p.description)
         );
     }
     println!("{line}");

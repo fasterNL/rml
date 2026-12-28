@@ -1,10 +1,17 @@
 use crate::cli::Cli;
 use crate::cli::commands::login::LoginCommands;
 use crate::cli::commands::login::ms::MsCommands;
-#[cfg(any(feature = "fabric", feature = "quilt", feature = "neoforge"))]
+#[cfg(any(
+    feature = "fabric",
+    feature = "quilt",
+    feature = "neoforge",
+    feature = "forge"
+))]
 use crate::cli::commands::modloaders::ModloadersCommands;
 #[cfg(feature = "fabric")]
 use crate::cli::commands::modloaders::fabric::FabricCommands;
+#[cfg(feature = "forge")]
+use crate::cli::commands::modloaders::forge::ForgeCommands;
 #[cfg(feature = "neoforge")]
 use crate::cli::commands::modloaders::neoforge::NeoforgeCommands;
 #[cfg(feature = "quilt")]
@@ -85,6 +92,8 @@ pub async fn handle_cli() -> bool {
                 }
             },
             Commands::Config { command } => commands::config::handle(command),
+            #[cfg(feature = "discord")]
+            Commands::Discord { command } => commands::discord::handle(command),
             Commands::Java(args) => commands::java::handle(args).await,
             Commands::Doctor { network, json } => commands::config::doctor(network, json).await,
             #[cfg(feature = "profiles")]
@@ -328,6 +337,8 @@ pub async fn handle_cli() -> bool {
             },
             #[cfg(feature = "ely")]
             Commands::Ely(args) => commands::ely::handle(args).await,
+            #[cfg(feature = "curseforge")]
+            Commands::Curseforge(args) => commands::curseforge::handle(args).await,
             #[cfg(feature = "modrinth")]
             Commands::Modrinth(m) => {
                 let json = m.json;
@@ -386,7 +397,12 @@ pub async fn handle_cli() -> bool {
                     }
                 }
             }
-            #[cfg(any(feature = "fabric", feature = "quilt", feature = "neoforge"))]
+            #[cfg(any(
+                feature = "fabric",
+                feature = "quilt",
+                feature = "neoforge",
+                feature = "forge"
+            ))]
             Commands::Modloaders { subcommand } => match subcommand {
                 #[cfg(feature = "fabric")]
                 ModloadersCommands::Fabric { subcommand } => match subcommand {
@@ -413,6 +429,15 @@ pub async fn handle_cli() -> bool {
                     }
                     NeoforgeCommands::Install(args) => {
                         commands::modloaders::neoforge::install::handler(args).await;
+                    }
+                },
+                #[cfg(feature = "forge")]
+                ModloadersCommands::Forge { subcommand } => match subcommand {
+                    ForgeCommands::FetchList(args) => {
+                        commands::modloaders::forge::fetch_list::handler(args).await;
+                    }
+                    ForgeCommands::Install(args) => {
+                        commands::modloaders::forge::install::handler(args).await;
                     }
                 },
             },

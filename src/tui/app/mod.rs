@@ -4,6 +4,9 @@
 mod accounts;
 mod commands;
 mod content;
+mod curseforge;
+#[cfg(feature = "discord")]
+mod discord;
 #[cfg(feature = "server")]
 mod hosting;
 mod library;
@@ -26,6 +29,9 @@ use super::form::{Context, Invocation, Spec};
 
 pub use accounts::{AccountTab, Accounts};
 pub use commands::Console;
+pub use curseforge::{PlanRequest, Planned, Site};
+#[cfg(feature = "discord")]
+pub use discord::*;
 #[cfg(feature = "server")]
 pub use hosting::*;
 pub use list::{List, Row};
@@ -298,6 +304,8 @@ impl App {
                 }
             },
             Overlay::Prompt { .. } | Overlay::Form(_) | Overlay::Filters(_) => true,
+            #[cfg(feature = "discord")]
+            Overlay::Discord(_) => true,
             _ => false,
         }
     }
@@ -502,7 +510,8 @@ impl App {
                 .filter(|_| !on_worlds)
                 .map(|r| (self.kind.group(), r.path.clone())),
             world: row.filter(|_| on_worlds).map(|r| r.file.clone()),
-            project: self.search.results.current().map(|h| h.id.clone()),
+            project: self.search.selected(Site::Modrinth),
+            curseforge_project: self.search.selected(Site::CurseForge),
             skin: self.accounts.skin(),
             runtime: self.versions.java.current().map(|j| j.name.clone()),
             account: self
@@ -526,6 +535,8 @@ impl App {
         match &mut self.overlay {
             Overlay::Prompt { input, .. } => input.insert(text),
             Overlay::Form(form) | Overlay::Filters(form) => form.paste(text),
+            #[cfg(feature = "discord")]
+            Overlay::Discord(view) => view.paste(text),
             Overlay::None if typing => match self.screen {
                 Screen::Library => self.library.paste(text),
                 Screen::Content => self.content.paste(text),

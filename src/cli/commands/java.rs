@@ -1,6 +1,8 @@
 use clap::{Args, Subcommand, ValueEnum};
 use std::path::PathBuf;
 
+use crate::cli::text::{printable, sanitize, sanitize_lines};
+
 #[derive(Args, Debug)]
 pub struct JavaArgs {
     #[command(subcommand)]
@@ -150,15 +152,19 @@ fn list(json: bool) {
         );
         return;
     }
+    let java: Vec<_> = java
+        .iter()
+        .map(|entry| (sanitize(&entry.name), sanitize(&entry.version), entry))
+        .collect();
     let name_width = java
         .iter()
-        .map(|entry| entry.name.len())
+        .map(|(name, ..)| name.len())
         .max()
         .unwrap_or(7)
         .max(7);
     let version_width = java
         .iter()
-        .map(|entry| entry.version.len())
+        .map(|(_, version, _)| version.len())
         .max()
         .unwrap_or(7)
         .max(7);
@@ -171,17 +177,17 @@ fn list(json: bool) {
         "RUNTIME", "SOURCE", "VERSION"
     );
     println!("{}", "─".repeat(name_width + version_width + 24));
-    for runtime in java {
+    for (name, version, runtime) in java {
         let source = match runtime.kind {
             rmlib::core::java::JavaKind::Managed => "rml",
             rmlib::core::java::JavaKind::System => "system",
         };
         println!(
             "{:<name_width$}  {:<10}  {:<version_width$}  {}",
-            runtime.name,
+            name,
             source,
-            runtime.version,
-            runtime.executable.display()
+            version,
+            printable(runtime.executable.display())
         );
     }
 }
@@ -412,8 +418,8 @@ fn remove(name: Option<&str>, version: Option<&str>, json: bool) {
         eprintln!(
             "{}: removed Java runtime {} ({})",
             musutils::types::Status::Ok.as_colored_str(),
-            removed.name,
-            removed.version
+            sanitize(&removed.name),
+            sanitize(&removed.version)
         );
     }
 }
@@ -507,17 +513,21 @@ async fn verify(
             report.name
         );
         for path in report.missing {
-            eprintln!("  missing: {}", path.display());
+            eprintln!("  missing: {}", printable(path.display()));
         }
         for path in report.corrupt {
-            eprintln!("  corrupt: {}", path.display());
+            eprintln!("  corrupt: {}", printable(path.display()));
         }
         std::process::exit(1);
     }
 }
 
 fn java_fail(error: impl std::fmt::Display) -> ! {
-    eprintln!("{}: {error}", musutils::types::Status::Err.as_colored_str());
+    eprintln!(
+        "{}: {}",
+        musutils::types::Status::Err.as_colored_str(),
+        sanitize_lines(&error.to_string())
+    );
     std::process::exit(1)
 }
 

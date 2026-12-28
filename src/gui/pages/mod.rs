@@ -7,6 +7,9 @@ mod accounts;
 mod appearance;
 mod clean;
 mod commands;
+mod curseforge;
+#[cfg(feature = "discord")]
+mod discord;
 mod game;
 mod home;
 mod hosting;
@@ -51,6 +54,7 @@ use super::theme::Ui;
 use super::theme::files::Themes;
 use super::widgets::Element;
 use super::widgets::dialog::Dialog;
+use crate::shared::curseforge::Site;
 use crate::shared::{Outcome, error};
 
 /// What pages can look at. Only the application changes it.
@@ -90,6 +94,21 @@ impl Message {
 }
 
 impl Env {
+    pub fn downloads(&self) -> std::path::PathBuf {
+        // Pages ask while they draw, and on Linux a file is read for it
+        static USUAL: std::sync::LazyLock<std::path::PathBuf> =
+            std::sync::LazyLock::new(rmlib::extra::curseforge::downloads_dir);
+        match self.sandbox() {
+            Some(dir) => dir.join("Downloads"),
+            None => USUAL.clone(),
+        }
+    }
+
+    /// A folder that is not there would fail the whole plan.
+    fn searched(&self, looked: bool) -> Option<std::path::PathBuf> {
+        looked.then(|| self.downloads()).filter(|dir| dir.is_dir())
+    }
+
     /// In tests: the directory that stands in for everything of the user.
     pub fn sandbox(&self) -> Option<std::path::PathBuf> {
         let root = self.fixed.as_ref()?.root();
@@ -219,76 +238,76 @@ pub trait Page: Default {
 }
 
 macro_rules! pages {
-    ($($name:ident($field:ident: $page:ty) = $route:pat,)+) => {
+    ($($(#[$when:meta])* $name:ident($field:ident: $page:ty) = $route:pat,)+) => {
         /// A message to one of the pages.
         #[derive(Clone, Debug)]
         pub enum Message {
-            $($name(<$page as Page>::Message)),+
+            $($(#[$when])* $name(<$page as Page>::Message)),+
         }
 
         #[derive(Default)]
         pub struct Pages {
-            $($field: $page),+
+            $($(#[$when])* $field: $page),+
         }
 
         impl Pages {
             pub fn open(&mut self, route: &Route, env: &Env) -> Effect<Message> {
                 match route {
-                    $($route => self.$field.open(route, env).map(Message::$name)),+
+                    $($(#[$when])* $route => self.$field.open(route, env).map(Message::$name)),+
                 }
             }
 
             pub fn update(&mut self, message: Message, env: &Env) -> Effect<Message> {
                 match message {
-                    $(Message::$name(m) => self.$field.update(m, env).map(Message::$name)),+
+                    $($(#[$when])* Message::$name(m) => self.$field.update(m, env).map(Message::$name)),+
                 }
             }
 
             pub fn changed(&mut self, route: &Route, what: Changed, env: &Env) -> Effect<Message> {
                 match route {
-                    $($route => self.$field.changed(what, env).map(Message::$name)),+
+                    $($(#[$when])* $route => self.$field.changed(what, env).map(Message::$name)),+
                 }
             }
 
             pub fn close(&mut self, route: &Route) {
                 match route {
-                    $($route => self.$field.close()),+
+                    $($(#[$when])* $route => self.$field.close()),+
                 }
             }
 
             pub fn printed(&mut self, route: &Route, key: &str) -> Effect<Message> {
                 match route {
-                    $($route => self.$field.printed(key).map(Message::$name)),+
+                    $($(#[$when])* $route => self.$field.printed(key).map(Message::$name)),+
                 }
             }
 
             pub fn every(&self, route: &Route) -> Option<std::time::Duration> {
                 match route {
-                    $($route => self.$field.every()),+
+                    $($(#[$when])* $route => self.$field.every()),+
                 }
             }
 
             pub fn poll(&mut self, route: &Route, env: &Env) -> Effect<Message> {
                 match route {
-                    $($route => self.$field.poll(env).map(Message::$name)),+
+                    $($(#[$when])* $route => self.$field.poll(env).map(Message::$name)),+
                 }
             }
 
             pub fn key(&mut self, route: &Route, key: &Key, env: &Env) -> Effect<Message> {
                 match route {
-                    $($route => self.$field.key(key, env).map(Message::$name)),+
+                    $($(#[$when])* $route => self.$field.key(key, env).map(Message::$name)),+
                 }
             }
 
             pub fn header<'a>(&'a self, route: &Route, env: &'a Env) -> Header<'a, Message> {
                 match route {
-                    $($route => self.$field.header(env).map(Message::$name)),+
+                    $($(#[$when])* $route => self.$field.header(env).map(Message::$name)),+
                 }
             }
 
             pub fn view<'a>(&'a self, route: &Route, env: &'a Env) -> Element<'a, Message> {
                 match route {
-                    $($route => self.$field.view(env).map(Message::$name)),+
+                    $($(#[$when])* $route => self.$field.view(env).map(Message::$name)),+
                 }
             }
 
@@ -298,7 +317,7 @@ macro_rules! pages {
                 env: &'a Env,
             ) -> Option<Dialog<'a, Message>> {
                 match route {
-                    $($route => Some(self.$field.dialog(env)?.map(Message::$name))),+
+                    $($(#[$when])* $route => Some(self.$field.dialog(env)?.map(Message::$name))),+
                 }
             }
         }
@@ -329,8 +348,25 @@ pages! {
     Server(server: hosting::server::ServerPage) = Route::Server { .. },
     ServerNew(server_new: hosting::new::ServerNew) = Route::ServerNew | Route::ServerFrom(_),
     Settings(settings: settings::Settings) = Route::Section(Section::Settings),
+    #[cfg(feature = "discord")]
+    Discord(discord: discord::Discord) = Route::Discord,
     Commands(commands: commands::Commands) = Route::Section(Section::Commands),
     Appearance(appearance: appearance::Appearance) = Route::Section(Section::Appearance),
+}
+
+impl Pages {
+    /// The site that the navigation opens: that of the project shown, or the one
+    /// chosen last in the search.
+    pub fn site(&self, route: &Route) -> Site {
+        match route {
+            Route::Project { site, .. } => *site,
+            _ => self.modrinth.site(),
+        }
+    }
+
+    pub fn turn_to(&mut self, site: Site) {
+        self.modrinth.turn_to(site);
+    }
 }
 
 /// Whether the user typed a full path or one from the home directory. Asked of the
@@ -345,10 +381,11 @@ fn is_full(text: &str) -> bool {
 pub mod testing {
     pub use super::appearance::Message as AppearanceMessage;
     pub use super::commands::Message as CommandsMessage;
+    pub use super::curseforge::no_key;
     pub use super::hosting::testing::*;
     pub use super::instance::testing::*;
-    pub use super::library::{Library, Message as LibraryMessage};
-    pub use super::modrinth::Modrinth;
+    pub use super::library::{Library, Loader as LibraryLoader, Message as LibraryMessage};
+    pub use super::modrinth::{Message as FindMessage, Modrinth};
     pub use super::project::{Message as ProjectMessage, ProjectPage, Tab as ProjectTab};
     pub use super::target::Target;
     pub use super::versions::{Message as VersionsMessage, Tab as VersionsTab, Versions};
@@ -405,6 +442,10 @@ pub mod testing {
             self.instance_import.state()
         }
 
+        pub fn import_waits(&self) -> Vec<String> {
+            self.instance_import.waits()
+        }
+
         pub fn instance(&mut self) -> &mut InstancePage {
             &mut self.instance
         }
@@ -418,7 +459,7 @@ pub mod testing_rest {
     pub use super::clean::{Item as CleanItem, Plan};
     pub use super::logs::{Cause, Tab as LogsTab, Verdict};
     pub use super::skins::Detail as SkinDetail;
-    pub use super::welcome::Message as WelcomeMessage;
+    pub use super::welcome::{Loader as WelcomeLoader, Message as WelcomeMessage};
 
     impl super::Pages {
         pub fn accounts(&mut self) -> &mut super::accounts::Accounts {
@@ -435,6 +476,23 @@ pub mod testing_rest {
 
         pub fn skins(&mut self) -> &mut super::skins::Skins {
             &mut self.skins
+        }
+    }
+}
+
+#[cfg(all(test, feature = "discord"))]
+pub mod testing_discord {
+    pub use super::discord::Message as DiscordMessage;
+    pub use super::discord::part::Message as PartMessage;
+    pub use super::settings::Message as SettingsMessage;
+
+    impl super::Pages {
+        pub fn discord(&mut self) -> &mut super::discord::Discord {
+            &mut self.discord
+        }
+
+        pub fn settings_discord(&mut self) -> &mut super::discord::part::Part {
+            self.settings.discord()
         }
     }
 }

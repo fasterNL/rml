@@ -9,6 +9,8 @@ fn run(root: &TempDir, args: &[&str], code: i32) -> Output {
         .env("XDG_CONFIG_HOME", root.path().join("config"))
         .env("APPDATA", root.path().join("config"))
         .env("LOCALAPPDATA", root.path().join("config"))
+        // Not the password store of whoever runs the tests
+        .env("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent")
         .env_remove("ELY_COOKIE")
         .args(args)
         .stdin(Stdio::null())
@@ -124,6 +126,167 @@ fn instance_and_profiles() {
         0,
     );
     assert!(!dir.join("Test.json").exists());
+}
+
+/// While somebody else is saving a login there, reading does not encrypt the open ones.
+#[cfg(feature = "profiles")]
+fn hold_logins(dir: &std::path::Path) -> std::fs::File {
+    let lock = std::fs::File::create(dir.join("logins.lock")).unwrap();
+    lock.lock().unwrap();
+    lock
+}
+
+const FOREIGN: &str = r#"{"encrypted":"elsewhere","data":"AAAA"}"#;
+
+#[cfg(feature = "profiles")]
+#[test]
+fn open_profiles_are_marked() {
+    let root = TempDir::new().unwrap();
+    let dir = root.path().join("profiles/ms");
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("Old.json");
+    std::fs::write(&file, r#"{"username":"Old","access_token":"PRIVATE"}"#).unwrap();
+    std::fs::write(dir.join("Foreign.json"), FOREIGN).unwrap();
+    let list = |more: &[&str]| {
+        let args = [&["profiles", "list", "--auth-path", "."][..], more].concat();
+        String::from_utf8(run(&root, &args, 0).stdout).unwrap()
+    };
+    let json = || serde_json::from_str::<serde_json::Value>(&list(&["--json"])).unwrap();
+    let rows = |old: bool| {
+        serde_json::json!([
+            {"username":"Foreign","encrypted":true},
+            {"username":"Old","encrypted":old},
+        ])
+    };
+
+    let lock = hold_logins(&dir);
+    assert_eq!(list(&[]), "Foreign\nOld\tnot encrypted\n");
+    assert_eq!(json(), rows(false));
+    drop(lock);
+    if cfg!(windows) {
+        assert_eq!(list(&[]), "Foreign\nOld\n");
+        assert_eq!(json(), rows(true));
+        assert!(!std::fs::read_to_string(&file).unwrap().contains("PRIVATE"));
+        run(&root, &["profiles", "show", "Old", "--auth-path", "."], 0);
+    }
+
+    let show = ["profiles", "show", "Foreign", "--auth-path", "."];
+    let error = String::from_utf8(run(&root, &show, 1).stderr).unwrap();
+    assert!(error.contains("sign in again"), "{error}");
+    let delete = ["profiles", "delete", "Foreign", "--auth-path", "."];
+    run(&root, &delete, 0);
+    assert!(!dir.join("Foreign.json").exists());
+
+    // The name of a file can turn the text around
+    std::fs::rename(&file, dir.join("\u{202e}Old.json")).unwrap();
+    assert!(list(&[]).starts_with("Old"));
+}
+
+#[cfg(feature = "profiles")]
+#[test]
+fn a_launch_needs_its_profile_and_reports_an_open_one() {
+    let root = TempDir::new().unwrap();
+    let version = root.path().join("rml/versions/test");
+    std::fs::create_dir_all(&version).unwrap();
+    std::fs::write(
+        version.join("test.json"),
+        r#"{"id":"test","mainClass":"Main","libraries":[],"assetIndex":{"id":"test"},
+            "minecraftArguments":"--username ${auth_player_name}"}"#,
+    )
+    .unwrap();
+    std::fs::write(version.join("test.jar"), "").unwrap();
+    let dir = root.path().join("rml/auth/profiles/ms");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("Steve.json"),
+        r#"{"username":"Steve","access_token":"token","expires_at":4102444800}"#,
+    )
+    .unwrap();
+    std::fs::write(dir.join("Foreign.json"), FOREIGN).unwrap();
+    std::fs::write(dir.join("Damaged.json"), "not json").unwrap();
+    let launch = |name: &str, code| {
+        let profile = format!("--profile={name}");
+        let output = run(&root, &["run", "test", "--just-command", &profile], code);
+        (
+            String::from_utf8(output.stdout).unwrap(),
+            String::from_utf8(output.stderr).unwrap(),
+        )
+    };
+
+    let lock = hold_logins(&dir);
+    let (command, warning) = launch("Steve", 0);
+    assert!(command.contains("Steve"), "{command}");
+    assert!(warning.contains("Steve is not encrypted"), "{warning}");
+    drop(lock);
+    if cfg!(windows) {
+        let (_, warning) = launch("Steve", 0);
+        assert!(!warning.contains("encrypted"), "{warning}");
+    }
+    let (command, warning) = launch("Damaged", 0);
+    assert!(command.contains("Damaged"), "{command}");
+    assert!(warning.contains("failed to load profile"), "{warning}");
+    let (command, error) = launch("Foreign", 1);
+    assert_eq!(command, "");
+    let advice = "sign in again with `rml login ms login --save`";
+    assert!(error.contains(advice), "{error}");
+
+    #[cfg(feature = "ely")]
+    {
+        let ely = root.path().join("rml/auth/profiles/ely");
+        std::fs::create_dir_all(&ely).unwrap();
+        std::fs::write(ely.join("Foreign.json"), FOREIGN).unwrap();
+        let args = [
+            "run",
+            "test",
+            "--just-command",
+            "--ely",
+            "--profile=Foreign",
+        ];
+        let error = String::from_utf8(run(&root, &args, 1).stderr).unwrap();
+        let advice = "sign in again with `rml login ely --ask --save`";
+        assert!(error.contains(advice), "{error}");
+    }
+    #[cfg(feature = "instances")]
+    {
+        run(
+            &root,
+            &["instance", "create", "fun", "--version", "test"],
+            0,
+        );
+        let instance = "--instance-name=fun";
+        let args = [
+            "run",
+            instance,
+            "--offline",
+            "--just-command",
+            "--profile=Foreign",
+        ];
+        let error = String::from_utf8(run(&root, &args, 1).stderr).unwrap();
+        assert!(error.contains(advice), "{error}");
+        assert_eq!(error.matches("cannot be decrypted").count(), 1, "{error}");
+    }
+}
+
+#[test]
+fn signing_out_works_with_unreadable_logins() {
+    let root = TempDir::new().unwrap();
+    for text in [FOREIGN, "not json"] {
+        let tokens = root.path().join("ms.json");
+        std::fs::write(&tokens, text).unwrap();
+        run(&root, &["login", "ms", "--auth-path", ".", "refresh"], 1);
+        assert_eq!(std::fs::read_to_string(&tokens).unwrap(), text);
+        run(&root, &["login", "ms", "--auth-path", ".", "logout"], 0);
+        assert!(!tokens.exists());
+        #[cfg(feature = "ely")]
+        {
+            let session = root.path().join("ely-site.json");
+            std::fs::write(&session, text).unwrap();
+            let logout = ["ely", "session", "logout", "--auth-path", "."];
+            let output = run(&root, &logout, 0);
+            assert_eq!(output.stdout, b"session removed\n");
+            assert!(!session.exists());
+        }
+    }
 }
 #[cfg(feature = "resman-mods")]
 #[test]
@@ -663,6 +826,52 @@ fn instance_quilt_flags() {
     assert!(config("q")["quilt"].is_null());
 }
 
+#[cfg(all(feature = "instances", feature = "forge"))]
+#[test]
+fn instance_forge_flags() {
+    let root = TempDir::new().unwrap();
+    let config = |name: &str| -> serde_json::Value {
+        let shown = run(&root, &["instance", "show", name, "-j"], 0);
+        serde_json::from_slice::<serde_json::Value>(&shown.stdout).unwrap()["config"].clone()
+    };
+    let create = ["instance", "create", "f", "--version", "1.20.1", "--forge"];
+    run(&root, &create, 0);
+    assert_eq!(config("f")["forge"], "latest");
+    run(&root, &["run", "f", "--offline"], 1);
+    run(&root, &["instance", "edit", "f", "--forge", "47.4.32"], 0);
+    assert_eq!(config("f")["forge"], "47.4.32");
+    let edit = ["instance", "edit", "f", "--version", "1.20.1"];
+    run(&root, &edit, 0);
+    assert_eq!(config("f")["forge"], "47.4.32");
+    let edit = ["instance", "edit", "f", "--version", "1.12.2"];
+    let said = String::from_utf8(run(&root, &edit, 0).stderr).unwrap();
+    assert!(said.contains("the latest Forge for 1.12.2"), "{said}");
+    assert_eq!(config("f")["forge"], "latest");
+    #[cfg(feature = "neoforge")]
+    {
+        let both = ["instance", "edit", "f", "--forge", "--neoforge"];
+        run(&root, &both, 2);
+        run(&root, &["instance", "edit", "f", "--neoforge", "21.1.5"], 0);
+        assert!(config("f")["forge"].is_null());
+        run(&root, &["instance", "edit", "f", "--forge"], 0);
+        assert!(config("f")["neoforge"].is_null());
+    }
+    run(&root, &["instance", "edit", "f", "--unset", "loader"], 0);
+    assert!(config("f")["forge"].is_null());
+}
+
+#[cfg(feature = "forge")]
+#[test]
+fn forge_for_an_old_version_is_refused() {
+    let root = TempDir::new().unwrap();
+    for command in ["install", "fetch-list"] {
+        let out = run(&root, &["modloaders", "forge", command, "1.5.2"], 1);
+        let said = String::from_utf8(out.stderr).unwrap();
+        assert!(said.contains("Minecraft 1.6 and newer"), "{said}");
+    }
+    assert!(!root.path().join("rml/versions/1.5.2").exists());
+}
+
 #[cfg(feature = "instances")]
 #[test]
 fn play_just_command() {
@@ -843,7 +1052,12 @@ fn instance_names_complete() {
 /// A loader profile that needs no libraries, under the default paths.
 #[cfg(all(
     feature = "instances",
-    any(feature = "fabric", feature = "quilt", feature = "neoforge")
+    any(
+        feature = "fabric",
+        feature = "quilt",
+        feature = "neoforge",
+        feature = "forge"
+    )
 ))]
 fn fake_loader(root: &TempDir, profile: &str) {
     let path = root.path().join("rml/versions/modloaders").join(profile);
@@ -854,7 +1068,12 @@ fn fake_loader(root: &TempDir, profile: &str) {
 /// `--just-command` prints the command and nothing else; a launch prints the game only.
 #[cfg(all(
     feature = "instances",
-    any(feature = "fabric", feature = "quilt", feature = "neoforge")
+    any(
+        feature = "fabric",
+        feature = "quilt",
+        feature = "neoforge",
+        feature = "forge"
+    )
 ))]
 fn assert_stdout_is_clean(root: &TempDir, flag: &str) {
     run(
@@ -949,6 +1168,15 @@ fn play_with_neoforge_keeps_stdout_clean() {
     fake_version(&root);
     fake_loader(&root, "neoforge/local/1/1.json");
     assert_stdout_is_clean(&root, "--neoforge");
+}
+
+#[cfg(all(feature = "instances", feature = "forge"))]
+#[test]
+fn play_with_forge_keeps_stdout_clean() {
+    let root = TempDir::new().unwrap();
+    fake_version(&root);
+    fake_loader(&root, "forge/local/1.json");
+    assert_stdout_is_clean(&root, "--forge");
 }
 
 #[cfg(feature = "instances")]

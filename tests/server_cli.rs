@@ -647,7 +647,7 @@ fn cores_are_chosen() {
     let create = ["create", "my", "--version", "1.20.4", "--accept-eula"];
     let refused = home.run(&[&create[..], &["--core-version", "1"]].concat(), 2);
     assert!(text(&refused.stderr).contains("--core"), "{refused:?}");
-    home.run(&[&create[..], &["--core", "forge"]].concat(), 2);
+    home.run(&[&create[..], &["--core", "spigot"]].concat(), 2);
     let args = ["--core", "vanilla", "--core-version", "1"];
     let refused = home.run(&[&create[..], &args].concat(), 1);
     assert!(text(&refused.stderr).contains("other than vanilla"));
@@ -997,6 +997,8 @@ fn what_a_jar_loads_is_chosen() {
     home.run(&["edit", "my", "--loads", "fabric"], 0);
     assert!(status().contains("loads: mods of fabric"), "{}", status());
     assert_eq!(loads(), "fabric");
+    home.run(&["edit", "my", "--loads", "forge"], 0);
+    assert_eq!(loads(), "forge");
     home.run(&["edit", "my", "--loads", "auto"], 0);
     assert_eq!(loads(), Value::Null);
 
@@ -1014,7 +1016,10 @@ fn what_a_jar_loads_is_chosen() {
         let upgrade = ["mods", "upgrade", "--server", "my", "--all", "--check"];
         let unknown = resman(&home, &upgrade, 1);
         let why = text(&unknown.stderr);
-        assert!(why.contains("--loads <fabric|quilt|neoforge>"), "{why}");
+        assert!(
+            why.contains("--loads <fabric|quilt|neoforge|forge>"),
+            "{why}"
+        );
 
         home.run(&["edit", "my", "--loads", "plugins"], 0);
         std::fs::create_dir(dir.join("plugins")).unwrap();

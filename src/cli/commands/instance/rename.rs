@@ -2,6 +2,8 @@ use clap::Args;
 use clap_complete::engine::ArgValueCompleter;
 use musutils::types::Status;
 
+use crate::cli::text::printable;
+
 #[derive(Args, Debug)]
 pub struct RenameArgs {
     #[arg(
@@ -21,8 +23,9 @@ pub fn handle(args: RenameArgs) {
         .unwrap_or_else(|e| crate::cli::fail(e));
     if let Some(e) = done.shortcut_error {
         eprintln!(
-            "{}: a shortcut still starts the old name: {e}",
-            Status::Warn.for_stderr()
+            "{}: a shortcut still starts the old name: {}",
+            Status::Warn.for_stderr(),
+            printable(e)
         );
     }
     println!(

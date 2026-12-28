@@ -2,6 +2,7 @@ use clap::Args;
 use musutils::types::Status;
 
 use super::confirm::confirm;
+use crate::cli::text::sanitize;
 
 #[derive(Args, Debug)]
 pub struct LoginArgs {
@@ -36,12 +37,12 @@ pub async fn handler(args: LoginArgs, auth_path: Option<std::path::PathBuf>) {
     eprintln!(
         "{} Page: {}",
         Status::Note.as_auto_colored_str(),
-        device.verification_uri
+        sanitize(&device.verification_uri)
     );
     eprintln!(
         "{} Code: {}",
         Status::Note.as_auto_colored_str(),
-        device.user_code
+        sanitize(&device.user_code)
     );
     eprintln!("{line}");
     eprintln!("Waiting for confirmation...");
@@ -52,6 +53,7 @@ pub async fn handler(args: LoginArgs, auth_path: Option<std::path::PathBuf>) {
             crate::cli::fail(format_args!("Microsoft authentication failed: {}", e));
         }
     };
+    super::warn_open_tokens(auth_path.as_deref());
 
     #[cfg(feature = "profiles")]
     if args.save {
@@ -84,12 +86,12 @@ pub async fn handler(args: LoginArgs, auth_path: Option<std::path::PathBuf>) {
     println!(
         "{} Access token: {}",
         Status::Note.as_auto_colored_str(),
-        tokens.access_token
+        sanitize(&tokens.access_token)
     );
     println!(
         "{} Refresh token: {}",
         Status::Note.as_auto_colored_str(),
-        tokens.refresh_token
+        sanitize(&tokens.refresh_token)
     );
     println!("{line}");
 }
@@ -121,7 +123,7 @@ async fn save_ms_profile(
                 Ok(path) => eprintln!(
                     "{}: profile saved to {}",
                     Status::Ok.as_auto_colored_str(),
-                    path.display()
+                    sanitize(&path.display().to_string())
                 ),
                 Err(e) => crate::cli::fail(format_args!("failed to save profile: {}", e)),
             }

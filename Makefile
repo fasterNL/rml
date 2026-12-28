@@ -1,5 +1,5 @@
 .PHONY: all quick fmt fmt-check clippy clippy-no-default \
-	    check-default check-no-default check-ely check-fabric check-quilt check-neoforge check-all check check-ci \
+	    check-default check-no-default check-ely check-fabric check-quilt check-neoforge check-forge check-all check check-ci \
 	    check-gui check-windows gui-shots \
 	    check-variants build build-windows dist-linux dist-windows dist clean help
 
@@ -41,8 +41,11 @@ check-quilt:
 check-neoforge:
 	cargo check --all-targets --no-default-features --features neoforge
 
-check-all: check-default check-no-default check-ely check-fabric check-quilt check-neoforge
-	for feature in profiles instances instances,fabric instances,quilt instances,neoforge instances,modrinth modrinth resman resman-mods resman-resourcepacks resman-shaders resman-worlds instances,resman-worlds resman-screenshots instances,resman-screenshots resman-servers instances,resman-servers resman-plugins server,resman-plugins server,modrinth server tui tui,fabric tui,quilt tui,neoforge tui,ely gui; do cargo check --all-targets --no-default-features --features "$$feature" || exit 1; done
+check-forge:
+	cargo check --all-targets --no-default-features --features forge
+
+check-all: check-default check-no-default check-ely check-fabric check-quilt check-neoforge check-forge
+	for feature in profiles instances instances,fabric instances,quilt instances,neoforge instances,forge instances,modrinth modrinth curseforge instances,curseforge resman resman-mods resman-resourcepacks resman-shaders resman-worlds instances,resman-worlds resman-screenshots instances,resman-screenshots resman-servers instances,resman-servers resman-plugins server,resman-plugins server,modrinth server tui tui,fabric tui,quilt tui,neoforge tui,forge tui,ely gui; do cargo check --all-targets --no-default-features --features "$$feature" || exit 1; done
 
 # What is released besides the default, which is the command line alone, and the
 # one with everything (see check-gui)
@@ -127,6 +130,7 @@ help:
 	@echo "  check-fabric      cargo check with only 'fabric'"
 	@echo "  check-quilt       cargo check with only 'quilt'"
 	@echo "  check-neoforge    cargo check with only 'neoforge'"
+	@echo "  check-forge       cargo check with only 'forge'"
 	@echo "  check-all         run all of the above check-* targets"
 	@echo "  check             fmt-check + three clippys + test --all-features + build"
 	@echo "  check-ci          full matrix, as in CI: both clippys, check-all, check-gui, 5 test runs, build"

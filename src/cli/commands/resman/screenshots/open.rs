@@ -4,6 +4,8 @@ use clap::Args;
 use clap_complete::engine::ArgValueCompleter;
 use musutils::types::Status;
 
+use crate::cli::text::printable;
+
 #[derive(Args, Debug, Clone)]
 pub struct OpenArgs {
     #[arg(
@@ -39,12 +41,12 @@ pub fn handle(args: OpenArgs) {
             "{}: could not open a viewer; the screenshot is here:",
             Status::Warn.for_stderr()
         );
-        println!("{}", shot.path.display());
+        println!("{}", printable(shot.path.display()));
         std::process::exit(1);
     }
     println!(
         "{}: opened '{}'",
         Status::Ok.as_colored_str(),
-        shot.path.display()
+        printable(shot.path.display())
     );
 }

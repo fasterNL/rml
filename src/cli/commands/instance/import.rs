@@ -3,6 +3,8 @@ use std::path::PathBuf;
 use clap::{Args, ValueHint};
 use musutils::types::Status;
 
+use crate::cli::text::{printable, sanitize};
+
 #[derive(Args, Debug)]
 pub struct ImportArgs {
     #[arg(
@@ -32,15 +34,23 @@ pub fn handle(args: ImportArgs) {
     match super::instances().import_prism(&args.source, args.name.as_deref()) {
         Ok(done) => {
             for skipped in &done.skipped {
-                eprintln!("{}: not imported: {skipped}", Status::Warn.for_stderr());
+                eprintln!(
+                    "{}: not imported: {}",
+                    Status::Warn.for_stderr(),
+                    printable(skipped)
+                );
             }
             if let Some(args) = &done.instance.config.jvm_args {
-                eprintln!("{}: JVM arguments: {args}", Status::Inf.for_stderr());
+                eprintln!(
+                    "{}: JVM arguments: {}",
+                    Status::Inf.for_stderr(),
+                    sanitize(args)
+                );
             }
             println!(
                 "{}: created '{}' ({}) with {} files; start it with `rml run`",
                 Status::Ok.as_colored_str(),
-                done.instance.name,
+                sanitize(&done.instance.name),
                 super::summary(&done.instance),
                 done.files
             );

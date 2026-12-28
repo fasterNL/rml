@@ -172,24 +172,41 @@ fn folders_of(dir: &Path, pattern: &str) -> Vec<PathBuf> {
         })
 }
 
+pub(super) type Known<T> = LazyLock<Mutex<HashMap<PathBuf, (u64, SystemTime, T)>>>;
+
 /// The hash of a file, computed again only when its size or time has changed.
-fn sha1_of(entry: &std::fs::DirEntry) -> Option<String> {
-    type Known = HashMap<PathBuf, (u64, SystemTime, String)>;
-    static KNOWN: LazyLock<Mutex<Known>> = LazyLock::new(Mutex::default);
-    let known = || KNOWN.lock().unwrap_or_else(PoisonError::into_inner);
-    let path = entry.path();
-    let metadata = std::fs::metadata(&path).ok()?;
+pub(super) fn hash_of<T: Clone>(
+    all: &Known<T>,
+    path: &Path,
+    compute: impl Fn(&Path) -> Option<T>,
+) -> Option<T> {
+    let known = || all.lock().unwrap_or_else(PoisonError::into_inner);
+    let metadata = std::fs::metadata(path).ok()?;
     let (len, time) = (metadata.len(), metadata.modified().ok());
-    if let Some((l, t, hash)) = known().get(&path)
+    if let Some((l, t, hash)) = known().get(path)
         && (*l, Some(*t)) == (len, time)
     {
         return Some(hash.clone());
     }
-    let hash = hash::sha1_file(&path).ok()?;
+    let hash = compute(path)?;
     if let Some(time) = time {
-        known().insert(path, (len, time, hash.clone()));
+        known().insert(path.to_path_buf(), (len, time, hash.clone()));
     }
     Some(hash)
+}
+
+pub(super) fn files_in(dir: &Path, folders: &[String]) -> impl Iterator<Item = (String, PathBuf)> {
+    let dirs = folders.iter().flat_map(move |f| folders_of(dir, f));
+    let entries = dirs.flat_map(|d| std::fs::read_dir(d).into_iter().flatten().flatten());
+    let is_file = |name: &str| {
+        let name = name.strip_suffix(".disabled").unwrap_or(name);
+        name.ends_with(".jar") || name.ends_with(".zip")
+    };
+    static KNOWN: Known<String> = LazyLock::new(Mutex::default);
+    let sha1_of = |path: &Path| hash_of(&KNOWN, path, |p| hash::sha1_file(p).ok());
+    entries
+        .filter(move |e| is_file(&e.file_name().to_string_lossy()))
+        .filter_map(move |e| Some((sha1_of(&e.path())?, e.path())))
 }
 
 /// What is in these folders, known by the hashes of the files. A folder may be
@@ -198,16 +215,7 @@ pub async fn installed(dir: &Path, folders: &[&str]) -> Vec<Installed> {
     let dir = dir.to_path_buf();
     let folders: Vec<String> = folders.iter().map(|f| f.to_string()).collect();
     let files = tokio::task::spawn_blocking(move || {
-        let dirs = folders.iter().flat_map(|f| folders_of(&dir, f));
-        let entries = dirs.flat_map(|d| std::fs::read_dir(d).into_iter().flatten().flatten());
-        let is_file = |name: &str| {
-            let name = name.strip_suffix(".disabled").unwrap_or(name);
-            name.ends_with(".jar") || name.ends_with(".zip")
-        };
-        entries
-            .filter(|e| is_file(&e.file_name().to_string_lossy()))
-            .filter_map(|e| Some((sha1_of(&e)?, e.path())))
-            .collect::<HashMap<String, PathBuf>>()
+        files_in(&dir, &folders).collect::<HashMap<String, PathBuf>>()
     });
     let files = files.await.unwrap_or_default();
     let hashes: Vec<&str> = files.keys().map(String::as_str).collect();
@@ -246,11 +254,22 @@ pub async fn install_pack(
         .await
         .map_err(error)?;
     let progress = say.clone();
+    #[cfg(feature = "discord")]
+    let discord =
+        super::discord::Game::of_pack(&instances, &archive, None, Some(&chosen.project_id));
     let made = instances
-        .import_mrpack(&archive, None, move |done, total| {
+        .import_mrpack(&archive, None, |done, total| {
+            #[cfg(feature = "discord")]
+            if let Some(discord) = &discord {
+                discord.progress(done, total);
+            }
             progress(format!("downloading {done}/{total} files"));
         })
-        .await
-        .map_err(error)?;
+        .await;
+    #[cfg(feature = "discord")]
+    if let Some(discord) = discord {
+        discord.close_later(std::time::Duration::ZERO);
+    }
+    let made = made.map_err(error)?;
     Ok((clean(&chosen.name), made.instance.name))
 }

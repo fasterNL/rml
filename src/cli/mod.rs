@@ -5,6 +5,8 @@ pub mod completion;
 #[cfg(any(feature = "instances", feature = "resman-screenshots"))]
 pub(crate) mod date;
 mod handler;
+#[cfg(feature = "curseforge")]
+pub(crate) mod html;
 #[cfg(any(feature = "ely", feature = "gui", feature = "resman-screenshots"))]
 pub(crate) mod opener;
 pub mod pipe;
@@ -61,10 +63,32 @@ pub fn path_env(
     .collect()
 }
 
+/// Errors can hold what a file or the network said.
+pub fn print_error(error: impl std::fmt::Display) {
+    eprintln!("error: {}", text::sanitize_lines(&error.to_string()));
+}
+
 pub fn fail(error: impl std::fmt::Display) -> ! {
-    eprintln!("error: {error}");
+    print_error(error);
     std::process::exit(1)
 }
+
+pub fn warn_not_encrypted(file: &std::path::Path) {
+    if !matches!(rmlib::core::secret::is_encrypted(file), Ok(false)) {
+        return;
+    }
+    let advice = if cfg!(target_os = "linux") {
+        "; a password store such as GNOME Keyring or KWallet protects it"
+    } else {
+        ""
+    };
+    eprintln!(
+        "{}: {} is not encrypted: anyone who copies it can use the login{advice}",
+        musutils::types::Status::Warn.for_stderr(),
+        text::sanitize(&file.display().to_string())
+    );
+}
+
 #[test]
 fn clap_schema() {
     use clap::CommandFactory;

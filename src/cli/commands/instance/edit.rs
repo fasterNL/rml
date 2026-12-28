@@ -43,6 +43,7 @@ pub struct EditArgs {
     #[cfg(feature = "fabric")]
     #[cfg_attr(feature = "quilt", arg(conflicts_with = "quilt"))]
     #[cfg_attr(feature = "neoforge", arg(conflicts_with = "neoforge"))]
+    #[cfg_attr(feature = "forge", arg(conflicts_with = "forge"))]
     #[arg(
         long,
         value_name = "LOADER",
@@ -55,6 +56,7 @@ pub struct EditArgs {
 
     #[cfg(feature = "quilt")]
     #[cfg_attr(feature = "neoforge", arg(conflicts_with = "neoforge"))]
+    #[cfg_attr(feature = "forge", arg(conflicts_with = "forge"))]
     #[arg(
         long,
         value_name = "LOADER",
@@ -66,6 +68,7 @@ pub struct EditArgs {
     pub quilt: Option<String>,
 
     #[cfg(feature = "neoforge")]
+    #[cfg_attr(feature = "forge", arg(conflicts_with = "forge"))]
     #[arg(
         long,
         value_name = "VERSION",
@@ -75,6 +78,17 @@ pub struct EditArgs {
         add = ArgValueCompleter::new(crate::cli::completion::installed_neoforge_versions)
     )]
     pub neoforge: Option<String>,
+
+    #[cfg(feature = "forge")]
+    #[arg(
+        long,
+        value_name = "VERSION",
+        num_args = 0..=1,
+        default_missing_value = "latest",
+        help = "Use Forge; without a value the latest release",
+        add = ArgValueCompleter::new(crate::cli::completion::installed_forge_versions)
+    )]
+    pub forge: Option<String>,
 
     #[arg(short, long, help = "Memory for the JVM (e.g., 4G)",
         add = ArgValueCompleter::new(crate::cli::completion::memory_sizes)
@@ -224,24 +238,31 @@ pub fn handle(mut args: EditArgs) {
     let neoforge = args.neoforge;
     #[cfg(not(feature = "neoforge"))]
     let neoforge: Option<String> = None;
+    #[cfg(feature = "forge")]
+    let forge = args.forge;
+    #[cfg(not(feature = "forge"))]
+    let forge: Option<String> = None;
 
     if let Some(version) = args.version_id {
-        // NeoForge releases belong to one game version
-        if config.version_id.as_ref() != Some(&version)
-            && config.neoforge.is_some()
-            && neoforge.is_none()
-        {
-            config.neoforge = Some("latest".into());
-            eprintln!(
-                "{}: the latest NeoForge for {version} will be used",
-                Status::Inf.for_stderr()
-            );
+        // NeoForge and Forge releases belong to one game version
+        for (loader, stored, given) in [
+            ("NeoForge", &mut config.neoforge, &neoforge),
+            ("Forge", &mut config.forge, &forge),
+        ] {
+            if config.version_id.as_ref() != Some(&version) && stored.is_some() && given.is_none() {
+                *stored = Some("latest".into());
+                eprintln!(
+                    "{}: the latest {loader} for {version} will be used",
+                    Status::Inf.for_stderr()
+                );
+            }
         }
         config.version_id = Some(version);
     }
     // One loader: the new one takes the place of the other
-    if fabric.is_some() || quilt.is_some() || neoforge.is_some() {
-        (config.fabric, config.quilt, config.neoforge) = (fabric, quilt, neoforge);
+    if fabric.is_some() || quilt.is_some() || neoforge.is_some() || forge.is_some() {
+        (config.fabric, config.quilt) = (fabric, quilt);
+        (config.neoforge, config.forge) = (neoforge, forge);
     }
     if let Some(ram) = args.ram {
         config.ram = Some(ram);

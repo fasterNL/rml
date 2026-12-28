@@ -2,6 +2,8 @@ use clap::Args;
 
 use rmlib::extra::modrinth::tag;
 
+use crate::cli::text::sanitize;
+
 #[derive(Args, Debug)]
 pub struct TagsArgs {
     #[arg(
@@ -30,7 +32,7 @@ pub async fn handler(args: TagsArgs, json: bool) {
             }
             println!("\n--- {} categories ---", list.len());
             for c in &list {
-                println!("- {} [{}]", c.name, c.project_type);
+                println!("- {} [{}]", sanitize(&c.name), sanitize(&c.project_type));
             }
             println!();
         }
@@ -50,7 +52,11 @@ pub async fn handler(args: TagsArgs, json: bool) {
             }
             println!("\n--- {} loaders ---", list.len());
             for l in &list {
-                println!("- {} ({})", l.name, l.supported_project_types.join(", "));
+                println!(
+                    "- {} ({})",
+                    sanitize(&l.name),
+                    sanitize(&l.supported_project_types.join(", "))
+                );
             }
             println!();
         }
@@ -70,7 +76,12 @@ pub async fn handler(args: TagsArgs, json: bool) {
             }
             println!("\n--- {} game versions ---", list.len());
             for v in &list {
-                println!("- {} ({}, major: {})", v.version, v.version_type, v.major);
+                println!(
+                    "- {} ({}, major: {})",
+                    sanitize(&v.version),
+                    sanitize(&v.version_type),
+                    v.major
+                );
             }
             println!();
         }
@@ -89,7 +100,7 @@ pub async fn handler(args: TagsArgs, json: bool) {
                 return;
             }
             for t in &list {
-                println!("- {t}");
+                println!("- {}", sanitize(t));
             }
         }
     }

@@ -39,8 +39,9 @@ fn users(id: &str) -> Vec<String> {
         match Instances::load().and_then(|instances| instances.version_users(id)) {
             Ok(users) => return users.iter().map(|name| sanitize(name)).collect(),
             Err(e) => eprintln!(
-                "{}: cannot tell which instances use it: {e}",
-                Status::Warn.for_stderr()
+                "{}: cannot tell which instances use it: {}",
+                Status::Warn.for_stderr(),
+                sanitize(&e.to_string())
             ),
         }
     }

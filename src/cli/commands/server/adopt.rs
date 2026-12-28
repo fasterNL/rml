@@ -157,7 +157,7 @@ pub async fn handle(mut args: AdoptArgs) {
         super::shown(&server.name),
         super::shown(&server.config.version_id),
         super::shown(&jar),
-        server.dir.display(),
+        super::shown(&server.dir.display().to_string()),
         super::shown(&super::word(&server.name)),
     );
     super::warn_if_open(&server);

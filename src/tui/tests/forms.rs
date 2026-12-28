@@ -278,6 +278,22 @@ fn editing_can_change_the_loader_to_quilt() {
     assert!(args.contains(&"--unset=loader".into()), "{args:?}");
 }
 
+#[cfg(all(feature = "fabric", feature = "forge"))]
+#[test]
+fn editing_can_change_the_loader_to_forge() {
+    let mut form = editing(&[("version_id", "1.20.1"), ("fabric", "0.16.0")]);
+    empty(&mut form, "fabric");
+    form.set("forge", "47.4.32");
+    let args = form.build().unwrap().args;
+    for word in ["--unset=loader", "--forge=47.4.32"] {
+        assert!(args.contains(&word.into()), "{args:?}");
+    }
+    let mut form = editing(&[("version_id", "1.20.1"), ("forge", "47.4.32")]);
+    empty(&mut form, "forge");
+    let args = form.build().unwrap().args;
+    assert!(args.contains(&"--unset=loader".into()), "{args:?}");
+}
+
 /// What is stored in `rml.json` can be changed here, so a new setting needs an option.
 #[test]
 fn every_setting_of_an_instance_can_be_edited() {
@@ -289,6 +305,7 @@ fn every_setting_of_an_instance_can_be_edited() {
         "fabric" => cfg!(feature = "fabric"),
         "quilt" => cfg!(feature = "quilt"),
         "neoforge" => cfg!(feature = "neoforge"),
+        "forge" => cfg!(feature = "forge"),
         _ => true,
     };
     // Named by the library, so that one it learns is not forgotten here

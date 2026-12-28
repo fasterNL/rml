@@ -12,6 +12,8 @@ use clap::{Args, Subcommand};
 use musutils::types::Status;
 use rmlib::extra::resman::worlds::{BackupInfo, Recovery, WorldProgress, Worlds};
 
+use crate::cli::text::{printable, sanitize};
+
 #[derive(Args, Debug, Clone)]
 pub struct WorldsArgs {
     #[command(subcommand)]
@@ -95,7 +97,7 @@ fn open(target: &Target) -> Opened {
 fn directory(target: &Target) -> (PathBuf, String) {
     let dir =
         super::game_directory(target.game_path.as_deref()).unwrap_or_else(|e| crate::cli::fail(e));
-    let label = dir.display().to_string();
+    let label = printable(dir.display());
     (dir, label)
 }
 
@@ -103,15 +105,16 @@ fn directory(target: &Target) -> (PathBuf, String) {
 pub fn report_recovery(recovery: &Recovery) {
     for name in &recovery.restored {
         eprintln!(
-            "{}: an interrupted restore had moved world '{name}' away: it is back",
-            Status::Warn.for_stderr()
+            "{}: an interrupted restore had moved world '{}' away: it is back",
+            Status::Warn.for_stderr(),
+            sanitize(name)
         );
     }
     for path in &recovery.kept {
         eprintln!(
             "{}: an interrupted restore left a world without a backup in {}: move it back or delete it yourself",
             Status::Warn.for_stderr(),
-            path.display()
+            printable(path.display())
         );
     }
     if !recovery.removed.is_empty() {

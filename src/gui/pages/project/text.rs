@@ -140,6 +140,21 @@ fn inline(line: &str, pieces: &mut Vec<Piece>, pictures: &mut Vec<String>) {
     text(rest, pieces);
 }
 
+/// The lines of [`text`](crate::cli::html::text), where `<` and `*` are only letters.
+pub fn of_page(lines: &[String]) -> Vec<Block> {
+    let piece = |text: &str| {
+        let (text, link) = (text.to_string(), None);
+        vec![Piece { text, link }]
+    };
+    let lines = lines.iter().filter(|line| !line.is_empty());
+    let block = |line: &String| match (line.strip_prefix("## "), line.strip_prefix("- ")) {
+        (Some(title), _) => Block::Heading(2, title.into()),
+        (_, Some(item)) => Block::Item(piece(item)),
+        _ => Block::Text(piece(line)),
+    };
+    lines.map(block).collect()
+}
+
 pub fn blocks(lines: &[String]) -> Vec<Block> {
     let mut out = Vec::new();
     let mut code: Option<Vec<&str>> = None;

@@ -1,6 +1,8 @@
 use clap::Args;
 use clap_complete::engine::ArgValueCompleter;
 
+use crate::cli::text::{printable, sanitize};
+
 #[derive(Args, Debug)]
 pub struct ShowArgs {
     #[arg(add = ArgValueCompleter::new(crate::cli::completion::instance_names))]
@@ -22,7 +24,7 @@ pub fn handle(args: ShowArgs) {
     match instances.icon(&args.name) {
         Ok(Some(icon)) => json["config"]["icon"] = icon.into(),
         Ok(None) => {}
-        Err(e) => eprintln!("warning: {e}"),
+        Err(e) => eprintln!("warning: {}", printable(e)),
     }
     match instances.launch_settings(&args.name) {
         Ok(stored) => {
@@ -36,8 +38,9 @@ pub fn handle(args: ShowArgs) {
                 json["config"]["window"] = format!("{}x{}", size.width, size.height).into();
             }
         }
-        Err(e) => eprintln!("warning: {e}"),
+        Err(e) => eprintln!("warning: {}", printable(e)),
     }
+    super::add_awaited(&instances, &args.name, &mut json);
     let played = instances.playtime(&args.name);
     if let Ok(played) = &played {
         json["playtime"] = super::playtime::json(played);
@@ -49,12 +52,19 @@ pub fn handle(args: ShowArgs) {
     println!("name: {}", instance.name);
     println!("path: {}", instance.dir.display());
     if let Some(pack) = &instance.pack {
-        println!("pack: {} {}", pack.name, pack.version);
+        println!("pack: {} {}", sanitize(&pack.name), sanitize(&pack.version));
+    }
+    let waits = super::awaited(&instances, &args.name);
+    if waits > 0 {
+        println!(
+            "unfinished: {waits} of its files only a browser may download; {}",
+            super::finish(&args.name)
+        );
     }
     for (key, value) in json["config"].as_object().into_iter().flatten() {
         match value.as_str() {
-            Some(text) => println!("{key}: {text}"),
-            None => println!("{key}: {value}"),
+            Some(text) => println!("{key}: {}", sanitize(&text.replace('\n', " "))),
+            None => println!("{key}: {}", printable(value)),
         }
     }
     match played {
@@ -70,6 +80,6 @@ pub fn handle(args: ShowArgs) {
             );
         }
         Ok(_) => {}
-        Err(e) => eprintln!("warning: playtime: {e}"),
+        Err(e) => eprintln!("warning: playtime: {}", printable(e)),
     }
 }

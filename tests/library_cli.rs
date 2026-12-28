@@ -24,6 +24,8 @@ impl Home {
             .env("XDG_DATA_HOME", root.join("data"))
             .env("APPDATA", root.join("config"))
             .env("LOCALAPPDATA", root.join("config"))
+            // Not the password store of whoever runs the tests
+            .env("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent")
             // Nothing may reach the real service
             .env("RML_MODRINTH_API", "http://127.0.0.1:9")
             .args(args)

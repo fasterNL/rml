@@ -8,6 +8,8 @@ use rmlib::extra::instances::crash::{
     CrashContext, CrashReport, Finding, inspect, inspect_file, mask,
 };
 
+use crate::cli::text::{printable, sanitize};
+
 #[derive(Args, Debug)]
 pub struct CrashArgs {
     #[arg(
@@ -156,23 +158,26 @@ fn print_json(report: &CrashReport) {
 fn print(report: &CrashReport) {
     let analysis = &report.analysis;
     for path in &report.sources {
-        println!("read: {}", shown(path));
+        println!("read: {}", printable(shown(path)));
     }
     for path in &report.older {
-        println!("left out, older than the last run: {}", shown(path));
+        println!(
+            "left out, older than the last run: {}",
+            printable(shown(path))
+        );
     }
     if analysis.is_unknown() {
         println!("\n{}: the cause is unknown", Status::Warn.as_colored_str());
         if !analysis.exceptions.is_empty() {
             println!("key lines:");
             for line in &analysis.exceptions {
-                println!("  {line}");
+                println!("  {}", sanitize(line));
             }
         }
         if !analysis.suspected_mods.is_empty() {
             println!(
                 "mods in the stack trace (not necessarily at fault): {}",
-                analysis.suspected_mods.join(", ")
+                sanitize(&analysis.suspected_mods.join(", "))
             );
         }
         if !analysis.findings.is_empty() {
@@ -185,14 +190,14 @@ fn print(report: &CrashReport) {
             finding.cause.title(),
             finding.confidence.as_str()
         );
-        println!("  {}", finding.summary);
-        println!("  evidence: {}", finding.evidence);
+        println!("  {}", sanitize(&finding.summary));
+        println!("  evidence: {}", sanitize(&finding.evidence));
         if !finding.mods.is_empty() {
-            println!("  mods: {}", finding.mods.join(", "));
+            println!("  mods: {}", sanitize(&finding.mods.join(", ")));
         }
-        println!("  fix: {}", finding.fix);
+        println!("  fix: {}", sanitize(&finding.fix));
         if let Some(command) = &finding.command {
-            println!("  run: {command}");
+            println!("  run: {}", sanitize(command));
         }
     }
 }

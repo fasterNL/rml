@@ -1,6 +1,7 @@
 //! `rml instance snapshot`, `snapshots`, `snapshot-delete` and `rollback`.
 
 pub(crate) use crate::cli::date::date;
+use crate::cli::text::sanitize;
 use std::io::{IsTerminal, Write};
 
 use clap::Args;
@@ -78,8 +79,9 @@ pub fn report(event: SnapshotEvent) {
             Status::Warn.for_stderr()
         ),
         SnapshotEvent::LinkNotFollowed(path) => eprintln!(
-            "{}: {path} is a symbolic link; only the link is saved",
-            Status::Warn.for_stderr()
+            "{}: {} is a symbolic link; only the link is saved",
+            Status::Warn.for_stderr(),
+            sanitize(&path)
         ),
         _ => {}
     }
@@ -102,7 +104,7 @@ fn line(s: &SnapshotInfo) -> String {
         date(s.created),
         s.files,
         s.bytes as f64 / 1_048_576.0,
-        s.message.as_deref().unwrap_or("")
+        sanitize(&s.message.as_deref().unwrap_or("").replace('\n', " "))
     )
 }
 
@@ -178,9 +180,9 @@ pub fn rollback(args: RollbackArgs) {
     eprintln!("{}", line(&plan.target));
     for change in &plan.changes {
         match change {
-            Change::Add(path) => eprintln!("  restore  {path}"),
-            Change::Replace(path) => eprintln!("  replace  {path}"),
-            Change::Remove(path) => eprintln!("  remove   {path}"),
+            Change::Add(path) => eprintln!("  restore  {}", sanitize(path)),
+            Change::Replace(path) => eprintln!("  replace  {}", sanitize(path)),
+            Change::Remove(path) => eprintln!("  remove   {}", sanitize(path)),
         }
     }
     confirm(

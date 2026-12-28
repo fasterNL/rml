@@ -1,3 +1,6 @@
+mod curseforge;
+#[cfg(feature = "discord")]
+mod discord;
 mod draw;
 mod forms;
 #[cfg(feature = "server")]
@@ -97,6 +100,7 @@ fn with_mods() -> App {
 
 fn hit(id: &str, kind: &str) -> Hit {
     Hit {
+        site: Site::Modrinth,
         id: id.into(),
         kind: kind.into(),
         title: format!("Project {id}"),
@@ -125,9 +129,9 @@ fn with_hits(kind: &str) -> App {
     app
 }
 
-/// The versions screen with the Quilt Loaders for 1.21.1.
-#[cfg(feature = "quilt")]
-fn quilt_tab() -> App {
+/// The versions screen with the releases of a loader for 1.21.1.
+#[cfg(any(feature = "quilt", feature = "forge"))]
+fn loader_tab(tab: VersionTab, releases: [&str; 2]) -> App {
     let mut app = app();
     press(&mut app, KeyCode::Char('4'));
     app.versions.game = List::of(vec![VersionRow {
@@ -137,18 +141,29 @@ fn quilt_tab() -> App {
         ..Default::default()
     }]);
     let mut effects = Vec::new();
-    while app.versions.tab != VersionTab::Quilt {
+    while app.versions.tab != tab {
         effects = press(&mut app, KeyCode::Char('l'));
     }
-    let [Effect::LoadLoaders(n, "quilt", version, _)] = &effects[..] else {
+    let [Effect::LoadLoaders(n, loader, version, _)] = &effects[..] else {
         panic!("{effects:?}");
     };
+    assert_eq!(Some(*loader), tab.loader());
     assert_eq!(version, "1.21.1");
     let row = |version: &str, installed| LoaderRow {
         version: version.into(),
         installed,
     };
-    let rows = vec![row("0.29.2", false), row("0.29.1", true)];
+    let rows = vec![row(releases[0], false), row(releases[1], true)];
     app.on_reply(Reply::Loaders(*n, Ok(rows)));
     app
+}
+
+#[cfg(feature = "quilt")]
+fn quilt_tab() -> App {
+    loader_tab(VersionTab::Quilt, ["0.29.2", "0.29.1"])
+}
+
+#[cfg(feature = "forge")]
+fn forge_tab() -> App {
+    loader_tab(VersionTab::Forge, ["52.1.0", "52.0.9"])
 }

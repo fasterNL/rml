@@ -31,7 +31,7 @@ Then check your `~/.config` or `%AppData%` directory for rml configuration
 - **assets_path** - where game assets will be downloaded
 - **libs_path** - where game libraries will be stored
 - **versions_path** - where game versions will be...
-- **auth_path** - where authentication data will be stored
+- **auth_path** - where authentication data will be stored, [encrypted](../commands/profiles.md#encryption)
 - **runtime_path** - where Java for the game versions will be installed
 - **instances_path** - where [instances](../commands/instance.md) are stored (optional)
 - **servers_path** - where [your own servers](../commands/server.md) are stored (optional)

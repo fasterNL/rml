@@ -4,11 +4,15 @@ use std::path::PathBuf;
 use clap::{Subcommand, ValueEnum};
 use musutils::types::Status;
 use rmlib::extra::ely::skins::browser::{self, import_session};
-use rmlib::extra::ely::skins::{ElyAccount, ElySession, ElySkins, add_site_at, delete_session_at};
+use rmlib::extra::ely::skins::{
+    ElyAccount, ElySession, ElySkins, add_site_at, delete_session_at, remember_site_id_at,
+    site_accounts_at,
+};
 use serde_json::json;
 
 use super::{Context, clean};
 use crate::cli::fail;
+use crate::cli::text::printable;
 
 #[derive(Subcommand)]
 pub enum SessionCommands {
@@ -76,13 +80,24 @@ async fn verify_and_save(session: &ElySession, context: &Context) -> ElyAccount 
         .whoami()
         .await
         .unwrap_or_else(|e| fail(e));
-    let path = add_site_at(context.auth_path.as_deref(), &account.nickname, session)
-        .unwrap_or_else(|e| fail(e));
+    let auth_path = context.auth_path.as_deref();
+    let unreadable = site_accounts_at(auth_path).is_err();
+    let path = add_site_at(auth_path, &account.nickname, session).unwrap_or_else(|e| fail(e));
+    // Only spares asking for it later
+    let _ = remember_site_id_at(auth_path, &account.nickname, account.id);
     eprintln!(
         "{}: session saved to {}",
         Status::Ok.as_auto_colored_str(),
         path.display()
     );
+    if unreadable {
+        eprintln!(
+            "{}: the list of saved site accounts could not be read; it is kept under another \
+             name beside the new one",
+            Status::Warn.for_stderr()
+        );
+    }
+    crate::cli::warn_not_encrypted(&path);
     account
 }
 
@@ -106,7 +121,7 @@ pub async fn handle(command: SessionCommands, context: &Context) {
             eprintln!(
                 "{}: found a session in {}",
                 Status::Inf.as_auto_colored_str(),
-                imported.profile.display()
+                printable(imported.profile.display())
             );
             let account = verify_and_save(&imported.session, context).await;
             context.print(&account, print_account);

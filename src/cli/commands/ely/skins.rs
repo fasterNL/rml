@@ -241,12 +241,15 @@ fn print_skin(skin: &SkinInfo) {
     println!("model: {}", model(skin.is_slim));
     println!("kind: {}", kind.map_or("unknown", SkinKind::name));
     println!("tags: {}", clean(&skin.tags.join(", ")));
-    println!("color: {}", skin.color.as_deref().unwrap_or("none"));
+    println!("color: {}", clean(skin.color.as_deref().unwrap_or("none")));
     println!(
         "worn: {}, saved: {}, views: {}, comments: {}",
         skin.count_wearers, skin.count_cubes, skin.count_views_total, skin.count_comments
     );
-    println!("texture: {}", skin.skin_url.as_deref().unwrap_or("none"));
+    println!(
+        "texture: {}",
+        clean(skin.skin_url.as_deref().unwrap_or("none"))
+    );
 }
 
 fn print_dry_run(context: &Context, action: &str, data: Value) {

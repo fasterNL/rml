@@ -3,6 +3,8 @@ use std::path::PathBuf;
 
 use rmlib::extra::resman::mods as rm;
 
+use crate::cli::text::printable;
+
 #[derive(Args, Debug, Clone)]
 pub struct LockArgs {
     #[command(subcommand)]
@@ -59,7 +61,7 @@ pub fn handler(args: LockArgs) {
                 println!(
                     "Saved {} mod entries to {}",
                     lock.entries.len(),
-                    lock_file.display()
+                    printable(lock_file.display())
                 );
             }
         }
@@ -72,7 +74,10 @@ pub fn handler(args: LockArgs) {
                     serde_json::to_string_pretty(&report).unwrap_or_default()
                 );
             } else if report.is_clean() {
-                println!("Installed mod files match {}", lock_file.display());
+                println!(
+                    "Installed mod files match {}",
+                    printable(lock_file.display())
+                );
             } else {
                 println!(
                     "Missing: {:?}\nChanged: {:?}\nExtra: {:?}",

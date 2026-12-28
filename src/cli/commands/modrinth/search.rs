@@ -2,6 +2,9 @@ use clap::Args;
 
 use rmlib::extra::modrinth::{SearchOptions, search};
 
+use super::output::one_line;
+use crate::cli::text::sanitize;
+
 #[derive(Args, Debug)]
 pub struct SearchCliArgs {
     #[arg(help = "Search query")]
@@ -112,10 +115,14 @@ pub async fn handler(args: SearchCliArgs, json: bool) {
     for hit in &response.hits {
         println!(
             "- {} ({}) [{}] ↓{} ♥{}",
-            hit.title, hit.slug, hit.project_type, hit.downloads, hit.follows
+            sanitize(&hit.title),
+            sanitize(&hit.slug),
+            sanitize(&hit.project_type),
+            hit.downloads,
+            hit.follows
         );
         if !hit.description.is_empty() {
-            println!("    {}", hit.description);
+            println!("    {}", one_line(&hit.description));
         }
     }
     println!();

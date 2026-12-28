@@ -2,7 +2,7 @@
 
 Official Microsoft / Minecraft account commands.
 
-Backed by `rmlib::core::auth`. Tokens are stored in `ms.json` inside the auth directory, which is `auth_path` from `paths.json` by default (`~/rml/auth`).
+Backed by `rmlib::core::auth`. Tokens are stored in `ms.json` inside the auth directory, which is `auth_path` from `paths.json` by default (`~/rml/auth`). They are [encrypted](../profiles.md#encryption); if that is not possible, a warning is printed after the login.
 
 Available with the default build and with `--no-default-features` — unlike [`rml login ely`](ely.md), it does not depend on the `ely` feature.
 
@@ -32,11 +32,13 @@ rml login ms login
 Starts the interactive Microsoft **device code** login:
 
 1. Prints a verification URL and a user code (to **stderr**, so a piped stdout stays clean).
-2. Waits until you confirm in the browser.
+2. Waits until you confirm in the browser. A lost connection does not end the login: `rml` keeps asking until the code expires, usually in 15 minutes.
 3. Saves the resulting tokens to `ms.json`.
 4. Without `--json`, asks for a key press before printing the tokens — they are personal data. `--no-wait` prints them at once.
 
 With `--save`, the account is also resolved and stored as a profile (`profiles/ms/<username>.json`).
+
+If Xbox does not let the account in, the error says why and what to do: the account has no Xbox profile, it is a child account outside of a family, Xbox is not available in its country, and so on. An unknown reason is shown with its number, which can be searched for.
 
 | Flag | Meaning |
 |---|---|
@@ -55,9 +57,9 @@ rml login ms login --save         # log in and save a reusable profile
 rml login ms refresh
 ```
 
-Refreshes the saved session without user interaction: reads the `refresh_token` from `ms.json`, exchanges it for new tokens, and saves them back. Microsoft rotates refresh tokens, so the file is updated.
+Refreshes the saved session without user interaction: reads the `refresh_token` from `ms.json`, exchanges it for new tokens, and saves them back. Microsoft rotates refresh tokens, so the file is updated. The saved profiles of the same account are renewed too; one that cannot be decrypted is skipped with a warning.
 
-Fails if there is no saved `ms.json` — run `rml login ms login` first.
+Fails if there is no saved `ms.json`, or if it was encrypted by another user or computer — run `rml login ms login` first.
 
 Without `--json`, asks for a key press before printing the refreshed tokens (personal data). `--no-wait` prints them at once. With `--json`, stdout is the tokens JSON only.
 
@@ -99,7 +101,7 @@ rml login ms data --save         # fetch the profile and save it for `rml run -p
 rml login ms logout
 ```
 
-Deletes `ms.json` from the auth directory — logs the account out on this machine.
+Deletes `ms.json` from the auth directory, even one that cannot be read — logs the account out on this machine.
 
 | Flag | Meaning |
 |---|---|

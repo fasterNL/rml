@@ -1,6 +1,8 @@
 //! Drawing. Reads the state and never changes it.
 
 mod background;
+#[cfg(feature = "discord")]
+mod discord;
 #[cfg(feature = "server")]
 mod hosting;
 mod keys;
@@ -64,6 +66,10 @@ pub fn draw(frame: &mut Frame, app: &App, theme: Theme, images: &Images) {
         ui.target(frame, target);
     }
     // What covers everything needs nothing behind it
+    #[cfg(feature = "discord")]
+    let discord = matches!(app.overlay, Overlay::Discord(_));
+    #[cfg(not(feature = "discord"))]
+    let discord = false;
     let full = matches!(
         app.overlay,
         Overlay::Help(_)
@@ -73,7 +79,7 @@ pub fn draw(frame: &mut Frame, app: &App, theme: Theme, images: &Images) {
             | Overlay::Console
             | Overlay::Terminal
     );
-    if !full {
+    if !full && !discord {
         match app.screen {
             Screen::Library => ui.library(frame, body),
             Screen::Content => ui.content(frame, body),

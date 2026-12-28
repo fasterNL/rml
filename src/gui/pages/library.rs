@@ -31,6 +31,7 @@ use crate::gui::widgets::path::{self, Act};
 use crate::gui::widgets::popup::{Place, popup};
 use crate::gui::widgets::tiles::tiles;
 use crate::gui::widgets::{Element, icon, picture, slot};
+use crate::shared::curseforge::Site;
 use crate::shared::library::{self, LibraryRow, TargetKind};
 use crate::shared::text::{clean, sanitize};
 use crate::shared::{Outcome, file_name, versions};
@@ -70,15 +71,17 @@ pub enum Loader {
     Fabric,
     Quilt,
     NeoForge,
+    Forge,
 }
 
 impl Loader {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 6] = [
         Self::All,
         Self::Vanilla,
         Self::Fabric,
         Self::Quilt,
         Self::NeoForge,
+        Self::Forge,
     ];
 
     fn id(self) -> Option<&'static str> {
@@ -87,6 +90,7 @@ impl Loader {
             Self::Fabric => Some("fabric"),
             Self::Quilt => Some("quilt"),
             Self::NeoForge => Some("neoforge"),
+            Self::Forge => Some("forge"),
         }
     }
 
@@ -556,6 +560,7 @@ fn empty(env: &Env) -> Element<'_, Message> {
         text_button(ui, strings::find_packs())
             .icon(Icon::Compass)
             .on_press(Message::Go(Route::Find {
+                site: Site::Modrinth,
                 into: None,
                 kind: rmlib::extra::modrinth::ProjectType::Modpack,
             }))
@@ -591,9 +596,9 @@ impl Library {
         ];
         let views = segments(ui, views, env.prefs.library_view, Message::View);
         let reload = icon_button(ui, Icon::Refresh, strings::reload(), false, Message::Reload);
-        let left = row![find, loaders].spacing(12).align_y(Center);
-        let right = row![sort, views, reload].spacing(12).align_y(Center);
-        if ui.page_width() < 25.0 * ui.size.control {
+        let left = row![find, loaders].spacing(8).align_y(Center);
+        let right = row![sort, views, reload].spacing(8).align_y(Center);
+        if ui.page_width() < (28.0 * ui.size.control).max(1010.0) {
             column![left, right].spacing(8).into()
         } else {
             row![left, space().width(Fill), right]
@@ -685,7 +690,7 @@ impl Library {
                 let time = strings::hours(row.seconds);
                 line(format!("{} · {time}", self.played(row)))
             };
-            let body = column![name, line(about), last];
+            let body = column![name, unfinished(env, row), line(about), last];
             (body, column![self.play(env, row), self.more(env, row)])
         };
         let content = row![
@@ -748,7 +753,7 @@ impl Library {
             let name = clamp(ui, sanitize(&row.target.name), 1).font(ui.fonts.medium);
             let name = row![
                 slot(ui, 36.0, picture(icon_of(env, row), 36.0)),
-                column![name, broken].spacing(2)
+                column![name, broken, unfinished(env, row)].spacing(2)
             ]
             .spacing(12)
             .align_y(Center);
@@ -841,6 +846,12 @@ impl Library {
     }
 }
 
+fn unfinished<'a>(env: &'a Env, row: &Row) -> Option<Element<'a, Message>> {
+    let mark = Some(env.ui.c.warning);
+    let word = crate::gui::strings::curseforge::unfinished();
+    (row.waits > 0).then(|| badge(&env.ui, mark, Some(Icon::Warning), word))
+}
+
 /// A row with a picture, words and buttons.
 fn item<'a>(
     env: &'a Env,
@@ -915,8 +926,12 @@ fn instance_menu<'a>(env: &Env, row: &Row) -> Vec<Item<'a, Message>> {
         let log = Message::Go(Route::Game(key));
         items.push(Item::Do(Icon::Log, strings::show_log(), log));
     }
+    items.push(Item::Line);
+    if row.waits > 0 {
+        let word = crate::gui::strings::curseforge::finish();
+        items.push(go(Icon::Download, word, InstanceTab::Overview));
+    }
     items.extend([
-        Item::Line,
         Item::Do(
             Icon::Info,
             strings::details(),

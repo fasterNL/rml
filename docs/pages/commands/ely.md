@@ -52,7 +52,9 @@ rml ely session set KEY         # saves a key given as an argument
 
 The key gives full access to your account on the site. Arguments are visible in the shell history and the process list, so prefer `--stdin` or a variable set outside the command line.
 
-The session is checked, then saved to `<auth-path>/ely-site.json`. It is also kept under its user name in `ely-sites.json` beside it, so that saving another account does not lose this one. The commands use the account saved last, or the one chosen in [`rml gui`](gui.md#skins-and-accounts), which also links each to a game account. `rml ely session logout` forgets the current account and leaves the others; the key itself stays valid on the site. `rml ely whoami` shows the account and the skin it wears.
+The session is checked, then saved to `<auth-path>/ely-site.json`, [encrypted](profiles.md#encryption). It is also kept under its user name in `ely-sites.json` beside it, so that saving another account does not lose this one, with its number for the `profile` button of [`rml discord`](discord.md#buttons). The commands use the account saved last, or the one chosen in [`rml gui`](gui.md#skins-and-accounts), which also links each to a game account. `rml ely session logout` forgets the current account and leaves the others; the key itself stays valid on the site. `rml ely whoami` shows the account and the skin it wears.
+
+Saving a session and `logout` also work when the saved files are damaged or come from another computer. If `ely-sites.json` is such a file, saving a session renames it to `ely-sites.unreadable.json` and starts a new list. While the [password store](profiles.md#encryption) with their key is closed, saving a session fails and changes nothing.
 
 ### Browsing
 

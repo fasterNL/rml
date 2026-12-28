@@ -14,10 +14,14 @@ pub mod accounts;
 pub mod adding;
 #[cfg(any(feature = "tui", feature = "gui"))]
 pub mod command;
-#[cfg(any(feature = "tui", feature = "gui"))]
+#[cfg(any(feature = "tui", feature = "gui", feature = "discord"))]
 pub mod config;
 #[cfg(all(feature = "instances", any(feature = "tui", feature = "gui")))]
 pub mod content;
+#[cfg(all(feature = "curseforge", any(feature = "tui", feature = "gui")))]
+pub mod curseforge;
+#[cfg(feature = "discord")]
+pub mod discord;
 #[cfg(any(feature = "tui", feature = "gui"))]
 pub mod form;
 #[cfg(all(feature = "server", any(feature = "tui", feature = "gui")))]

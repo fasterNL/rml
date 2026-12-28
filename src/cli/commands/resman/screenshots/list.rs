@@ -1,5 +1,7 @@
 use clap::Args;
 
+use crate::cli::text::sanitize;
+
 #[derive(Args, Debug, Clone)]
 pub struct ListArgs {
     #[arg(short, long, help = "Print machine-readable JSON output")]
@@ -35,6 +37,10 @@ pub fn handle(args: ListArgs) {
             .modified
             .map(super::seconds)
             .map_or_else(|| "?".into(), crate::cli::date::date);
-        println!("{}\t{date} UTC\t{}", shot.name, super::size(shot.size));
+        println!(
+            "{}\t{date} UTC\t{}",
+            sanitize(&shot.name),
+            super::size(shot.size)
+        );
     }
 }

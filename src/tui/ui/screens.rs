@@ -17,6 +17,8 @@ use super::theme::{Theme, Tone};
 use super::widgets::{Card, count, cut, split_top, width, wrap};
 use super::{Ui, target_mark};
 
+const OPEN_LOGIN: &str = "not encrypted: anyone who copies the file can use it";
+
 /// A list and, where there is room, its details.
 fn halves(area: Rect, at_least: u16, percent: u16) -> (Rect, Option<Rect>) {
     if area.width < at_least {
@@ -40,7 +42,7 @@ fn loader_badge(theme: Theme, loader: &str) -> Span<'static> {
     let tone = match loader {
         "fabric" => Tone::Warn,
         "quilt" => Tone::Special,
-        "neoforge" => Tone::Bad,
+        "neoforge" | "forge" => Tone::Bad,
         _ => Tone::Quiet,
     };
     theme.badge(loader, tone)
@@ -154,7 +156,7 @@ impl Ui<'_> {
         } else if app.kind.is_worlds() {
             "Worlds appear here once the game made them"
         } else {
-            "i finds some on Modrinth"
+            "i finds some on Modrinth or CurseForge"
         };
         if self.nothing(frame, inner, list, &head, hint) {
             if let Some(right) = right {
@@ -173,7 +175,7 @@ impl Ui<'_> {
                 );
             }
             for badge in &row.badges {
-                let known = matches!(badge.as_str(), "fabric" | "quilt" | "neoforge");
+                let known = matches!(badge.as_str(), "fabric" | "quilt" | "neoforge" | "forge");
                 right.push(match badge.as_str() {
                     _ if known => loader_badge(self.theme, badge),
                     "open" => self.theme.badge(badge, Tone::Warn),
@@ -245,7 +247,7 @@ impl Ui<'_> {
         let filters = &search.filters;
         let [top, rest] = split_top(area, 3);
         let mut chips = vec![Span::raw(" ")];
-        let mut used = 14;
+        let mut used = 6 + filters.site.title().len();
         for (text, tone) in [
             (filters.kind.as_str(), Tone::Accent),
             (filters.game_version.as_str(), Tone::Info),
@@ -259,8 +261,9 @@ impl Ui<'_> {
                 chips.push(Span::raw(" "));
             }
         }
+        let site = filters.site.title();
         #[allow(unused_mut)]
-        let mut title = Line::styled(" Modrinth ", self.theme.strong(Tone::Accent));
+        let mut title = Line::styled(format!(" {site} "), self.theme.strong(Tone::Accent));
         #[cfg(feature = "server")]
         if let Some(server) = &search.server {
             let text = format!(
@@ -303,7 +306,7 @@ impl Ui<'_> {
         let (head, hint) = if self.app.offline {
             (
                 "Offline session",
-                "offline mode is on: Modrinth needs the network",
+                "offline mode is on: searching needs the network",
             )
         } else {
             (
@@ -531,6 +534,9 @@ impl Ui<'_> {
                 if row.default {
                     right.insert(0, self.theme.badge("default", Tone::Accent));
                 }
+                if row.open {
+                    right.insert(0, self.theme.badge("not encrypted", Tone::Warn));
+                }
                 Card {
                     icon: row.icon.as_ref(),
                     title: row.name.clone(),
@@ -552,6 +558,9 @@ impl Ui<'_> {
                     "no license"
                 };
                 facts.push(("License", text.into()));
+            }
+            if row.open {
+                facts.push(("Saved", OPEN_LOGIN.into()));
             }
             facts.push(("Used for", "playing: u sets it for the instance".into()));
             let default = if row.default {
@@ -689,10 +698,16 @@ impl Ui<'_> {
                 } else {
                     row.nickname.clone()
                 },
-                right: vec![match row.problem {
-                    Some(_) => self.theme.badge("not confirmed", Tone::Warn),
-                    None => self.theme.badge("signed in", Tone::Accent),
-                }],
+                right: {
+                    let state = match row.problem {
+                        Some(_) => self.theme.badge("not confirmed", Tone::Warn),
+                        None => self.theme.badge("signed in", Tone::Accent),
+                    };
+                    let open = row
+                        .open
+                        .then(|| self.theme.badge("not encrypted", Tone::Warn));
+                    open.into_iter().chain([state]).collect()
+                },
                 sub: row
                     .problem
                     .clone()
@@ -711,6 +726,9 @@ impl Ui<'_> {
                 "the saved login"
             };
             let mut facts = vec![("Key from", from.into())];
+            if row.open {
+                facts.push(("Saved", OPEN_LOGIN.into()));
+            }
             if let Some(id) = row.id {
                 facts.insert(0, ("Site id", format!("#{id}")));
                 let skin = match &row.skin {
@@ -876,7 +894,7 @@ impl Ui<'_> {
             self.details(frame, inner, None, row.about, Vec::new(), body);
             return;
         }
-        if matches!(row.key, "offline" | "images") {
+        if matches!(row.key, "offline" | "images" | "discord") {
             let mut facts = vec![("Used now", row.effective.clone())];
             if row.overridden {
                 facts.push(("Stored", row.configured.clone()));
@@ -885,6 +903,8 @@ impl Ui<'_> {
             let mut body = self.facts(&facts, self.room(inner));
             let text = if row.overridden {
                 "A flag decides this session; Enter changes what later ones start with."
+            } else if row.key == "discord" {
+                "Enter opens what your Discord profile shows; it is kept in discord.json."
             } else {
                 "Enter switches it; it is kept in tui.json."
             };

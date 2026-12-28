@@ -3,6 +3,8 @@ use clap::Args;
 use rmlib::extra::modrinth::dto::VersionFilters;
 use rmlib::extra::modrinth::{project, version};
 
+use crate::cli::text::sanitize;
+
 #[derive(Args, Debug)]
 pub struct DepsArgs {
     #[arg(help = "Project ID or slug")]
@@ -95,9 +97,9 @@ pub async fn handler(args: DepsArgs, json: bool) {
     for d in &deps {
         println!(
             "- [{}] project: {}, version: {}",
-            d.dependency_type,
-            d.project_id.as_deref().unwrap_or("-"),
-            d.version_id.as_deref().unwrap_or("-")
+            sanitize(&d.dependency_type),
+            sanitize(d.project_id.as_deref().unwrap_or("-")),
+            sanitize(d.version_id.as_deref().unwrap_or("-"))
         );
     }
     println!();

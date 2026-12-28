@@ -2,6 +2,8 @@
 //! interface: it installs what is missing, notes the time played and ends the
 //! game when it is asked to.
 
+#[cfg(feature = "discord")]
+use std::time::Duration;
 use std::time::Instant;
 
 use iced::Task;
@@ -14,8 +16,14 @@ use super::strings;
 use super::tasks::{Changed, Job, Progress};
 use super::widgets::console::Log;
 use crate::shared::command::{Invocation, run};
+#[cfg(feature = "discord")]
+use crate::shared::discord;
 use crate::shared::text::{Masker, clean};
 use crate::shared::{Outcome, error};
+
+/// How long the game has until its own card is up in Discord.
+#[cfg(feature = "discord")]
+const HANDOVER: Duration = Duration::from_secs(3);
 
 /// What to start.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -288,9 +296,12 @@ impl Games {
 pub fn preparation(
     spec: &Spec,
     instances: impl FnOnce() -> Outcome<Instances> + Send + 'static,
+    tested: bool,
 ) -> Option<Job> {
     let name = spec.instance.clone()?;
     let title = strings::preparing(&spec.title);
+    #[cfg(not(feature = "discord"))]
+    let _ = tested;
     Some(Job::online(
         title,
         Changed::Library,
@@ -301,14 +312,36 @@ pub fn preparation(
                 .map_err(error)??;
             let events = progress.clone();
             let options = PlayOptions::default();
-            let prepared = instances.prepare(&name, &options, |event| report(&events, event));
-            progress.bytes.track(prepared).await.map_err(error)?;
+            #[cfg(feature = "discord")]
+            let discord = match instances.get(&name) {
+                Ok(instance) if !tested => {
+                    discord::Game::of_instance(&instance, &options.overrides, false)
+                }
+                _ => None,
+            };
+            let prepared = instances.prepare(&name, &options, |event| {
+                #[cfg(feature = "discord")]
+                if let Some(discord) = &discord {
+                    discord.event(&event);
+                }
+                report(&events, event);
+            });
+            let prepared = progress.bytes.track(prepared).await;
+            #[cfg(feature = "discord")]
+            if let Some(discord) = discord {
+                discord.close_later(if prepared.is_ok() {
+                    HANDOVER
+                } else {
+                    Duration::ZERO
+                });
+            }
+            prepared.map_err(error)?;
             Ok(String::new())
         },
     ))
 }
 
-fn report(progress: &Progress, event: PlayEvent) {
+pub(super) fn report(progress: &Progress, event: PlayEvent) {
     match event {
         PlayEvent::ResolvingLoader(_) => progress.stage(strings::stage_loader_find()),
         PlayEvent::InstallingMinecraft { version } => {
@@ -317,7 +350,7 @@ fn report(progress: &Progress, event: PlayEvent) {
         PlayEvent::InstallingLoader { loader, version } => {
             progress.stage(strings::installing_loader(loader.id(), &clean(&version)));
             // Its installer is a program that would go on without us
-            progress.whole(loader == Loader::NeoForge);
+            progress.whole(matches!(loader, Loader::NeoForge | Loader::Forge));
         }
         PlayEvent::InstallingJava { major } => {
             // Steps follow each other: the installer of the loader has ended

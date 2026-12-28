@@ -1,6 +1,8 @@
 use clap::Args;
 use clap_complete::engine::ArgValueCompleter;
 
+use crate::cli::text::sanitize;
+
 #[derive(Args, Debug, Clone)]
 pub struct BackupsArgs {
     #[arg(add = ArgValueCompleter::new(crate::cli::completion::world_names))]
@@ -36,8 +38,8 @@ pub fn handle(args: BackupsArgs) {
     for backup in all {
         println!(
             "{}\t{}\t{}\t{}",
-            backup.world,
-            backup.id,
+            sanitize(&backup.world),
+            sanitize(&backup.id),
             super::size(backup.size),
             backup.reason.as_str()
         );

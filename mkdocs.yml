@@ -46,6 +46,7 @@ nav:
           - fabric: pages/commands/modloaders/fabric.md
           - quilt: pages/commands/modloaders/quilt.md
           - neoforge: pages/commands/modloaders/neoforge.md
+          - forge: pages/commands/modloaders/forge.md
       - login:
           - ely: pages/commands/login/ely.md
           - ms: pages/commands/login/ms.md
@@ -59,10 +60,12 @@ nav:
       - server: pages/commands/server.md
       - tui: pages/commands/tui.md
       - gui: pages/commands/gui.md
+      - discord: pages/commands/discord.md
       - crash: pages/commands/crash.md
       - clean: pages/commands/clean.md
       - verify: pages/commands/verify.md
       - modrinth: pages/commands/modrinth.md
+      - curseforge: pages/commands/curseforge.md
       - resman:
           - mods: pages/commands/resman/mods.md
           - plugins: pages/commands/resman/plugins.md

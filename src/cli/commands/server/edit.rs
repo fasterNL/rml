@@ -313,7 +313,7 @@ fn report(servers: &Servers, name: &str, done: &VersionChange) {
         let of = if done.from == done.to {
             "as it was".to_string()
         } else {
-            format!("of Minecraft {}", done.from)
+            format!("of Minecraft {}", super::shown(&done.from))
         };
         println!(
             "{}: the world {of} is backup {}",
@@ -335,7 +335,7 @@ fn report(servers: &Servers, name: &str, done: &VersionChange) {
     println!(
         "{}: '{name}' is now Minecraft {}{with}",
         Status::Ok.as_colored_str(),
-        done.to
+        super::shown(&done.to)
     );
     for warning in &done.warnings {
         super::warn(super::shown(&warning.to_string()));

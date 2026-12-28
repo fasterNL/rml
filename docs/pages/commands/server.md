@@ -31,7 +31,7 @@ A server needs the [Minecraft EULA](https://aka.ms/MinecraftEULA) to be accepted
 | `--version` | Minecraft version. With `--jar` it is guessed if it is left out |
 | `--accept-eula` | Accept the EULA without being asked |
 | `--address` | Who can connect: `localhost` (default, only this computer), `0.0.0.0` (every network), or one IP address or host name of this computer |
-| `--core` | What runs the server: `vanilla` (default), `fabric`, `quilt`, `neoforge`, `paper`, `purpur` or `folia`, see [cores](#cores), or `custom` with `--jar` |
+| `--core` | What runs the server: `vanilla` (default), `fabric`, `quilt`, `neoforge`, `forge`, `paper`, `purpur` or `folia`, see [cores](#cores), or `custom` with `--jar` |
 | `--jar <FILE>` | A server jar of your own, which is copied into the server, see [below](#a-jar-of-your-own) |
 | `--core-version <BUILD>` | Build of the core, with a core other than vanilla. Default: the newest stable one |
 | `--port` | Port, 25565 for a new server |
@@ -75,10 +75,10 @@ A core is what runs the server besides Mojang's, with mods or plugins:
 
 | Core | Loads | Directory |
 | --- | --- | --- |
-| `fabric`, `quilt`, `neoforge` | mods | `mods/` |
+| `fabric`, `quilt`, `neoforge`, `forge` | mods | `mods/` |
 | `paper`, `purpur`, `folia` | plugins | `plugins/` |
 
-Without `--core`, the server is `vanilla`, which has neither. See [mods and plugins](#mods-and-plugins). Quilt loads most Fabric mods.
+Without `--core`, the server is `vanilla`, which has neither. See [mods and plugins](#mods-and-plugins). Quilt loads most Fabric mods. Forge is offered for Minecraft 1.6 and newer.
 
 Folia runs plugins made for it only: most plugins do not support it. It can only be backed up while the server is stopped.
 
@@ -116,7 +116,7 @@ rml server adopt "beta 1.7.3"
 
 ### what the jar loads
 
-To manage [mods and plugins](#mods-and-plugins), `rml` has to know what the jar loads. It recognises the server launchers of Fabric and Quilt, Paper, Purpur, Folia, Spigot and CraftBukkit. Of another jar the directory tells, if there is only `mods/` or only `plugins/` in that of the server. `rml server status` shows it as `loads`. If it is not known, or wrong, choose it:
+To manage [mods and plugins](#mods-and-plugins), `rml` has to know what the jar loads. It recognises the server launchers of Fabric, Quilt and Forge, Paper, Purpur, Folia, Spigot and CraftBukkit. Of another jar the directory tells, if there is only `mods/` or only `plugins/` in that of the server. `rml server status` shows it as `loads`. If it is not known, or wrong, choose it:
 
 ```sh
 rml server edit <NAME> --loads <VALUE>
@@ -125,7 +125,7 @@ rml server edit <NAME> --loads <VALUE>
 | `--loads` | Meaning |
 | --- | --- |
 | `auto` | Find it out, the default |
-| `fabric`, `quilt`, `neoforge` | Mods of this loader |
+| `fabric`, `quilt`, `neoforge`, `forge` | Mods of this loader |
 | `plugins` | Plugins for Bukkit and Spigot |
 | `paper`, `purpur`, `folia` | Plugins for this core |
 | `mods` | Mods of another loader. The files are managed, but nothing is installed or upgraded from Modrinth |

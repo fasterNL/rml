@@ -16,18 +16,29 @@ pub struct Downloaded {
     _dir: TempDir,
 }
 
-/// Else `pack` is the name of a modpack on Modrinth.
+#[cfg(feature = "curseforge")]
+impl Downloaded {
+    /// An archive in `dir`, or one of the player.
+    pub fn at(archive: PathBuf, dir: TempDir) -> Self {
+        Self { archive, _dir: dir }
+    }
+}
+
+/// Else `pack` is the name of a modpack on Modrinth or CurseForge.
 pub fn is_file(pack: &Path) -> bool {
     pack.is_file()
         || pack.components().count() != 1
-        || pack.extension().is_some_and(|e| e == "mrpack")
+        || pack
+            .extension()
+            .is_some_and(|e| e == "mrpack" || (cfg!(feature = "curseforge") && e == "zip"))
 }
 
-/// Errors can hold what Modrinth said.
-pub fn fail(error: impl std::fmt::Display) -> ! {
-    let text = error.to_string();
-    let lines: Vec<String> = text.lines().map(sanitize).collect();
-    crate::cli::fail(lines.join("\n"))
+pub fn kinds(channel: VersionType) -> &'static str {
+    match channel {
+        VersionType::Release => "release",
+        VersionType::Beta => "release or beta",
+        VersionType::Alpha => "version",
+    }
 }
 
 pub async fn download(version: &Version) -> Downloaded {
@@ -42,7 +53,7 @@ pub async fn download(version: &Version) -> Downloaded {
         Ok(archive) => Downloaded { archive, _dir: dir },
         Err(e) => {
             drop(dir);
-            fail(e)
+            crate::cli::fail(e)
         }
     }
 }
@@ -57,10 +68,10 @@ pub async fn update(
     let found = instances
         .pack_update(name, channel)
         .await
-        .unwrap_or_else(|e| fail(e));
+        .unwrap_or_else(|e| crate::cli::fail(e));
     if let Some(wanted) = wanted {
         let version = find_pack_version(&found.current.project_id, Some(wanted), channel).await;
-        return Some(version.unwrap_or_else(|e| fail(e)));
+        return Some(version.unwrap_or_else(|e| crate::cli::fail(e)));
     }
     if let Some(later) = &found.later_minecraft {
         eprintln!(
@@ -71,15 +82,11 @@ pub async fn update(
         );
     }
     if found.update.is_none() {
-        let kind = match channel {
-            VersionType::Release => "release",
-            VersionType::Beta => "release or beta",
-            VersionType::Alpha => "version",
-        };
         println!(
-            "'{name}' has {}; there is no newer {kind} for Minecraft {}",
+            "'{name}' has {}; there is no newer {} for Minecraft {}",
             sanitize(&found.current.version_number),
-            found.minecraft
+            kinds(channel),
+            sanitize(&found.minecraft)
         );
     }
     found.update

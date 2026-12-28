@@ -764,7 +764,8 @@ fn an_instance_is_made_with_suggested_settings() {
     // To the memory, whatever loaders this build has above it
     let loaders = usize::from(cfg!(feature = "fabric"))
         + usize::from(cfg!(feature = "quilt"))
-        + usize::from(cfg!(feature = "neoforge"));
+        + usize::from(cfg!(feature = "neoforge"))
+        + usize::from(cfg!(feature = "forge"));
     tui.press(&"\x1b[B".repeat(loaders + 1));
     tui.wait_for("the default");
     tui.press("\t\t\t\r");

@@ -122,6 +122,16 @@ impl From<OutputFormat> for rmlib::extra::resman::shaders::Format {
     }
 }
 
+/// Names come from the files, and only JSON escapes them.
+#[cfg(any(feature = "resman-mods", feature = "resman-resourcepacks"))]
+fn print_rendered(text: &str, json: bool) {
+    if json {
+        println!("{text}");
+    } else {
+        println!("{}", crate::cli::text::sanitize_lines(text));
+    }
+}
+
 /// The `mods` or `plugins` directory of a server, as `wanted` says.
 #[cfg(all(
     feature = "server",

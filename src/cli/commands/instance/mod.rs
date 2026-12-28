@@ -10,6 +10,8 @@
 pub mod check_upgrades;
 pub mod clone;
 pub mod create;
+#[cfg(feature = "curseforge")]
+mod curseforge;
 pub mod delete;
 pub mod edit;
 #[cfg(feature = "modrinth")]
@@ -36,6 +38,8 @@ use clap::Subcommand;
 use musutils::types::Status;
 use rmlib::extra::instances::{Instance, InstanceError, Instances};
 
+use crate::cli::text::{printable, sanitize};
+
 #[allow(clippy::large_enum_variant)]
 #[derive(Subcommand)]
 pub enum InstanceCommands {
@@ -54,7 +58,7 @@ pub enum InstanceCommands {
     /// Delete an instance and everything in it
     Delete(delete::DeleteArgs),
     #[cfg(feature = "modrinth")]
-    /// Create an instance from a modpack: a .mrpack file or one on Modrinth
+    /// Create an instance from a modpack: a file, or one by the name in its address
     Install(install::InstallArgs),
     #[cfg(feature = "modrinth")]
     /// Bring an instance to another version of its modpack
@@ -147,8 +151,9 @@ pub fn java_setting(java: PathBuf) -> PathBuf {
 fn set_icon(instances: &Instances, name: &str, icon: Option<&str>) -> Result<(), InstanceError> {
     if let Some(e) = instances.set_icon(name, icon)?.shortcut_error {
         eprintln!(
-            "{}: the icon is saved, but a shortcut keeps the old one: {e}",
-            Status::Warn.for_stderr()
+            "{}: the icon is saved, but a shortcut keeps the old one: {}",
+            Status::Warn.for_stderr(),
+            printable(e)
         );
     }
     Ok(())
@@ -161,10 +166,34 @@ fn add_icon(instances: &Instances, name: &str, json: &mut serde_json::Value) {
     }
 }
 
+/// How many files of its modpack the instance waits for.
+#[cfg_attr(not(feature = "curseforge"), allow(unused_variables))]
+pub fn awaited(instances: &Instances, name: &str) -> usize {
+    #[cfg(feature = "curseforge")]
+    return instances.awaited_files(name).len();
+    #[cfg(not(feature = "curseforge"))]
+    0
+}
+
+pub fn finish(name: &str) -> String {
+    let name = super::run::quoted(name);
+    format!("run `rml instance repair {name} --downloads`")
+}
+
+fn add_awaited(instances: &Instances, name: &str, json: &mut serde_json::Value) {
+    match awaited(instances, name) {
+        0 => {}
+        waits => json["awaited_files"] = waits.into(),
+    }
+}
+
 pub fn summary(instance: &Instance) -> String {
-    let version = instance.config.version_id.as_deref().unwrap_or("-");
+    // A modpack chooses both versions
+    let version = sanitize(instance.config.version_id.as_deref().unwrap_or("-"));
     match instance.loader() {
-        Some((loader, release)) => format!("Minecraft {version}, {loader} {release}"),
+        Some((loader, release)) => {
+            format!("Minecraft {version}, {loader} {}", sanitize(release))
+        }
         None => format!("Minecraft {version}"),
     }
 }
@@ -177,6 +206,7 @@ pub fn json(instance: &Instance) -> serde_json::Value {
         ("fabric", serde_json::json!(c.fabric)),
         ("quilt", serde_json::json!(c.quilt)),
         ("neoforge", serde_json::json!(c.neoforge)),
+        ("forge", serde_json::json!(c.forge)),
         ("ram", serde_json::json!(c.ram)),
         ("java", serde_json::json!(c.java)),
         ("username", serde_json::json!(c.username)),

@@ -17,6 +17,7 @@ fn takes_any_version(command: &str) -> bool {
         command,
         "instance create" | "instance edit" | "server builds" | "versions install"
     ) || command.starts_with("modrinth")
+        || command.starts_with("curseforge")
 }
 
 pub async fn find(ask: Ask) -> Vec<Candidate> {
@@ -24,7 +25,7 @@ pub async fn find(ask: Ask) -> Vec<Candidate> {
         "version_id" | "version" | "game_version" | "id" if takes_any_version(&ask.command) => {
             game_versions(ask.offline).await
         }
-        loader @ ("fabric" | "quilt" | "neoforge") if !ask.about.is_empty() => {
+        loader @ ("fabric" | "quilt" | "neoforge" | "forge") if !ask.about.is_empty() => {
             loaders(loader, &ask.about, ask.offline).await
         }
         #[cfg(feature = "server")]
@@ -125,6 +126,11 @@ async fn core_builds(about: &str) -> Vec<Candidate> {
         .collect()
 }
 
+#[cfg(feature = "curseforge")]
+fn curseforge() -> Option<rmlib::extra::curseforge::CurseForge> {
+    crate::cli::commands::curseforge::key::find().ok().flatten()
+}
+
 /// What `--take` of `instance upgrade` and the files of `instance repair` can be: the
 /// paths that their plan would leave as they are, and the missing ones.
 #[cfg(feature = "modrinth")]
@@ -141,9 +147,18 @@ async fn pack_paths(ask: &Ask) -> Vec<Candidate> {
         if ask.command == "instance repair" {
             let mut options = PackRepairOptions::default();
             options.archive = archive;
+            #[cfg(feature = "curseforge")]
+            {
+                options.curseforge = curseforge();
+            }
             instances.plan_pack_repair(name, &options).await.ok()
         } else {
-            let options = PackUpdateOptions::default();
+            #[cfg_attr(not(feature = "curseforge"), allow(unused_mut))]
+            let mut options = PackUpdateOptions::default();
+            #[cfg(feature = "curseforge")]
+            {
+                options.curseforge = curseforge();
+            }
             let archive = archive?;
             instances
                 .plan_pack_update(name, &archive, &options)

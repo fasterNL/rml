@@ -6,6 +6,7 @@ use rmlib::extra::modrinth::ProjectType;
 use super::icons::Icon;
 use super::prefs::choice;
 use super::strings;
+use crate::shared::curseforge::Site;
 
 choice!(
     /// The entries of the navigation. Their names are in the files of users.
@@ -27,6 +28,14 @@ choice!(
 );
 
 impl Section {
+    /// In the navigation: that of both sites is named after the one it opens.
+    pub fn name(self, site: Site) -> &'static str {
+        match self {
+            Self::Modrinth => site.title(),
+            _ => self.title(),
+        }
+    }
+
     pub fn title(self) -> &'static str {
         match self {
             Self::Home => strings::nav_home(),
@@ -97,6 +106,13 @@ pub enum Destination {
     Folder(std::path::PathBuf),
 }
 
+impl Destination {
+    /// Servers take nothing from CurseForge.
+    pub fn takes(&self, site: Site) -> bool {
+        site == Site::Modrinth || !matches!(self, Self::Server(_))
+    }
+}
+
 /// What is shown. A link carries everything the page needs to load itself.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Route {
@@ -116,14 +132,16 @@ pub enum Route {
     Launch(String),
     /// The game with this key: [`Spec::key`](super::games::Spec::key).
     Game(String),
-    /// The search of Modrinth for one type of content, with what takes it chosen
+    /// The search of a site for one type of content, with what takes it chosen
     /// and the filters that fit.
     Find {
+        site: Site,
         into: Option<Destination>,
         kind: ProjectType,
     },
-    /// A project of Modrinth.
+    /// A project of Modrinth or CurseForge.
     Project {
+        site: Site,
         id: String,
         into: Option<Destination>,
         /// Show the plan of an install at once.
@@ -145,6 +163,9 @@ pub enum Route {
     ServerNew,
     /// The same for the jar of this path.
     ServerFrom(String),
+    /// What Discord shows.
+    #[cfg(feature = "discord")]
+    Discord,
 }
 
 impl Route {
@@ -164,6 +185,8 @@ impl Route {
             Self::SkinsOf(_) => Section::Skins,
             Self::Welcome => Section::Home,
             Self::Server { .. } | Self::ServerNew | Self::ServerFrom(_) => Section::Servers,
+            #[cfg(feature = "discord")]
+            Self::Discord => Section::Settings,
         }
     }
 }

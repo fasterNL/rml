@@ -1,4 +1,5 @@
 use crate::cli::fail;
+use crate::cli::text::{sanitize, sanitize_lines};
 use std::path::{Path, PathBuf};
 
 use clap::{Subcommand, ValueEnum};
@@ -199,7 +200,11 @@ pub async fn doctor(network: bool, json: bool) {
     };
     let managed = managed_java(&p.runtime_pathbuf());
     match &on_path {
-        Some(version) if !json => println!("{}: {version}", Status::Ok.as_colored_str()),
+        Some(version) if !json => println!(
+            "{}: {}",
+            Status::Ok.as_colored_str(),
+            sanitize_lines(version)
+        ),
         None if !json => eprintln!(
             "{}: Java unavailable on PATH",
             Status::Warn.as_colored_str()
@@ -211,8 +216,8 @@ pub async fn doctor(network: bool, json: bool) {
             println!(
                 "{}: Java {} in the runtime directory ({})",
                 Status::Ok.as_colored_str(),
-                java.version.trim(),
-                java.name
+                sanitize(java.version.trim()),
+                sanitize(&java.name)
             );
         }
     }

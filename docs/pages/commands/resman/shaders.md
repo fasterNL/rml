@@ -41,7 +41,7 @@ Deletes a `.zip` or `.zip.disabled` shader pack; links and unpacked folders are 
 rml resman shaders upgrade <INSTANCE> (--all | <FILE>... | --check) [OPTIONS]
 ```
 
-Upgrades the shaders of an [instance](../instance.md) that Modrinth knows, for its Minecraft version. The options, the plan, the JSON output and the confirmation are those of [mods upgrade](mods.md#upgrade); `<FILE>...` are names in the `shaderpacks` folder.
+Upgrades the shaders of an [instance](../instance.md) that Modrinth knows, for its Minecraft version. The options, the plan, the JSON output and the confirmation are those of [mods upgrade](mods.md#upgrade); `<FILE>...` are names in the `shaderpacks` folder. With an API key shaders that Modrinth does not know are taken from [CurseForge](mods.md#mods-of-curseforge).
 
 ```sh
 rml resman shaders upgrade fun --check

@@ -47,7 +47,7 @@ fn screen_keys(screen: Screen) -> Keys {
             ("a", "add a mod, pack or shader file from disk"),
             ("d", "remove, keeping a backup"),
             ("u", "check mods, packs or shaders for upgrades"),
-            ("i", "find more on Modrinth"),
+            ("i", "find more on Modrinth or CurseForge"),
             ("p", "play; on a world, open it"),
             ("b", "back up a world"),
             ("r, Enter", "backups of a world"),
@@ -60,6 +60,7 @@ fn screen_keys(screen: Screen) -> Keys {
         ],
         Screen::Modrinth => &[
             ("/", "edit the query; Enter searches"),
+            ("c", "CurseForge; again: Modrinth"),
             ("t / T", "next, previous project type"),
             ("s", "sort"),
             ("f", "all filters"),
@@ -111,7 +112,10 @@ fn screen_keys(screen: Screen) -> Keys {
             ("R", "reload"),
         ],
         Screen::Settings => &[
-            ("Enter", "choose theme or effect, switch, change directory"),
+            (
+                "Enter",
+                "choose theme or effect, switch, change directory or Discord",
+            ),
             ("u", "back to the default"),
             ("w", "keep a directory given for this session"),
             ("R", "reload"),
@@ -214,6 +218,14 @@ pub fn hints(app: &App) -> Keys {
             ("j/k", "scroll"),
             ("Esc", "close"),
         ],
+        Overlay::Plan(view) if view.again.is_some() && !view.empty && !view.blocked => &[
+            ("y", "apply without them"),
+            ("D", "look in the downloads"),
+            ("n", "cancel"),
+        ],
+        Overlay::Plan(view) if view.again.is_some() => {
+            &[("D", "look in the downloads"), ("Esc", "close")]
+        }
         Overlay::Plan(view) if !view.empty && !view.blocked => &[("y", "apply"), ("n", "cancel")],
         Overlay::Plan(_) | Overlay::Help(_) => &[("j/k", "scroll"), ("Esc", "close")],
         Overlay::Menu { .. } => &[("Enter", "open"), ("/", "find"), ("Esc", "close")],
@@ -226,6 +238,33 @@ pub fn hints(app: &App) -> Keys {
             ("j/k, arrows", "preview effect"),
             ("Enter", "apply effect"),
             ("Esc", "discard preview"),
+        ],
+        #[cfg(feature = "discord")]
+        Overlay::Discord(view) if !view.current().cell.names().is_empty() => &[
+            ("Enter", "save"),
+            ("←/→", "choose"),
+            ("Tab", "state"),
+            ("↑/↓", "field"),
+            ("Ctrl+R", "default"),
+            ("Esc", "discard"),
+        ],
+        #[cfg(feature = "discord")]
+        Overlay::Discord(view) if !view.current().cell.is_typed() => &[
+            ("Enter", "save"),
+            ("Space", "switch"),
+            ("Tab", "state"),
+            ("↑/↓", "field"),
+            ("Ctrl+R", "default"),
+            ("Esc", "discard"),
+        ],
+        #[cfg(feature = "discord")]
+        Overlay::Discord(_) => &[
+            ("Enter", "save"),
+            ("Tab", "state"),
+            ("↑/↓", "field"),
+            ("Ctrl+U", "clear"),
+            ("Ctrl+R", "default"),
+            ("Esc", "discard"),
         ],
         Overlay::Form(form) | Overlay::Filters(form) => {
             let run = matches!(app.overlay, Overlay::Form(_));
@@ -365,6 +404,7 @@ pub fn hints(app: &App) -> Keys {
                 ("/", "search"),
                 ("Enter", "details"),
                 ("i", "install"),
+                ("c", "other site"),
                 ("t", "type"),
                 ("s", "sort"),
                 ("f", "filters"),

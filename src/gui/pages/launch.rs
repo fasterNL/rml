@@ -34,7 +34,7 @@ use crate::gui::widgets::{Element, picture, slot};
 use crate::shared::images::Source;
 use crate::shared::library::{self, TargetKind};
 use crate::shared::text::{clean, sanitize};
-use crate::shared::{Outcome, error};
+use crate::shared::{Outcome, error, versions};
 
 const SAVE: &str = "launch-save";
 
@@ -335,8 +335,17 @@ pub fn args(thing: &Thing, form: &Form, output: Option<&str>) -> Result<Vec<Stri
         Switch::On => args.push("--ely".into()),
         Switch::Off => args.push("--no-ely".into()),
     }
-    if form.loader == Some(Loader::NeoForge) && form.some(Field::Jar).is_some() {
+    let loader = form.loader.map(|loader| loader.id()).or(thing.loader);
+    if loader == Some("neoforge") && form.some(Field::Jar).is_some() {
         return wrong(Field::Jar, strings::jar_neoforge());
+    }
+    let version = thing.version.as_deref().or(form.some(Field::Version));
+    // Forge before 1.13 changes the given jar itself
+    let own = version
+        .filter(|_| form.some(Field::From).is_none())
+        .is_some_and(|v| versions::numbers(v).0 >= vec![1, 13]);
+    if loader == Some("forge") && own && form.some(Field::Jar).is_some() {
+        return wrong(Field::Jar, strings::jar_forge());
     }
     for (field, flag) in [
         (Field::Username, "username"),

@@ -8,15 +8,17 @@
 use std::io::IsTerminal;
 
 use musutils::types::Status;
-use rmlib::extra::instances::UpgradePlan;
 #[cfg(any(
     feature = "resman-mods",
     feature = "resman-resourcepacks",
     feature = "resman-shaders"
 ))]
 use rmlib::extra::instances::{Instances, UpgradeError, UpgradeEvent};
+use rmlib::extra::instances::{ModSource, UpgradePlan};
 use serde_json::json;
 
+#[cfg(feature = "curseforge")]
+use crate::cli::commands::curseforge::output::blocked;
 use crate::cli::commands::instance::snapshot::confirm;
 #[cfg(any(
     feature = "resman-mods",
@@ -24,15 +26,25 @@ use crate::cli::commands::instance::snapshot::confirm;
     feature = "resman-shaders"
 ))]
 use crate::cli::commands::instance::snapshot::report;
+use crate::cli::text::sanitize;
 
 const BLOCKED: &str = "blocked by the problems above; --allow-incompatible overrides";
 
 pub fn lines(plan: &UpgradePlan) -> Vec<String> {
     let mut out = vec![plan.target()];
+    // Without CurseForge there is only one site
+    let from = |source: ModSource| match plan.asked_curseforge {
+        true => format!(" from {source}"),
+        false => String::new(),
+    };
     for m in &plan.upgrades {
         out.push(format!(
-            "  upgrade  {} ({}) -> {} ({})",
-            m.file, m.from_version, m.new_file, m.to_version
+            "  upgrade  {} ({}) -> {} ({}){}",
+            m.file,
+            m.from_version,
+            m.new_file,
+            m.to_version,
+            from(m.source)
         ));
     }
     for m in &plan.added {
@@ -41,7 +53,8 @@ pub fn lines(plan: &UpgradePlan) -> Vec<String> {
         } else {
             format!(", required by {}", m.needed_by)
         };
-        out.push(format!("  add      {} ({}){by}", m.file, m.version));
+        let from = from(m.source);
+        out.push(format!("  add      {} ({}){from}{by}", m.file, m.version));
     }
     for file in &plan.unknown {
         out.push(format!("  unknown  {file}, left alone"));
@@ -55,22 +68,34 @@ pub fn lines(plan: &UpgradePlan) -> Vec<String> {
     for problem in &plan.problems {
         out.push(format!("  problem  {problem}"));
     }
+    #[cfg(feature = "curseforge")]
+    out.extend(plan.blocked.iter().map(blocked));
+    if let Some(error) = &plan.curseforge_error {
+        out.push(format!("  no answer from CurseForge: {error}"));
+    }
     out.push(format!("{} up to date", plan.up_to_date.len()));
-    out
+    #[cfg(feature = "curseforge")]
+    if !plan.blocked.is_empty() {
+        out.push("get the files for a browser from the pages, then repeat with --downloads".into());
+    }
+    // The sites and the files of mods can say anything
+    out.iter().map(|line| sanitize(line)).collect()
 }
 
 pub fn to_json(plan: &UpgradePlan, applied: bool, snapshot: Option<u64>) -> serde_json::Value {
-    json!({
+    #[cfg_attr(not(feature = "curseforge"), allow(unused_mut))]
+    let mut out = json!({
         "instance": plan.instance,
         "game_version": plan.game_version,
         "loader": plan.loader,
         "upgrades": plan.upgrades.iter().map(|m| json!({
             "file": m.file, "new_file": m.new_file, "enabled": m.enabled,
             "project_id": m.project_id, "from": m.from_version, "to": m.to_version,
+            "source": m.source.as_str(),
         })).collect::<Vec<_>>(),
         "added": plan.added.iter().map(|m| json!({
             "file": m.file, "project_id": m.project_id, "version": m.version,
-            "needed_by": m.needed_by,
+            "needed_by": m.needed_by, "source": m.source.as_str(),
         })).collect::<Vec<_>>(),
         "unknown": plan.unknown,
         "up_to_date": plan.up_to_date,
@@ -81,9 +106,15 @@ pub fn to_json(plan: &UpgradePlan, applied: bool, snapshot: Option<u64>) -> serd
             "file": m.file, "project_id": m.project_id, "title": m.title, "loaders": m.loaders,
         })).collect::<Vec<_>>(),
         "problems": plan.problems.iter().map(ToString::to_string).collect::<Vec<_>>(),
+        "curseforge_error": plan.curseforge_error,
         "applied": applied,
         "snapshot": snapshot,
-    })
+    });
+    #[cfg(feature = "curseforge")]
+    {
+        out["blocked"] = json!(plan.blocked);
+    }
+    out
 }
 
 /// What the command line says about going on.
@@ -137,7 +168,10 @@ pub async fn apply_to_instance(instances: &Instances, mut plan: UpgradePlan, ans
             }
             crate::cli::fail(BLOCKED)
         }
-        Err(e) => crate::cli::fail(e),
+        Err(e) => {
+            let text: Vec<String> = e.to_string().lines().map(sanitize).collect();
+            crate::cli::fail(text.join("\n"))
+        }
     }
 }
 
@@ -166,9 +200,10 @@ fn stop_or_ask(plan: &UpgradePlan, answers: &Answers) -> bool {
 
 fn downloading(file: &str, done: usize, total: usize) {
     eprintln!(
-        "{}: downloading {}/{total}: {file}",
+        "{}: downloading {}/{total}: {}",
         Status::Task.for_stderr(),
-        done + 1
+        done + 1,
+        sanitize(file)
     )
 }
 
@@ -201,7 +236,8 @@ mod server {
     pub fn need_loader(servers: &Servers, name: &str) {
         let content = servers.get(name).and_then(|server| server.content());
         if let Ok(Some(ServerContent::Mods)) = content {
-            let hint = crate::cli::commands::server::loads_hint(name, "fabric|quilt|neoforge");
+            let hint =
+                crate::cli::commands::server::loads_hint(name, "fabric|quilt|neoforge|forge");
             crate::cli::fail(format!(
                 "the loader of server '{name}' is not known\n{hint}"
             ));

@@ -93,7 +93,8 @@ pub async fn handler(args: ListArgs) {
         if !matches!(format, rm::Format::Json) {
             println!("\n--- mods list (items: {}) ---", list.len());
         }
-        println!("{}", rm::render_value(&value, format));
+        let out = rm::render_value(&value, format);
+        super::super::print_rendered(&out, matches!(format, rm::Format::Json));
         if !matches!(format, rm::Format::Json) {
             println!();
         }
@@ -113,7 +114,7 @@ pub async fn handler(args: ListArgs) {
             if !matches!(format, rm::Format::Json) {
                 let count = rm::scan_dir(&dir).map(|l| l.len()).unwrap_or(0);
                 println!("\n--- mods list (items: {count}) ---");
-                println!("{out}");
+                super::super::print_rendered(&out, false);
                 println!();
             } else {
                 println!("{out}");

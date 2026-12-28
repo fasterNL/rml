@@ -2,6 +2,8 @@ use clap::Args;
 use clap_complete::engine::ArgValueCompleter;
 use rmlib::extra::instances::Playtime;
 
+use crate::cli::text::{printable, sanitize};
+
 #[derive(Args, Debug)]
 pub struct PlaytimeArgs {
     #[arg(add = ArgValueCompleter::new(crate::cli::completion::instance_names))]
@@ -35,7 +37,8 @@ fn line(name: &str, played: &Playtime) -> String {
         |at| format!("last played {} UTC", super::snapshot::date(at)),
     );
     format!(
-        "{name}\t{}\t{last}\tlaunches: {}",
+        "{}\t{}\t{last}\tlaunches: {}",
+        sanitize(name),
         duration(played.total_seconds),
         played.launches
     )
@@ -61,7 +64,7 @@ pub fn handle(args: PlaytimeArgs) {
             Err(e) if args.json => {
                 out.push(serde_json::json!({"name": name, "error": e.to_string()}))
             }
-            Err(e) => println!("{name}\tbroken: {e}"),
+            Err(e) => println!("{}\tbroken: {}", sanitize(name), printable(e)),
         }
     }
     if args.json {

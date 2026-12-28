@@ -1,6 +1,6 @@
 [package]
 name = "rml"
-version = "0.19.0"
+version = "0.20.0"
 authors = ["Mus <cuteemus@gmail.com>"]
 description = "Install and launch Minecraft Java Edition, manage profiles, mods and resource packs"
 edition = "2024"
@@ -8,13 +8,15 @@ license = "MIT"
 repository = "https://github.com/musdev13/rml"
 
 [features]
-default = ["ely", "fabric", "quilt", "neoforge", "profiles", "modrinth", "instances", "resman", "resman-mods", "resman-resourcepacks", "resman-shaders", "resman-worlds", "resman-screenshots", "resman-servers", "resman-plugins", "server"]
+default = ["ely", "fabric", "quilt", "neoforge", "forge", "profiles", "modrinth", "curseforge", "instances", "resman", "resman-mods", "resman-resourcepacks", "resman-shaders", "resman-worlds", "resman-screenshots", "resman-servers", "resman-plugins", "server", "discord"]
 ely = ["rmlib/ely", "dep:rpassword", "dep:serde"]
 fabric = ["rmlib/fabric"]
 quilt = ["rmlib/quilt"]
 neoforge = ["rmlib/neoforge"]
+forge = ["rmlib/forge"]
 profiles = ["rmlib/profiles"]
 modrinth = ["rmlib/modrinth"]
+curseforge = ["modrinth", "rmlib/curseforge", "dep:serde"]
 instances = ["profiles", "rmlib/instances", "dep:libc"]
 resman = ["rmlib/resman"]
 resman-mods = ["rmlib/resman-mods"]
@@ -25,8 +27,9 @@ resman-screenshots = ["resman", "rmlib/resman-screenshots"]
 resman-servers = ["resman", "rmlib/resman-servers"]
 resman-plugins = ["resman", "rmlib/resman-plugins"]
 server = ["instances", "rmlib/server"]
-tui = ["instances", "modrinth", "resman-mods", "dep:ratatui", "dep:ratatui-image", "dep:image", "dep:reqwest", "dep:vt100"]
-gui = ["instances", "ely", "modrinth", "resman-mods", "resman-resourcepacks", "resman-shaders", "resman-worlds", "resman-screenshots", "resman-servers", "resman-plugins", "server", "dep:iced", "dep:iced_runtime", "dep:rml-raster", "dep:sys-locale", "dep:image", "dep:reqwest", "dep:rfd", "dep:windows-sys"]
+discord = ["instances", "rmlib/discord", "rmlib/resman-servers"]
+tui = ["instances", "modrinth", "curseforge", "resman-mods", "dep:ratatui", "dep:ratatui-image", "dep:image", "dep:reqwest", "dep:vt100"]
+gui = ["instances", "ely", "modrinth", "curseforge", "resman-mods", "resman-resourcepacks", "resman-shaders", "resman-worlds", "resman-screenshots", "resman-servers", "resman-plugins", "server", "dep:iced", "dep:iced_runtime", "dep:rml-raster", "dep:sys-locale", "dep:image", "dep:reqwest", "dep:rfd", "dep:windows-sys"]
 
 [dependencies]
 musutils = { path = "../musutils", features = ["vec", "types", "color", "http"] }

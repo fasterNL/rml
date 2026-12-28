@@ -22,7 +22,7 @@ pub enum ResourcepacksCommands {
     /// Check or install a compatible Modrinth release
     Update(super::manage::UpdateArgs),
     #[cfg(all(feature = "instances", feature = "modrinth"))]
-    /// Upgrade the Modrinth resource packs of an instance
+    /// Upgrade the resource packs of an instance
     Upgrade(super::upgrade::UpgradeArgs),
     /// List installed resource packs
     List(list::ListArgs),

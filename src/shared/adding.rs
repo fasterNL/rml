@@ -74,7 +74,9 @@ fn folder(kind: FileKind, place: &Place) -> Outcome<PathBuf> {
         return no("a server jar is made a server: `rml server create <NAME> --jar <FILE>`");
     }
     if matches!(kind, FileKind::Modpack) {
-        return no("a modpack is installed: `rml modrinth install-mrpack` or `rml server install`");
+        return no(
+            "a modpack is installed: `rml instance install`, `rml modrinth install-mrpack` or `rml server install`",
+        );
     }
     match place {
         Place::Directory(dir) => match kind {

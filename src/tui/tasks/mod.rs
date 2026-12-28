@@ -2,6 +2,7 @@
 
 mod command;
 mod content;
+mod curseforge;
 #[cfg(feature = "server")]
 mod hosting;
 mod instances;
@@ -21,7 +22,7 @@ use tokio::sync::mpsc::UnboundedSender;
 use tokio::sync::watch;
 use tokio::task::{AbortHandle, JoinHandle};
 
-use super::app::{Effect, Outcome, Reply};
+use super::app::{Effect, Outcome, Reply, Site};
 use super::process::Running;
 use crate::shared::library;
 pub use crate::shared::library::short;
@@ -30,6 +31,8 @@ use crate::shared::{date, error};
 
 #[cfg(test)]
 pub use crate::shared::tail::read_tail;
+#[cfg(test)]
+pub use curseforge::versions;
 pub use modrinth::is_rule;
 #[cfg(test)]
 pub use modrinth::{own_builds_first, plain};
@@ -317,18 +320,30 @@ impl Tasks {
             Effect::PlanUpgrade(n, name, kind) => {
                 let instances = self.instances();
                 self.fetch(move |r| Reply::Plan(n, r), async move {
-                    instances::plan_upgrade(instances()?, &name, kind).await
+                    instances::plan_upgrade(instances()?, &name, kind, None).await
+                });
+            }
+            Effect::PlanCurseforge(n, request) => {
+                let instances = self.instances();
+                self.fetch(move |r| Reply::Plan(n, r), async move {
+                    curseforge::plan(instances()?, *request).await
                 });
             }
             Effect::Releases(n, hit, game, loader) => {
                 self.fetch(move |r| Reply::Releases(n, r), async move {
-                    let rows = modrinth::releases(&hit.id, &game, &loader).await?;
+                    let rows = match hit.site {
+                        Site::Modrinth => modrinth::releases(&hit.id, &game, &loader).await?,
+                        Site::CurseForge => curseforge::releases(&hit.id, &game, &loader).await?,
+                    };
                     Ok((hit, rows))
                 });
             }
             Effect::Dependencies(n, request) => {
                 self.fetch(move |r| Reply::Dependencies(n, r), async move {
-                    modrinth::dependencies(&request).await
+                    match request.project.site {
+                        Site::Modrinth => modrinth::dependencies(&request).await,
+                        Site::CurseForge => curseforge::dependencies(&request).await,
+                    }
                 });
             }
             Effect::PlanInstalls(n, name, projects) => {
@@ -358,12 +373,21 @@ impl Tasks {
                 if let Some(old) = self.search.take() {
                     old.abort();
                 }
-                let work = async move { modrinth::find(&request).await };
+                let work = async move {
+                    match request.site {
+                        Site::Modrinth => modrinth::find(&request).await,
+                        Site::CurseForge => curseforge::find(&request).await,
+                    }
+                };
                 self.search = Some(self.online(move |r| Reply::Search(n, r), work));
             }
             Effect::Project(n, id) => self
                 .fetch(move |r| Reply::Project(n, r.map(Box::new)), async move {
                     modrinth::details(&id).await
+                }),
+            Effect::CurseforgeProject(n, id) => self
+                .fetch(move |r| Reply::Project(n, r.map(Box::new)), async move {
+                    curseforge::details(&id).await
                 }),
             Effect::LoadVersions(n, offline) => {
                 self.online(
@@ -419,6 +443,19 @@ impl Tasks {
             Effect::SaveTheme(name) => self.job(move || settings::save_theme(&name)),
             Effect::SaveSwitch(key, on) => self.job(move || settings::save_switch(key, on)),
             Effect::SaveBackground(effect) => self.job(move || settings::save_background(effect)),
+            #[cfg(feature = "discord")]
+            Effect::LoadDiscord(n) => self.read(
+                move |r| Reply::Discord(n, r),
+                || {
+                    let dir = musutils::fs::config::config_dir("rml");
+                    Ok(Box::new(crate::shared::discord::Draft::read(&dir)))
+                },
+            ),
+            #[cfg(feature = "discord")]
+            Effect::SaveDiscord(draft) => self.job(move || {
+                draft.save(&musutils::fs::config::config_dir("rml"))?;
+                Ok("saved the Discord activity".into())
+            }),
             Effect::LoadLog(n, dir, source, stamp) => self.read(
                 move |r| Reply::Log(n, r),
                 move || logs::load(&dir, source, stamp),

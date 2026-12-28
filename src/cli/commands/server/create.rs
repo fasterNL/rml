@@ -258,7 +258,7 @@ async fn from_instance(servers: &Servers, args: CreateArgs, icon: Option<String>
     println!(
         "{}: created '{name}' (Minecraft {}) with the world '{}' on port {}; start it with `rml server start {}`",
         Status::Ok.as_colored_str(),
-        server.config.version_id,
+        super::shown(&server.config.version_id),
         super::shown(world),
         port.unwrap_or_else(|e| super::fail(e)),
         super::word(&name),

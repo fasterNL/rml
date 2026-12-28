@@ -65,6 +65,7 @@ fn accounts() -> App {
             name: name.into(),
             uuid: "0123456789abcdef0123456789abcdef".into(),
             license: Some(true),
+            open: false,
             icon: None,
             default: name == "Alex",
         };
@@ -82,6 +83,44 @@ fn site(row: Option<SiteRow>) -> App {
         }
     }
     app
+}
+
+#[test]
+fn an_open_login_is_marked() {
+    let row = |open| AccountRow {
+        provider: "ms",
+        name: "Steve".into(),
+        open,
+        ..AccountRow::default()
+    };
+    let drawn = |open, width| {
+        let mut app = opened('5', |effect| match effect {
+            Effect::LoadAccounts(n) => Some(Reply::Accounts(*n, Ok(vec![row(open)]))),
+            _ => None,
+        });
+        text(&mut app, width, 30)
+    };
+    let (open, closed) = (drawn(true, 120), drawn(false, 120));
+    assert!(open.contains("not encrypted"), "{open}");
+    assert!(open.contains("anyone who copies"), "{open}");
+    assert!(!closed.contains("encrypted"), "{closed}");
+    let narrow = drawn(true, 60);
+    assert!(narrow.contains("not encrypted"), "{narrow}");
+}
+
+#[cfg(feature = "ely")]
+#[test]
+fn an_open_login_of_the_site_is_marked() {
+    let row = |open| SiteRow {
+        nickname: "Alex".into(),
+        open,
+        ..SiteRow::default()
+    };
+    let open = text(&mut site(Some(row(true))), 120, 30);
+    assert!(open.contains("not encrypted"), "{open}");
+    assert!(open.contains("signed in"), "{open}");
+    let closed = text(&mut site(Some(row(false))), 120, 30);
+    assert!(!closed.contains("encrypted"), "{closed}");
 }
 
 /// Each login says what it is for, and offers only its own ways to sign in.
@@ -182,6 +221,7 @@ fn settings() -> App {
             row("versions_path", "Minecraft versions", false),
             row("instances_path", "Instances", true),
             row("servers_path", "Your own servers", false),
+            row("discord", "Discord activity", false),
             row("background_effect", "Background effect", false),
         ];
         Some(Reply::Settings(*n, Ok(rows)))
@@ -200,11 +240,15 @@ fn states() -> Vec<(&'static str, App)> {
         ("library", app()),
         ("content", with_mods()),
         ("modrinth", with_hits("mod")),
+        ("curseforge", super::curseforge::with_files("mod")),
+        ("curseforge plan", super::curseforge::with_plan()),
         ("versions", versions()),
         ("accounts", accounts()),
         ("settings", settings()),
         #[cfg(feature = "quilt")]
         ("quilt loaders", quilt_tab()),
+        #[cfg(feature = "forge")]
+        ("forge releases", forge_tab()),
         #[cfg(feature = "ely")]
         ("site", site(None)),
     ];
@@ -362,6 +406,8 @@ fn states() -> Vec<(&'static str, App)> {
     }
     #[cfg(feature = "server")]
     all.extend(super::hosting::states());
+    #[cfg(feature = "discord")]
+    all.extend(super::discord::states());
     all
 }
 
@@ -423,6 +469,20 @@ fn quilt_is_shown_with_its_loaders() {
     let quilt = target(TargetKind::Instance, "fun", Some("quilt"));
     list(&mut app, vec![quilt]);
     assert!(text(&mut app, 80, 24).contains("quilt"));
+}
+
+#[cfg(feature = "forge")]
+#[test]
+fn forge_is_shown_with_its_releases() {
+    let shown = text(&mut forge_tab(), 80, 24);
+    assert!(
+        shown.contains("Forge") && shown.contains("52.1.0"),
+        "{shown}"
+    );
+    let mut app = app();
+    let forge = target(TargetKind::Instance, "fun", Some("forge"));
+    list(&mut app, vec![forge]);
+    assert!(text(&mut app, 80, 24).contains("forge"));
 }
 
 #[test]

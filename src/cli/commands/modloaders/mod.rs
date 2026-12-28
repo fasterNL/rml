@@ -1,5 +1,7 @@
 #[cfg(feature = "fabric")]
 pub mod fabric;
+#[cfg(feature = "forge")]
+pub mod forge;
 #[cfg(feature = "neoforge")]
 pub mod neoforge;
 #[cfg(feature = "quilt")]
@@ -8,6 +10,8 @@ pub mod quilt;
 use clap::Subcommand;
 #[cfg(feature = "fabric")]
 use fabric::FabricCommands;
+#[cfg(feature = "forge")]
+use forge::ForgeCommands;
 #[cfg(feature = "neoforge")]
 use neoforge::NeoforgeCommands;
 #[cfg(feature = "quilt")]
@@ -29,5 +33,10 @@ pub enum ModloadersCommands {
     Neoforge {
         #[command(subcommand)]
         subcommand: NeoforgeCommands,
+    },
+    #[cfg(feature = "forge")]
+    Forge {
+        #[command(subcommand)]
+        subcommand: ForgeCommands,
     },
 }

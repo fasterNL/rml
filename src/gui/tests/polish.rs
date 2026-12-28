@@ -10,6 +10,7 @@ use crate::gui::pages;
 use crate::gui::pages::testing::{ProjectMessage, Target};
 use crate::gui::route::{Destination, Route};
 use crate::gui::tasks::{Changed, Job, State};
+use crate::shared::curseforge::Site;
 use crate::shared::modrinth::Installed;
 
 fn targets(bench: &Bench) -> Vec<Target> {
@@ -75,6 +76,7 @@ async fn the_search_opens_for_what_one_came_from() {
     // The same page, one visit after another: nothing stays of the one before
     for (into, kind, game, loader) in cases {
         let route = Route::Find {
+            site: Site::Modrinth,
             into: Some(into.clone()),
             kind,
         };
@@ -89,6 +91,7 @@ async fn the_search_opens_for_what_one_came_from() {
         }
     }
     let route = Route::Find {
+        site: Site::Modrinth,
         into: None,
         kind: ProjectType::Modpack,
     };
@@ -101,6 +104,7 @@ async fn the_search_opens_for_what_one_came_from() {
 
 async fn open_project(bench: &mut Bench) {
     let route = Route::Project {
+        site: Site::Modrinth,
         id: "P".into(),
         into: None,
         install: false,

@@ -1,16 +1,22 @@
 //! Installing what an instance is missing and starting it.
 
 use std::io::{IsTerminal, Write};
+use std::sync::OnceLock;
 use std::sync::atomic::Ordering;
 
 use musutils::types::Status;
 use rmlib::core::run::{GameStream, build_command_with};
 use rmlib::core::version::install::InstallEvent;
-use rmlib::extra::instances::{Instances, LaunchOutput, PlayEvent, PlayOptions, launch_stoppable};
-use rmlib::extra::profiles::DEFAULT_INSTANCE_FILE;
+use rmlib::extra::instances::{
+    InstanceError, Instances, LaunchOutput, PlayEvent, PlayOptions, launch_stoppable,
+};
+use rmlib::extra::profiles::{AccountWarning, DEFAULT_INSTANCE_FILE, ProfileError};
 use tokio::sync::mpsc;
 
 use super::{RunArgs, file_arg, quoted, warn_missing_libraries};
+use crate::cli::text::{printable, sanitize};
+#[cfg(feature = "discord")]
+use crate::shared::discord::Game;
 
 /// Like `eprintln!`, but a closed terminal is no reason to fail: the game may
 /// still be running, and its end still has to be handled.
@@ -26,12 +32,13 @@ fn report(event: PlayEvent, show_progress: bool) {
     let task = Status::Task.for_stderr();
     let warn = Status::Warn.for_stderr();
     match event {
-        PlayEvent::Account(warning) => eprintln!("{warn}: {warning}"),
+        PlayEvent::Account(warning) => eprintln!("{warn}: {}", printable(warning)),
         PlayEvent::ResolvingLoader(loader) => eprintln!("{task}: looking up the latest {loader}"),
         PlayEvent::InstallingMinecraft { version } => {
-            eprintln!("{task}: installing Minecraft {version}")
+            eprintln!("{task}: installing Minecraft {}", sanitize(&version))
         }
         PlayEvent::InstallingLoader { loader, version } => {
+            let version = sanitize(&version);
             eprintln!("{task}: installing {loader} {version}, this can take a few minutes")
         }
         PlayEvent::InstallingJava { major } => eprintln!("{task}: installing Java {major}"),
@@ -46,7 +53,9 @@ fn report(event: PlayEvent, show_progress: bool) {
                 eprintln!();
             }
         }
-        PlayEvent::MissingFiles(what) => eprintln!("{warn}: {what} is incomplete (offline)"),
+        PlayEvent::MissingFiles(what) => {
+            eprintln!("{warn}: {} is incomplete (offline)", sanitize(&what))
+        }
         PlayEvent::ElyPatchMissing(path) => eprintln!(
             "{warn}: Ely.by is enabled but {} is missing",
             path.display()
@@ -222,6 +231,14 @@ pub async fn run(name: &str, args: RunArgs) {
         );
     }
     let instances = super::super::instance::instances();
+    let waits = super::super::instance::awaited(&instances, name);
+    if waits > 0 {
+        eprintln!(
+            "{}: '{name}' lacks files of its modpack that only a browser may download ({waits}): {}",
+            Status::Warn.for_stderr(),
+            super::super::instance::finish(name)
+        );
+    }
     let mut options = PlayOptions::default();
     options.offline = args.offline;
     options.extras = args.extras.extras();
@@ -234,10 +251,35 @@ pub async fn run(name: &str, args: RunArgs) {
     options.version_json = file_arg(args.version_json.as_deref());
     options.client_jar = file_arg(args.jar.as_deref());
     let show_progress = std::io::stderr().is_terminal();
+    let unreadable = OnceLock::new();
+    #[cfg(feature = "discord")]
+    let discord = match instances.get(name) {
+        Ok(instance) if !args.just_command => {
+            Game::of_instance(&instance, &options.overrides, options.offline)
+        }
+        _ => None,
+    };
     let prepared = instances
-        .prepare(name, &options, |event| report(event, show_progress))
+        .prepare(name, &options, |event| {
+            #[cfg(feature = "discord")]
+            if let Some(discord) = &discord {
+                discord.event(&event);
+            }
+            match event {
+                PlayEvent::Account(AccountWarning::LoadFailed {
+                    error: ProfileError::Unreadable(why),
+                    ..
+                }) => drop(unreadable.set(why)),
+                event => report(event, show_progress),
+            }
+        })
         .await
-        .unwrap_or_else(|e| crate::cli::fail(e));
+        .unwrap_or_else(|e| match (&e, unreadable.get()) {
+            (InstanceError::ProfileMissing { kind, .. }, Some(why)) => {
+                crate::cli::fail(super::unreadable(why, *kind))
+            }
+            _ => crate::cli::fail(e),
+        });
     if let Some(json) = &prepared.options.version_json {
         warn_missing_libraries(json, &prepared.options.libs_path);
     }
@@ -258,18 +300,32 @@ pub async fn run(name: &str, args: RunArgs) {
         log.unwrap_or(&prepared.latest_log).display()
     );
     say!("{}: starting '{name}'", Status::Task.for_stderr());
+    #[cfg(feature = "discord")]
+    if let Some(discord) = &discord {
+        discord.started(&prepared.options);
+    }
     let (sender, mut stops) = mpsc::channel(4);
     let signal = signals::watch(sender);
     let result = launch_stoppable(
         &prepared,
         log,
         |output| match output {
-            // A closed terminal must not stop the launcher while the game runs
-            LaunchOutput::Line(line) if log.is_none() => {
-                let _ = match line.stream {
-                    GameStream::Stdout => writeln!(std::io::stdout(), "{}", line.text),
-                    GameStream::Stderr => writeln!(std::io::stderr(), "{}", line.text),
-                };
+            LaunchOutput::Line(line) => {
+                #[cfg(feature = "discord")]
+                if let Some(discord) = &discord {
+                    discord.line(&line.text);
+                }
+                if log.is_none() {
+                    // A closed terminal must not stop the launcher while the game runs
+                    let _ = match line.stream {
+                        GameStream::Stdout => {
+                            writeln!(std::io::stdout(), "{}", sanitize(&line.text))
+                        }
+                        GameStream::Stderr => {
+                            writeln!(std::io::stderr(), "{}", sanitize(&line.text))
+                        }
+                    };
+                }
             }
             LaunchOutput::LogFailed { path, error } => say!(
                 "{}: cannot write {}: {error}",
@@ -285,14 +341,14 @@ pub async fn run(name: &str, args: RunArgs) {
                 say!(
                     "{}: world '{}' backed up as {}",
                     Status::Inf.for_stderr(),
-                    backup.world,
+                    sanitize(&backup.world),
                     backup.id
                 );
                 for path in &backup.skipped {
                     say!(
                         "{}: not in the backup (a link or special file): {}",
                         Status::Warn.for_stderr(),
-                        path.display()
+                        printable(path.display())
                     );
                 }
             }
@@ -301,6 +357,10 @@ pub async fn run(name: &str, args: RunArgs) {
         &mut stops,
     )
     .await;
+    #[cfg(feature = "discord")]
+    if let Some(discord) = &discord {
+        discord.close();
+    }
     // The signal that ended the game may still be on its way to us
     if !matches!(&result, Ok(status) if status.success()) {
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;

@@ -1,8 +1,12 @@
 //! The whole interface without a window: messages go in, pictures come out.
 
 mod catalog;
+mod curseforge;
+#[cfg(feature = "discord")]
+mod discord;
 mod drops;
 mod flow;
+mod forge;
 mod forms;
 mod gallery;
 mod hosting;

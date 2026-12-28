@@ -62,6 +62,7 @@ pub enum Loader {
     Fabric,
     Quilt,
     NeoForge,
+    Forge,
 }
 
 impl std::fmt::Display for Loader {
@@ -71,6 +72,7 @@ impl std::fmt::Display for Loader {
             Self::Fabric => "Fabric",
             Self::Quilt => "Quilt",
             Self::NeoForge => "NeoForge",
+            Self::Forge => "Forge",
         })
     }
 }
@@ -206,6 +208,7 @@ fn create(plan: &Plan, auth: &Path, instances: &Instances) -> Outcome<()> {
             fabric: latest(Loader::Fabric),
             quilt: latest(Loader::Quilt),
             neoforge: latest(Loader::NeoForge),
+            forge: latest(Loader::Forge),
             username: (!offline.is_empty()).then(|| offline.to_string()),
             ..InstanceConfig::default()
         };
@@ -553,6 +556,7 @@ impl Welcome {
                             Loader::Fabric,
                             Loader::Quilt,
                             Loader::NeoForge,
+                            Loader::Forge,
                         ];
                         let loaders = select(ui, loaders, Some(self.loader), Message::Loader);
                         content

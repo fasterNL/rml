@@ -92,6 +92,10 @@ pub struct UpgradeArgs {
     )]
     pub files: Vec<String>,
 
+    #[cfg(feature = "curseforge")]
+    #[command(flatten)]
+    pub downloads: crate::cli::commands::curseforge::DownloadsFlag,
+
     #[command(flatten)]
     pub flags: UpgradeFlags,
 }
@@ -120,6 +124,10 @@ pub struct ModsUpgradeArgs {
         add = ArgValueCompleter::new(crate::cli::completion::own_servers)
     )]
     pub server: Option<String>,
+
+    #[cfg(feature = "curseforge")]
+    #[command(flatten)]
+    pub downloads: crate::cli::commands::curseforge::DownloadsFlag,
 
     #[command(flatten)]
     pub flags: UpgradeFlags,
@@ -157,10 +165,16 @@ pub async fn mods(args: ModsUpgradeArgs) {
         let args = UpgradeArgs {
             instance,
             files: args.files,
+            #[cfg(feature = "curseforge")]
+            downloads: args.downloads,
             flags: args.flags,
         };
         return handle(args, UpgradeKind::Mods).await;
     };
+    #[cfg(feature = "curseforge")]
+    if args.downloads.downloads.is_some() {
+        crate::cli::fail("--downloads cannot be used with --server");
+    }
     // With a server every word names a file
     let files: Vec<String> = args.instance.into_iter().chain(args.files).collect();
     if args.flags.all && !files.is_empty() {
@@ -211,12 +225,19 @@ async fn server_upgrade(name: &str, kind: &str, files: Vec<String>, flags: Upgra
     )
 ))]
 pub async fn handle(args: UpgradeArgs, kind: UpgradeKind) {
+    #[cfg(feature = "curseforge")]
+    let downloads = args.downloads.dir();
     let (instance, files, args) = (args.instance, args.files, args.flags);
     let instances = crate::cli::commands::instance::instances();
     let mut options = UpgradeOptions::default();
     options.kind = kind;
     options.files = files;
     options.channel = args.channel.into();
+    #[cfg(feature = "curseforge")]
+    {
+        options.curseforge = crate::cli::commands::curseforge::key::optional();
+        options.downloads = downloads;
+    }
     if !args.check {
         instances
             .snapshots(&instance)

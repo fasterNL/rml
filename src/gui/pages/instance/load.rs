@@ -45,6 +45,7 @@ pub struct Data {
     pub keep: Option<u32>,
     /// Whether a modpack left its list of files, by which it is updated.
     pub from_pack: bool,
+    pub waits: usize,
     pub icon: Option<String>,
     pub icon_path: Option<PathBuf>,
     /// Those that can be chosen.
@@ -218,6 +219,7 @@ pub fn load(instances: &Instances, name: &str, own: bool) -> Outcome<Data> {
         settings: instances.launch_settings(name).map_err(error),
         keep: instances.world_backup_keep(name).unwrap_or_default(),
         from_pack: instance.dir.join("rml-pack.json").is_file(),
+        waits: instances.awaited_files(name).len(),
         icon: instances.icon(name).unwrap_or_default(),
         icon_path: instances.icon_path(name).unwrap_or_default(),
         icons: Icons::read(),
