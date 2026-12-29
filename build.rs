@@ -11,6 +11,10 @@ fn main() {
     if var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }
+    // The icon in Explorer and of the shortcuts
+    embed_resource::compile_for("assets/windows/rml.rc", ["rml"], embed_resource::NONE)
+        .manifest_required()
+        .unwrap();
     if var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
         println!("cargo:rustc-link-arg-bins=/STACK:{STACK}");
     } else {

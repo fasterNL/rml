@@ -57,6 +57,9 @@ sys-locale = { version = "0.3", optional = true }
 [dev-dependencies]
 zip = "9.1"
 
+[build-dependencies]
+embed-resource = "3.0"
+
 # Its executable also plays the Java of the servers under test
 [[test]]
 name = "server_cli"
