@@ -7,7 +7,7 @@ use std::time::SystemTime;
 
 use rmlib::extra::instances::Instances;
 use rmlib::extra::modrinth::{
-    ProjectType, Version, download_to_sha512, hash, prefer_loader, version,
+    ProjectType, Version, VersionDependency, download_to_sha512, hash, prefer_loader, version,
     version::versions_from_hashes,
 };
 
@@ -235,6 +235,24 @@ pub async fn installed(dir: &Path, folders: &[&str]) -> Vec<Installed> {
         }
     }
     found
+}
+
+/// The dependencies with their projects: some name only a version.
+pub async fn with_projects(
+    dependencies: Vec<VersionDependency>,
+) -> Vec<(Option<String>, VersionDependency)> {
+    let unnamed = dependencies.iter().filter(|d| d.project_id.is_none());
+    let unnamed: Vec<String> = unnamed.filter_map(|d| d.version_id.clone()).collect();
+    let versions = version::get_versions(&unnamed).await.unwrap_or_default();
+    let named = dependencies.into_iter().map(|dependency| {
+        let version = versions
+            .iter()
+            .find(|v| Some(&v.id) == dependency.version_id.as_ref());
+        let project = dependency.project_id.clone();
+        let project = project.or_else(|| version.map(|v| v.project_id.clone()));
+        (project, dependency)
+    });
+    named.collect()
 }
 
 /// A version of a modpack as a new instance: the name of the pack and of the instance.

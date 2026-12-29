@@ -342,15 +342,20 @@ async fn into_instance(flags: &InstallFlags, name: &str, wanted: Wanted<'_>, jso
     all(feature = "instances", feature = "resman-mods")
 ))]
 async fn project_ids(targets: &[String]) -> Vec<String> {
+    use rmlib::extra::modrinth::Project;
+
+    let found = rmlib::extra::modrinth::project::get_projects(targets)
+        .await
+        .unwrap_or_else(|e| crate::cli::fail(e));
     let mut ids = Vec::new();
     for target in targets {
-        let found = rmlib::extra::modrinth::project::get_project(target)
-            .await
-            .unwrap_or_else(|e| {
-                crate::cli::fail(format!("{:?}: {e}", crate::cli::text::sanitize(target)))
-            });
-        if !ids.contains(&found.id) {
-            ids.push(found.id);
+        let is_it = |p: &&Project| p.id == *target || p.slug.eq_ignore_ascii_case(target);
+        let Some(project) = found.iter().find(is_it) else {
+            let target = crate::cli::text::sanitize(target);
+            crate::cli::fail(format!("{target:?}: not found: project/{target}"))
+        };
+        if !ids.contains(&project.id) {
+            ids.push(project.id.clone());
         }
     }
     ids

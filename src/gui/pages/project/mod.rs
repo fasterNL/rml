@@ -26,7 +26,7 @@ use crate::gui::widgets::dialog::Dialog;
 use crate::gui::widgets::feedback::Kind;
 use crate::shared::curseforge::Site;
 use crate::shared::images::Source;
-use crate::shared::modrinth::Installed;
+use crate::shared::modrinth::{Installed, with_projects};
 use crate::shared::text::{clean, clean_lines, sanitize};
 use crate::shared::{Outcome, error};
 use curseforge::Origin;
@@ -239,18 +239,7 @@ async fn dependencies(site: Site, chosen: Version, dir: Option<std::path::PathBu
         return (found.map(|all| Arc::new(in_order(all))), present);
     }
     let found = async {
-        let mut named = Vec::new();
-        for dependency in chosen.dependencies {
-            let project = match (&dependency.project_id, &dependency.version_id) {
-                (Some(project), _) => Some(project.clone()),
-                (None, Some(id)) => modrinth::version::get_version(id)
-                    .await
-                    .ok()
-                    .map(|v| v.project_id),
-                (None, None) => None,
-            };
-            named.push((project, dependency));
-        }
+        let named = with_projects(chosen.dependencies).await;
         let ids: Vec<String> = named.iter().filter_map(|n| n.0.clone()).collect();
         let projects = if ids.is_empty() {
             Vec::new()

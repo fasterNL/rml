@@ -6,7 +6,9 @@ use std::sync::Arc;
 use rmlib::extra::curseforge::{self as cf, BlockedFile};
 use rmlib::extra::instances::Instances;
 use rmlib::extra::instances::{UpgradeEvent, UpgradePlan};
-use rmlib::extra::modrinth::{InstallParams, Version, VersionType, install, version};
+use rmlib::extra::modrinth::{
+    InstallParams, ModrinthError, Version, VersionType, install, project, version,
+};
 use rmlib::extra::server::Servers;
 
 use crate::gui::pages::target::{Fit, Target};
@@ -280,6 +282,10 @@ pub fn set_aside(file: &Path) -> Outcome<()> {
     std::fs::rename(file, aside).map_err(error)
 }
 
+fn gone(id: &str) -> String {
+    error(ModrinthError::NotFound(id.to_string()))
+}
+
 /// Does it. `replace` allows to overwrite files, `allow` to go on with problems.
 /// Names a new instance and how many files it waits for.
 pub async fn apply(
@@ -328,7 +334,15 @@ pub async fn apply(
             ..
         } => {
             let aside = tempfile::tempdir().map_err(error)?;
+            let ids: Vec<String> = files.iter().map(|file| file.version.clone()).collect();
+            let versions = version::get_versions(&ids).await.map_err(error)?;
+            let ids: Vec<String> = versions.iter().map(|v| v.project_id.clone()).collect();
+            let projects = project::get_projects(&ids).await.map_err(error)?;
             for file in files {
+                let version = versions.iter().find(|v| v.id == file.version);
+                let version = version.ok_or_else(|| gone(&file.version))?;
+                let project = projects.iter().find(|p| p.id == version.project_id);
+                let project = project.ok_or_else(|| gone(&version.project_id))?;
                 progress.stage(file.name.clone());
                 let params = InstallParams {
                     // A server takes a data pack through its own checks
@@ -339,7 +353,7 @@ pub async fn apply(
                     overwrite: replace,
                     ..InstallParams::default()
                 };
-                let done = install::install_version(&file.version, &params)
+                let done = install::install_known(project, version, &params)
                     .await
                     .map_err(error)?;
                 if let Some(name) = &server {

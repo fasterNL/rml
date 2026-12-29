@@ -104,8 +104,16 @@ pub struct InstallArgs {
 async fn projects(client: &CurseForge, args: &InstallArgs) -> Vec<Project> {
     let class = args.r#type.map(Into::into);
     let mut found: Vec<Project> = Vec::new();
-    for target in args.targets.iter().flat_map(|t| t.split_whitespace()) {
-        let project = client.find_project(target, class).await;
+    let targets = args.targets.iter().flat_map(|t| t.split_whitespace());
+    let numbers: Vec<u32> = targets.clone().filter_map(|t| t.parse().ok()).collect();
+    let numbered = client.projects(&numbers).await;
+    let numbered = numbered.unwrap_or_else(|e| output::fail(e));
+    for target in targets {
+        let known = numbered.iter().find(|p| target.parse() == Ok(p.id));
+        let project = match known {
+            Some(project) => Ok(project.clone()),
+            None => client.find_project(target, class).await,
+        };
         let project = project.unwrap_or_else(|e| output::fail(format!("{target:?}: {e}")));
         if !found.iter().any(|known| known.id == project.id) {
             found.push(project);

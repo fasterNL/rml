@@ -324,7 +324,7 @@ pub async fn apply_files(
     params.downloads.clone_from(&chosen.downloads);
     for (project, file) in &chosen.files {
         progress.stage(clean(&file.file_name));
-        let done = client.install(project, Some(file.id), &params).await;
+        let done = client.install_file(project, file.clone(), &params).await;
         if let Some(file) = done.map_err(error)?.blocked.first() {
             return Err(words::only_browser(&sanitize(&file.file_name)));
         }
